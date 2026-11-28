@@ -49,6 +49,29 @@ const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
 const SAVE_PATH := "user://save.cfg"
+
+## Scoring: PERFECT is worth more than GOOD, and a PERFECT streak raises the multiplier.
+const POINTS_PERFECT := 3
+const POINTS_GOOD := 1
+## Extra points (times the multiplier) for a PERFECT that saves a heavy stone
+const CLUTCH_BONUS := 5
+## PERFECT streak needed for x2, x3, x4 and x5
+const MULT_STEPS := [3, 6, 10, 15]
+const MULT_COLORS := [Color("#ffffff"), Color("#b9f6ca"), Color("#7ad7ff"), Color("#ffd166"), Color("#ff7ae0")]
+## GOOD risk, indexed by GOODs in a row: 2 = heavy, 3 = last chance, HEAVY_SINK = sinks
+const HEAVY_SINK := 4
+const HEAVY_HEIGHT := [1.0, 1.0, 0.6, 0.4]
+const HEAVY_TIME := [1.0, 1.0, 0.92, 0.85]
+const HEAVY_TINT := [Color(1, 1, 1), Color(1, 1, 1), Color(0.72, 0.7, 0.82), Color(0.55, 0.5, 0.64)]
+const DANGER_SHADER := """
+shader_type canvas_item;
+uniform float intensity = 0.0;
+void fragment() {
+	vec2 d = (UV - 0.5) * vec2(1.0, 1.25);
+	float v = smoothstep(0.36, 0.82, length(d));
+	COLOR = vec4(0.85, 0.07, 0.12, v * intensity);
+}
+"""
 ## How long before touchdown the timing ring appears (must match cue.gd SHOW_TIME).
 const CUE_SHOW_TIME := 0.55
 
@@ -68,6 +91,8 @@ var thr: Dictionary
 var state: State = State.READY
 var paused := false
 var autoplay := false
+## Test helper: autoplay taps a little late so every skip is a GOOD
+var autoplay_good := false
 var assist := false
 
 var skips := 0
@@ -76,6 +101,12 @@ var best_combo_run := 0
 var perfects := 0
 var best_skips := 0
 var best_combo := 0
+var score := 0
+var shown_score := 0.0
+var best_score := 0
+var mult := 1
+var top_mult_run := 1
+var good_streak := 0
 
 var hop_from := Vector2.ZERO
 var hop_to_x := 0.0
@@ -116,7 +147,18 @@ var sfx_players: Array[AudioStreamPlayer] = []
 var hud_root: Control
 var flash_rect: ColorRect
 var score_label: Label
-var combo_label: Label
+var mult_badge: PanelContainer
+var mult_badge_img: TextureRect
+var burst: TextureRect
+var heavy_icon: TextureRect
+var mult_style: StyleBoxFlat
+var mult_label: Label
+var mult_bar: Control
+var mult_fill: ColorRect
+var best_label: Label
+var danger_rect: ColorRect
+var danger_mat: ShaderMaterial
+var danger_level := 0.0
 var dist_label: Label
 var pause_btn: Control
 var ready_root: Control
@@ -150,7 +192,8 @@ func _ready() -> void:
 			theme_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--throwable="):
 			throwable_index = int(a.get_slice("=", 1)) - 1
-	autoplay = "--autoplay" in args
+	autoplay_good = "--autoplay-good" in args
+	autoplay = "--autoplay" in args or autoplay_good
 	theme_index = posmod(theme_index, themes.size())
 	throwable_index = posmod(throwable_index, things.size())
 	theme_cfg = themes[theme_index]
@@ -375,20 +418,88 @@ func _build_hud() -> void:
 	flash_rect.color = Color(1, 1, 1, 0)
 	hud_root.add_child(flash_rect)
 
+	danger_rect = _full(ColorRect.new()) as ColorRect
+	danger_mat = ShaderMaterial.new()
+	var dsh := Shader.new()
+	dsh.code = DANGER_SHADER
+	danger_mat.shader = dsh
+	danger_rect.material = danger_mat
+	hud_root.add_child(danger_rect)
+
 	# --- in-game HUD
 	score_label = _label(170, Color.WHITE)
 	_anchor(score_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 110, 300, 320))
 	score_label.pivot_offset = Vector2(300, 105)
 	hud_root.add_child(score_label)
 
-	combo_label = _label(58, GOLD)
-	_anchor(combo_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 315, 300, 390))
-	combo_label.pivot_offset = Vector2(300, 37)
-	hud_root.add_child(combo_label)
+	# Multiplier badge with a progress bar towards the next tier.
+	# Optional art: fx_burst_rays (behind the badge on tier up), ui_badge_x1..x5 (badge per tier).
+	var burst_tex := Art.tex("fx_burst_rays")
+	if burst_tex:
+		burst = _image(burst_tex)
+		_anchor(burst, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 61, 300, 661))
+		burst.pivot_offset = Vector2(300, 300)
+		burst.modulate.a = 0.0
+		hud_root.add_child(burst)
+	mult_badge = PanelContainer.new()
+	mult_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mult_style = StyleBoxFlat.new()
+	mult_style.bg_color = MULT_COLORS[0]
+	mult_style.set_corner_radius_all(44)
+	mult_style.set_border_width_all(7)
+	mult_style.border_color = TEXT_DARK
+	mult_badge.add_theme_stylebox_override("panel", mult_style)
+	_anchor(mult_badge, Vector4(0.5, 0, 0.5, 0), Vector4(-105, 318, 105, 404))
+	mult_badge.pivot_offset = Vector2(105, 43)
+	hud_root.add_child(mult_badge)
+	if Art.tex("ui_badge_x1"):
+		mult_style.draw_center = false
+		mult_style.set_border_width_all(0)
+		mult_badge_img = _image(Art.tex("ui_badge_x1"))
+		mult_badge.add_child(mult_badge_img)
+	mult_label = _label(62, TEXT_DARK, false)
+	mult_badge.add_child(mult_label)
 
-	dist_label = _label(42, Color.WHITE)
-	_anchor(dist_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 385, 300, 440))
+	mult_bar = PanelContainer.new()
+	mult_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(TEXT_DARK, 0.55)
+	bar_bg.set_corner_radius_all(10)
+	mult_bar.add_theme_stylebox_override("panel", bar_bg)
+	_anchor(mult_bar, Vector4(0.5, 0, 0.5, 0), Vector4(-150, 416, 150, 434))
+	hud_root.add_child(mult_bar)
+	mult_fill = ColorRect.new()
+	mult_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mult_fill.position = Vector2(4, 4)
+	mult_fill.size = Vector2(0, 10)
+	mult_bar.add_child(mult_fill)
+
+	dist_label = _label(40, Color.WHITE)
+	_anchor(dist_label, Vector4(0.5, 0, 0.5, 0), Vector4(-400, 445, 400, 500))
 	hud_root.add_child(dist_label)
+
+	# Best score, top left (optional art: ui_icon_crown)
+	var best_x := 45.0
+	var crown_tex := Art.tex("ui_icon_crown")
+	if crown_tex:
+		var crown := _image(crown_tex)
+		_anchor(crown, Vector4(0, 0, 0, 0), Vector4(40, 90, 130, 180))
+		hud_root.add_child(crown)
+		best_x = 140.0
+	best_label = _label(40, GOLD)
+	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_anchor(best_label, Vector4(0, 0, 0, 0), Vector4(best_x, 80, best_x + 360.0, 200))
+	best_label.pivot_offset = Vector2(100, 60)
+	hud_root.add_child(best_label)
+
+	# Heavy warning icon under the HUD (optional art: ui_icon_heavy)
+	var heavy_tex := Art.tex("ui_icon_heavy")
+	if heavy_tex:
+		heavy_icon = _image(heavy_tex)
+		_anchor(heavy_icon, Vector4(0.5, 0, 0.5, 0), Vector4(-70, 510, 70, 650))
+		heavy_icon.pivot_offset = Vector2(70, 70)
+		heavy_icon.visible = false
+		hud_root.add_child(heavy_icon)
 
 	pause_btn = _button("ui_button_pause", "II", 130)
 	_anchor(pause_btn, Vector4(1, 0, 1, 0), Vector4(-175, 70, -45, 200))
@@ -416,7 +527,7 @@ func _build_hud() -> void:
 	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 590, 380, 700))
 	ready_root.add_child(theme_label)
 	var ready_best := _label(44, GOLD)
-	ready_best.text = "BEST: %d" % best_skips if best_skips > 0 else "Set your first record!"
+	ready_best.text = "BEST: %d" % best_score if best_score > 0 else "Set your first record!"
 	_anchor(ready_best, Vector4(0, 0, 1, 0), Vector4(0, 690, 0, 750))
 	ready_root.add_child(ready_best)
 
@@ -429,6 +540,11 @@ func _build_hud() -> void:
 	how.text = "Then tap right as it touches the water!"
 	_anchor(how, Vector4(0, 0, 1, 0), Vector4(40, 860, -40, 920))
 	ready_root.add_child(how)
+	var how2 := _label(32, Color(1, 1, 1, 0.9))
+	how2.text = "PERFECT streaks multiply your score. Too many GOODs and it sinks!"
+	how2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_anchor(how2, Vector4(0, 0, 1, 0), Vector4(90, 920, -90, 1010))
+	ready_root.add_child(how2)
 
 	picker = _full(Control.new())
 	_anchor(picker, Vector4(0.5, 1, 0.5, 1), Vector4(-230, -470, 230, -150))
@@ -519,6 +635,7 @@ func _load_save() -> void:
 	if cf.load(SAVE_PATH) == OK:
 		best_skips = int(cf.get_value("best", theme_cfg["id"], 0))
 		best_combo = int(cf.get_value("combo", theme_cfg["id"], 0))
+		best_score = int(cf.get_value("score", theme_cfg["id"], 0))
 
 
 func _save() -> void:
@@ -526,6 +643,7 @@ func _save() -> void:
 	cf.load(SAVE_PATH)
 	cf.set_value("best", theme_cfg["id"], best_skips)
 	cf.set_value("combo", theme_cfg["id"], best_combo)
+	cf.set_value("score", theme_cfg["id"], best_score)
 	cf.save(SAVE_PATH)
 
 
@@ -705,33 +823,61 @@ func _update_flight(delta: float) -> void:
 		trail.remove_point(0)
 
 
+func _mult_for(streak: int) -> int:
+	var m := 1
+	for step in MULT_STEPS:
+		if streak >= int(step):
+			m += 1
+	return m
+
+
 func _skip(grade: Grade, leftover: float) -> void:
-	skips += 1
 	var perfect := grade == Grade.PERFECT
+	if not perfect and good_streak + 1 >= HEAVY_SINK:
+		_sink("TOO HEAVY!")
+		return
+	skips += 1
+	var old_mult := mult
+	var clutch := false
 	if perfect:
 		combo += 1
 		perfects += 1
 		best_combo_run = maxi(best_combo_run, combo)
+		clutch = good_streak >= 2
+		good_streak = 0
 	else:
 		combo = 0
+		good_streak += 1
+	mult = _mult_for(combo)
+	top_mult_run = maxi(top_mult_run, mult)
+	var gained := POINTS_PERFECT * mult if perfect else POINTS_GOOD
+	if clutch:
+		gained += CLUTCH_BONUS * mult
+	var was_best := score > best_score
+	score += gained
 	var at := Vector2(stone.position.x, WATER_Y)
 
-	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT
+	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
+	# lower and quicker while the stone is heavy
 	var keep := float(thr["keep"])
 	var shrink := 1.0 - float(theme_cfg["speed_up"]) / keep
 	hop_time = maxf(MIN_HOP_TIME, float(theme_cfg["hop_time"]) * pow(shrink, skips - 1))
+	hop_time *= float(HEAVY_TIME[good_streak])
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * float(thr["speed"]) * (1.0 + 0.012 * skips))
 	if not perfect:
 		hop_speed *= 0.9
 	hop_height = HEIGHT_K * hop_time * hop_time * float(theme_cfg["height"]) * float(thr["bounce"])
 	if perfect:
 		hop_height *= 1.3
+	hop_height *= float(HEAVY_HEIGHT[good_streak])
 	hop_from = at
 	hop_to_x = at.x + hop_speed * hop_time
 	hop_t = clampf(leftover, 0.0, 0.05)
 	pending = Grade.NONE
 	in_contact = false
 	stone.position = at
+	stone.modulate = HEAVY_TINT[good_streak]
+	cue.danger = good_streak >= 2
 
 	# Juice
 	var strength := 1.0 if perfect else 0.6
@@ -748,18 +894,69 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_play("perfect", 1.0 + minf(combo - 1, 12) * 0.045)
 		_play("skip", 1.1)
 		Input.vibrate_handheld(35)
-		_feedback("PERFECT!" if combo < 2 else "PERFECT x%d" % combo, GOLD, 84)
-		if combo >= 2:
-			_pop(combo_label, 1.4)
-		if combo > 0 and combo % 5 == 0:
+		_feedback("PERFECT!", GOLD, 84)
+		_feedback("+%d" % gained, MULT_COLORS[mult - 1], 56, -150.0)
+		var up := 110.0
+		if clutch:
+			_feedback("CLUTCH SAVE!", MINT, 58, up)
+			up += 90.0
+			_start_slowmo(0.5, 0.4)
+		if mult > old_mult:
+			_feedback("MULTIPLIER x%d!" % mult, MULT_COLORS[mult - 1], 62, up)
+			_pop(mult_badge, 1.8)
+			_burst(MULT_COLORS[mult - 1])
 			_start_slowmo(0.7, 0.35)
-			_feedback("%d IN A ROW!" % combo, Color.WHITE, 60, 110.0)
+			_play("perfect", 1.45, -2.0)
+			flash_alpha = 0.3
+		elif mult == MULT_STEPS.size() + 1 and combo % 5 == 0:
+			_feedback("%d IN A ROW!" % combo, Color.WHITE, 60, up)
+			_start_slowmo(0.7, 0.35)
+		else:
+			_pop(mult_badge, 1.25)
 	else:
 		_shake(0.15)
 		_play("good")
 		_play("skip", 0.95)
 		Input.vibrate_handheld(18)
 		_feedback("GOOD", MINT, 64)
+		_feedback("+%d" % gained, Color.WHITE, 48, -150.0)
+		if old_mult > 1:
+			_mult_lost(old_mult)
+		if good_streak == 2:
+			_feedback("HEAVY! Hit a PERFECT", RED, 50, 110.0)
+			_play("sink", 1.5, -8.0)
+			_shake(0.25)
+			Input.vibrate_handheld(50)
+		elif good_streak == 3:
+			_feedback("LAST CHANCE!", RED, 62, 110.0)
+			_play("sink", 1.25, -5.0)
+			_shake(0.35)
+			Input.vibrate_handheld(70)
+	if not was_best and best_score > 0 and score > best_score:
+		_feedback("NEW BEST!", GOLD, 58, 220.0)
+		_pop(best_label, 1.6)
+		_play("perfect", 1.6, -4.0)
+
+
+func _burst(color: Color) -> void:
+	if burst == null:
+		return
+	burst.modulate = Color(color, 0.9)
+	burst.scale = Vector2(0.3, 0.3)
+	burst.rotation = 0.0
+	var tw := create_tween()
+	tw.tween_property(burst, "scale", Vector2(1.2, 1.2), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(burst, "rotation", 1.2, 1.0)
+	tw.parallel().tween_property(burst, "modulate:a", 0.0, 0.7).set_delay(0.3)
+
+
+func _mult_lost(old_mult: int) -> void:
+	_feedback("x%d LOST" % old_mult, RED, 46, -60.0)
+	mult_badge.modulate = RED
+	mult_badge.rotation = 0.2
+	var tw := create_tween()
+	tw.tween_property(mult_badge, "rotation", 0.0, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(mult_badge, "modulate", Color.WHITE, 0.4)
 
 
 func _sink(msg: String) -> void:
@@ -782,6 +979,8 @@ func _sink(msg: String) -> void:
 	if msg != "" and msg != "TOO EARLY!":
 		_feedback(msg, RED, 72)
 	combo = 0
+	good_streak = 0
+	cue.danger = false
 
 
 func _update_sink(delta: float) -> void:
@@ -806,7 +1005,8 @@ func _process(delta: float) -> void:
 		return
 	if autoplay and state == State.FLYING and pending == Grade.NONE:
 		# Taps on the frame closest to touchdown (also works right after touchdown)
-		if _time_to_touchdown() <= delta * 0.5:
+		var lead := -0.08 if autoplay_good else delta * 0.5
+		if _time_to_touchdown() <= lead:
 			_on_tap()
 	match state:
 		State.FLYING:
@@ -847,10 +1047,45 @@ func _update_camera(real_dt: float) -> void:
 
 func _update_hud(real_dt: float) -> void:
 	var meters := int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER)
-	score_label.text = str(skips)
-	dist_label.text = "%d m     BEST %d" % [meters, maxi(best_skips, skips)] if best_skips > 0 else "%d m" % meters
-	combo_label.text = "COMBO x%d" % combo if combo >= 2 else ""
+	shown_score = lerpf(shown_score, float(score), minf(1.0, 14.0 * real_dt))
+	if absf(shown_score - score) < 0.5:
+		shown_score = score
+	score_label.text = str(int(round(shown_score)))
+	dist_label.text = "%d skips     %d m" % [skips, meters]
 	dist_label.visible = score_label.visible
+	var in_run := state != State.READY
+	best_label.visible = score_label.visible
+	if score > best_score and best_score > 0:
+		best_label.text = "NEW BEST!"
+	else:
+		best_label.text = "BEST\n%d" % maxi(best_score, score)
+	mult_badge.visible = in_run and state != State.RESULT
+	mult_bar.visible = mult_badge.visible
+	mult_label.text = "x%d" % mult
+	mult_style.bg_color = MULT_COLORS[mult - 1]
+	if mult_badge_img:
+		var bt := Art.tex("ui_badge_x%d" % mult)
+		if bt:
+			mult_badge_img.texture = bt
+	if heavy_icon:
+		heavy_icon.visible = state == State.FLYING and good_streak >= 2
+		if heavy_icon.visible:
+			heavy_icon.rotation = sin(ui_time * 14.0) * 0.12 * (good_streak - 1)
+			heavy_icon.scale = Vector2.ONE * (1.0 + 0.08 * sin(ui_time * 9.0))
+	var frac := 1.0
+	if mult <= MULT_STEPS.size():
+		var lo := 0 if mult == 1 else int(MULT_STEPS[mult - 2])
+		var hi := int(MULT_STEPS[mult - 1])
+		frac = clampf(float(combo - lo) / float(hi - lo), 0.0, 1.0)
+	var bw := 292.0 * frac
+	mult_fill.size.x = lerpf(mult_fill.size.x, bw, minf(1.0, 12.0 * real_dt))
+	mult_fill.color = MULT_COLORS[mini(mult, MULT_COLORS.size() - 1)]
+	var danger := 0.0
+	if state == State.FLYING:
+		danger = [0.0, 0.0, 0.4, 0.65][good_streak]
+	var pulse := 0.75 + 0.25 * sin(ui_time * (7.0 + 5.0 * good_streak))
+	danger_level = lerpf(danger_level, danger * pulse, minf(1.0, 8.0 * real_dt))
+	danger_mat.set_shader_parameter("intensity", danger_level)
 	if ready_root.visible:
 		tap_label.scale = Vector2.ONE * (1.0 + 0.06 * sin(ui_time * 4.0))
 		var b := 0.0 if not show_logo else sin(ui_time * 2.0) * 8.0
@@ -1069,28 +1304,29 @@ func _show_result() -> void:
 	pause_btn.visible = false
 	result_ready_at = _now() + 0.6
 	var meters := int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER)
-	var old_best := best_skips
-	var new_best := skips > best_skips
+	var old_best := best_score
+	var new_best := score > best_score
 	if new_best:
-		best_skips = skips
+		best_score = score
+	best_skips = maxi(best_skips, skips)
 	best_combo = maxi(best_combo, best_combo_run)
 	_save()
 	var title := "Splash!"
-	if new_best and skips > 0:
+	if new_best and score > 0:
 		title = "NEW BEST!"
-	elif old_best > 0 and skips >= old_best - 2:
+	elif old_best > 0 and score >= old_best * 0.85:
 		title = "So close!"
-	elif skips >= 10:
+	elif top_mult_run >= 3:
 		title = "Nice run!"
 	result_title.text = title
 	result_score.text = "0"
-	result_stats.text = "skips     %d m" % meters
-	result_best.text = "Best: %d skips   Best combo: x%d" % [best_skips, best_combo]
+	result_stats.text = "%d skips     %d m     x%d top" % [skips, meters, top_mult_run]
+	result_best.text = "Best: %d     Best streak: %d" % [best_score, best_combo]
 	# Count the score up, then celebrate a new record
 	var count := create_tween()
 	count.tween_interval(0.3)
-	count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(skips), clampf(0.25 + skips * 0.03, 0.3, 1.2))
-	if new_best and skips > 0:
+	count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(score), clampf(0.3 + score * 0.004, 0.4, 1.4))
+	if new_best and score > 0:
 		result_title.pivot_offset = result_title.size / 2.0
 		count.tween_callback(func():
 			_play("perfect", 1.1)
@@ -1113,13 +1349,19 @@ func _reset() -> void:
 	skips = 0
 	combo = 0
 	best_combo_run = 0
+	score = 0
+	shown_score = 0.0
+	mult = 1
+	top_mult_run = 1
+	good_streak = 0
+	cue.danger = false
 	perfects = 0
 	in_contact = false
 	pending = Grade.NONE
 	stone.position = START_POS
 	stone.rotation = 0.0
 	stone.scale = Vector2.ONE
-	stone.modulate.a = 1.0
+	stone.modulate = Color.WHITE
 	stone.z_index = 0
 	stone.spin_speed = 4.0
 	trail.clear_points()

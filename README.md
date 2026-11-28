@@ -7,12 +7,20 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
 1. Tap to throw the stone.
 2. Watch the ring on the water: the outer ring shrinks onto the inner one at the exact moment the stone lands.
 3. Tap right as the stone touches the water:
-   - **PERFECT**: a higher skip, and your combo grows
-   - **GOOD**: a normal skip, and your combo resets
+   - **PERFECT**: a higher skip, 3 points times your multiplier, and your PERFECT streak grows
+   - **GOOD**: a normal skip, 1 point, and the streak and multiplier reset
    - Too early, too late or no tap: the stone sinks and the run is over.
 
+### Scoring
+
+- A PERFECT streak raises the multiplier: x2 at 3 in a row, x3 at 6, x4 at 10 and x5 at 15.
+- GOOD risk: two GOODs in a row make the stone **heavy** (lower, quicker skips), three is the
+  **last chance**, and a fourth GOOD sinks it. Only a PERFECT makes it light again, and that
+  **clutch save** is worth 5 bonus points times the multiplier.
+- Your best score is kept per background.
+
 Every skip is a little faster than the last, so the rhythm keeps getting harder. There are no levels:
-each run is endless and the goal is to beat your own best. On the start screen use the arrows to pick
+each run is endless and the goal is to beat your own best score. On the start screen use the arrows to pick
 a background (each keeps its own best) and tap the stone to change what you throw (12 throwables).
 
 ## Running
@@ -21,7 +29,7 @@ a background (each keeps its own best) and tap the stone to change what you thro
 2. Open Godot, click **Import**, and pick `project.godot` in this folder.
 3. Press **F5** (on Mac **Cmd+B**) to play. On desktop the mouse works as touch.
 
-Test helpers (after `--` on the command line): `--autoplay` plays perfectly by itself,
+Test helpers (after `--` on the command line): `--autoplay` plays perfectly by itself, `--autoplay-good` hits only GOODs,
 `--theme=N` and `--throwable=N` pick the background and throwable.
 
 ## Project layout

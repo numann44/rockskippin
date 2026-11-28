@@ -32,6 +32,10 @@ window/handheld/orientation=1
 window/size/window_width_override=540
 window/size/window_height_override=960
 
+[gui]
+
+theme/custom_font="res://art/fonts/LilitaOne-Regular.ttf"
+
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true
