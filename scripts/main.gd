@@ -848,7 +848,7 @@ func _update_camera(real_dt: float) -> void:
 func _update_hud(real_dt: float) -> void:
 	var meters := int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER)
 	score_label.text = str(skips)
-	dist_label.text = "%d m   •   BEST %d" % [meters, maxi(best_skips, skips)] if best_skips > 0 else "%d m" % meters
+	dist_label.text = "%d m     BEST %d" % [meters, maxi(best_skips, skips)] if best_skips > 0 else "%d m" % meters
 	combo_label.text = "COMBO x%d" % combo if combo >= 2 else ""
 	dist_label.visible = score_label.visible
 	if ready_root.visible:
@@ -1084,7 +1084,7 @@ func _show_result() -> void:
 		title = "Nice run!"
 	result_title.text = title
 	result_score.text = "0"
-	result_stats.text = "skips   •   %d m" % meters
+	result_stats.text = "skips     %d m" % meters
 	result_best.text = "Best: %d skips   Best combo: x%d" % [best_skips, best_combo]
 	# Count the score up, then celebrate a new record
 	var count := create_tween()
