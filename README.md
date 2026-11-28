@@ -17,6 +17,10 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
 - GOOD risk: two GOODs in a row make the stone **heavy** (lower, quicker skips), three is the
   **last chance**, and a fourth GOOD sinks it. Only a PERFECT makes it light again, and that
   **clutch save** is worth 5 bonus points times the multiplier.
+- Long flight: after 6 PERFECTs in a row an energy bar appears; 6 more PERFECTs in a row fill it
+  and launch a long flight (bonus points, the camera pulls back). Land it with a tap, then the next
+  few skips have a slower breather rhythm. A GOOD empties the bar, and each flight needs a fresh
+  streak of 12.
 - Your best score is kept per background.
 
 Every skip is a little faster than the last, so the rhythm keeps getting harder. There are no levels:

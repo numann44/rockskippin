@@ -13,6 +13,7 @@ const Art := preload("res://scripts/art.gd")
 const StoneScript := preload("res://scripts/stone.gd")
 const CueScript := preload("res://scripts/cue.gd")
 const BuoysScript := preload("res://scripts/buoys.gd")
+const WindScript := preload("res://scripts/wind.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
@@ -63,6 +64,20 @@ const HEAVY_SINK := 4
 const HEAVY_HEIGHT := [1.0, 1.0, 0.6, 0.4]
 const HEAVY_TIME := [1.0, 1.0, 0.92, 0.85]
 const HEAVY_TINT := [Color(1, 1, 1), Color(1, 1, 1), Color(0.72, 0.7, 0.82), Color(0.55, 0.5, 0.64)]
+## Long flight: PERFECTs in a row (counted since the last flight) charge the energy bar.
+## The bar shows up at ENERGY_SHOW and launches the flight at ENERGY_FULL; a GOOD empties it.
+const ENERGY_SHOW := 6
+const ENERGY_FULL := 12
+const FLIGHT_TIME := 2.6
+const FLIGHT_HEIGHT := 430.0
+const FLIGHT_SPEED := 1.5
+const FLIGHT_ZOOM := 1.1
+## Flight bonus points, times the multiplier
+const FLIGHT_BONUS := 25
+## After landing, this many skips get a slower, easier rhythm (a breather)
+const BREATHER_HOPS := 3
+const BREATHER_SLOW := 1.3
+const ENERGY_COLOR := Color("#7ad7ff")
 const DANGER_SHADER := """
 shader_type canvas_item;
 uniform float intensity = 0.0;
@@ -107,6 +122,11 @@ var best_score := 0
 var mult := 1
 var top_mult_run := 1
 var good_streak := 0
+var energy := 0
+var flying_long := false
+var breather_left := 0
+var flight_k := 0.0
+var flight_fx_t := 0.0
 
 var hop_from := Vector2.ZERO
 var hop_to_x := 0.0
@@ -159,6 +179,15 @@ var best_label: Label
 var danger_rect: ColorRect
 var danger_mat: ShaderMaterial
 var danger_level := 0.0
+var energy_root: Control
+var energy_fill_clip: Control
+var energy_fill: Control
+var energy_glow: TextureRect
+var energy_label: Label
+var energy_shown := false
+var wind: Control
+var wings: Sprite2D
+var flight_trail: Sprite2D
 var dist_label: Label
 var pause_btn: Control
 var ready_root: Control
@@ -333,6 +362,21 @@ func _build_world() -> void:
 	trail.end_cap_mode = Line2D.LINE_CAP_ROUND
 	world.add_child(trail)
 
+	var trail_tex := Art.tex("fx_flight_trail")
+	if trail_tex:
+		flight_trail = Sprite2D.new()
+		flight_trail.texture = trail_tex
+		flight_trail.offset = Vector2(-trail_tex.get_width() / 2.0, 0)
+		flight_trail.modulate = Color(GOLD, 0.0)
+		flight_trail.scale = Vector2(0.6, 0.6)
+		world.add_child(flight_trail)
+	var wings_tex := Art.tex("ui_flight_wings")
+	if wings_tex:
+		wings = Sprite2D.new()
+		wings.texture = wings_tex
+		wings.visible = false
+		world.add_child(wings)
+
 	stone = StoneScript.new()
 	var tid: String = thr["id"]
 	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
@@ -418,6 +462,11 @@ func _build_hud() -> void:
 	flash_rect.color = Color(1, 1, 1, 0)
 	hud_root.add_child(flash_rect)
 
+	wind = WindScript.new()
+	wind.tex = Art.tex("fx_wind_streaks")
+	wind.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.add_child(wind)
+
 	danger_rect = _full(ColorRect.new()) as ColorRect
 	danger_mat = ShaderMaterial.new()
 	var dsh := Shader.new()
@@ -477,6 +526,71 @@ func _build_hud() -> void:
 	dist_label = _label(40, Color.WHITE)
 	_anchor(dist_label, Vector4(0.5, 0, 0.5, 0), Vector4(-400, 445, 400, 500))
 	hud_root.add_child(dist_label)
+
+	# Energy bar (optional art: ui_energy_frame 720x110 with a 600x56 window,
+	# ui_energy_fill 600x56 stripe, ui_energy_full_glow 800x200)
+	energy_root = Control.new()
+	energy_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(energy_root, Vector4(0.5, 0, 0.5, 0), Vector4(-360, 505, 360, 615))
+	energy_root.pivot_offset = Vector2(360, 55)
+	energy_root.visible = false
+	hud_root.add_child(energy_root)
+	var glow_tex := Art.tex("ui_energy_full_glow")
+	if glow_tex:
+		energy_glow = _image(glow_tex)
+		energy_glow.position = Vector2(-40, -45)
+		energy_glow.size = Vector2(800, 200)
+		energy_glow.modulate = Color(ENERGY_COLOR, 0.0)
+		energy_root.add_child(energy_glow)
+	var frame_tex := Art.tex("ui_energy_frame")
+	if frame_tex:
+		var fr := _image(frame_tex)
+		fr.stretch_mode = TextureRect.STRETCH_SCALE
+		fr.position = Vector2.ZERO
+		fr.size = Vector2(720, 110)
+		energy_root.add_child(fr)
+	else:
+		var fb := Panel.new()
+		fb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fsb := StyleBoxFlat.new()
+		fsb.bg_color = Color(TEXT_DARK, 0.6)
+		fsb.set_corner_radius_all(40)
+		fsb.set_border_width_all(7)
+		fsb.border_color = TEXT_DARK
+		fb.add_theme_stylebox_override("panel", fsb)
+		fb.position = Vector2(48, 15)
+		fb.size = Vector2(624, 80)
+		energy_root.add_child(fb)
+	energy_fill_clip = Control.new()
+	energy_fill_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	energy_fill_clip.clip_contents = true
+	energy_fill_clip.position = Vector2(60, 27)
+	energy_fill_clip.size = Vector2(0, 56)
+	energy_root.add_child(energy_fill_clip)
+	var fill_tex := Art.tex("ui_energy_fill")
+	if fill_tex:
+		var ft := TextureRect.new()
+		ft.texture = fill_tex
+		ft.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ft.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ft.stretch_mode = TextureRect.STRETCH_TILE
+		ft.size = Vector2(1200, 56)
+		energy_fill = ft
+	else:
+		var fp := Panel.new()
+		fp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var psb := StyleBoxFlat.new()
+		psb.bg_color = ENERGY_COLOR
+		psb.set_corner_radius_all(28)
+		fp.add_theme_stylebox_override("panel", psb)
+		fp.size = Vector2(600, 56)
+		energy_fill = fp
+	energy_fill_clip.add_child(energy_fill)
+	energy_label = _label(36, Color.WHITE)
+	energy_label.text = "ENERGY"
+	energy_label.position = Vector2(60, 27)
+	energy_label.size = Vector2(600, 56)
+	energy_root.add_child(energy_label)
 
 	# Best score, top left (optional art: ui_icon_crown)
 	var best_x := 45.0
@@ -818,9 +932,28 @@ func _update_flight(delta: float) -> void:
 			stone.position = p
 			if dir.length() > 0.01:
 				stone.rotation = lerp_angle(stone.rotation, dir.angle() * 0.5, minf(1.0, 14.0 * delta))
+	var prev := trail.get_point_position(trail.get_point_count() - 1) if trail.get_point_count() > 0 else stone.position
 	trail.add_point(stone.position)
-	while trail.get_point_count() > 20:
+	while trail.get_point_count() > (40 if flying_long else 20):
 		trail.remove_point(0)
+	if flying_long:
+		flight_fx_t -= delta
+		if flight_fx_t <= 0.0:
+			flight_fx_t = 0.08
+			_sparkles(stone.position)
+	var vel := stone.position - prev
+	if flight_trail:
+		var target_a := 0.85 if flying_long else 0.0
+		flight_trail.modulate.a = move_toward(flight_trail.modulate.a, target_a, delta * 4.0)
+		flight_trail.position = stone.position
+		if vel.length() > 0.5:
+			flight_trail.rotation = vel.angle()
+	if wings:
+		wings.visible = flying_long
+		if flying_long:
+			wings.position = stone.position + Vector2(0, -6)
+			var flap := 0.85 + 0.15 * sin(ui_time * 22.0)
+			wings.scale = Vector2(0.42, 0.42 * flap)
 
 
 func _mult_for(streak: int) -> int:
@@ -836,6 +969,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if not perfect and good_streak + 1 >= HEAVY_SINK:
 		_sink("TOO HEAVY!")
 		return
+	var landed_flight := flying_long
+	if landed_flight:
+		_end_flight()
 	skips += 1
 	var old_mult := mult
 	var clutch := false
@@ -845,14 +981,21 @@ func _skip(grade: Grade, leftover: float) -> void:
 		best_combo_run = maxi(best_combo_run, combo)
 		clutch = good_streak >= 2
 		good_streak = 0
+		energy += 1
 	else:
 		combo = 0
 		good_streak += 1
+		if energy >= ENERGY_SHOW:
+			_energy_lost()
+		energy = 0
 	mult = _mult_for(combo)
 	top_mult_run = maxi(top_mult_run, mult)
+	var launch := perfect and energy >= ENERGY_FULL
 	var gained := POINTS_PERFECT * mult if perfect else POINTS_GOOD
 	if clutch:
 		gained += CLUTCH_BONUS * mult
+	if launch:
+		gained += FLIGHT_BONUS * mult
 	var was_best := score > best_score
 	score += gained
 	var at := Vector2(stone.position.x, WATER_Y)
@@ -870,6 +1013,16 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if perfect:
 		hop_height *= 1.3
 	hop_height *= float(HEAVY_HEIGHT[good_streak])
+	if launch:
+		hop_time = FLIGHT_TIME
+		hop_height = FLIGHT_HEIGHT
+		hop_speed *= FLIGHT_SPEED
+	elif breather_left > 0:
+		# Breather after a flight: a slower rhythm that eases back to normal
+		var k := float(breather_left) / float(BREATHER_HOPS)
+		hop_time *= 1.0 + (BREATHER_SLOW - 1.0) * k
+		hop_height *= 1.0 + 0.6 * (BREATHER_SLOW - 1.0) * k
+		breather_left -= 1
 	hop_from = at
 	hop_to_x = at.x + hop_speed * hop_time
 	hop_t = clampf(leftover, 0.0, 0.05)
@@ -894,8 +1047,13 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_play("perfect", 1.0 + minf(combo - 1, 12) * 0.045)
 		_play("skip", 1.1)
 		Input.vibrate_handheld(35)
-		_feedback("PERFECT!", GOLD, 84)
+		if launch:
+			_start_flight(gained)
+			return
+		_feedback("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, 84)
 		_feedback("+%d" % gained, MULT_COLORS[mult - 1], 56, -150.0)
+		if energy == ENERGY_SHOW:
+			_feedback("ENERGY!", ENERGY_COLOR, 58, 200.0)
 		var up := 110.0
 		if clutch:
 			_feedback("CLUTCH SAVE!", MINT, 58, up)
@@ -936,6 +1094,85 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_feedback("NEW BEST!", GOLD, 58, 220.0)
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
+
+
+func _start_flight(gained: int) -> void:
+	flying_long = true
+	energy = 0
+	breather_left = BREATHER_HOPS
+	flight_fx_t = 0.0
+	stone.spin_speed = 45.0
+	trail.width = 26.0
+	_feedback("LIFTOFF!", ENERGY_COLOR, 110, 60.0)
+	_feedback("+%d FLIGHT BONUS" % gained, GOLD, 56, -150.0)
+	_pop(mult_badge, 1.5)
+	_burst(ENERGY_COLOR)
+	_start_slowmo(0.8, 0.3)
+	flash_alpha = 0.45
+	_shake(0.45)
+	zoom_punch = 0.08
+	_play("perfect", 0.8)
+	_play("perfect", 1.6, -4.0)
+	_play("throw", 0.7)
+	Input.vibrate_handheld(90)
+	if energy_glow:
+		energy_glow.modulate = Color(ENERGY_COLOR, 1.0)
+	var tw := create_tween()
+	tw.tween_property(energy_root, "scale", Vector2(1.25, 1.25), 0.12)
+	tw.tween_property(energy_root, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func():
+		energy_root.visible = false
+		energy_root.scale = Vector2.ONE
+		energy_root.modulate.a = 1.0
+		energy_shown = false)
+
+
+func _end_flight() -> void:
+	flying_long = false
+	stone.spin_speed = 26.0
+	trail.width = 12.0
+	if wings:
+		wings.visible = false
+
+
+func _energy_lost() -> void:
+	if not energy_shown:
+		return
+	energy_shown = false
+	_feedback("ENERGY LOST", RED, 44, 200.0)
+	var tw := create_tween()
+	tw.tween_property(energy_root, "rotation", 0.12, 0.06)
+	tw.tween_property(energy_root, "rotation", -0.12, 0.08)
+	tw.tween_property(energy_root, "rotation", 0.0, 0.06)
+	tw.tween_property(energy_root, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func():
+		energy_root.visible = false
+		energy_root.modulate.a = 1.0)
+
+
+func _update_energy(real_dt: float) -> void:
+	var want := state == State.FLYING and not flying_long and energy >= ENERGY_SHOW
+	if want and not energy_shown:
+		energy_shown = true
+		energy_root.visible = true
+		energy_root.modulate.a = 1.0
+		energy_root.rotation = 0.0
+		energy_root.scale = Vector2(0.3, 0.3)
+		energy_fill_clip.size.x = 0.0
+		var tw := create_tween()
+		tw.tween_property(energy_root, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if not energy_shown:
+		return
+	var frac := clampf(float(energy - ENERGY_SHOW) / float(ENERGY_FULL - ENERGY_SHOW), 0.0, 1.0)
+	energy_fill_clip.size.x = lerpf(energy_fill_clip.size.x, 600.0 * frac, minf(1.0, 10.0 * real_dt))
+	if energy_fill is TextureRect:
+		energy_fill.position.x = -fposmod(ui_time * 120.0, 600.0)
+	var almost := energy >= ENERGY_FULL - 1
+	var pulse := 0.5 + 0.5 * sin(ui_time * (14.0 if almost else 5.0))
+	energy_fill.modulate = Color.WHITE.lerp(Color(1.4, 1.4, 1.4), pulse * (0.6 if almost else 0.2))
+	energy_label.text = "ONE MORE PERFECT!" if almost else "ENERGY"
+	if energy_glow:
+		energy_glow.modulate = Color(ENERGY_COLOR, pulse * 0.8 if almost else 0.0)
 
 
 func _burst(color: Color) -> void:
@@ -981,6 +1218,13 @@ func _sink(msg: String) -> void:
 	combo = 0
 	good_streak = 0
 	cue.danger = false
+	energy = 0
+	energy_shown = false
+	energy_root.visible = false
+	if flying_long:
+		_end_flight()
+	if flight_trail:
+		flight_trail.modulate.a = 0.0
 
 
 func _update_sink(delta: float) -> void:
@@ -1036,9 +1280,14 @@ func _update_camera(real_dt: float) -> void:
 	if state != State.READY:
 		target_x = maxf(target_x, stone.position.x + VIEW_W * 0.15)
 	cam.position.x = lerpf(cam.position.x, target_x, minf(1.0, 10.0 * real_dt))
-	cam.position.y = CAM_Y
+	# Long flight: pull back to show the scenery, come back in before the landing tap
+	var fk := 1.0 if flying_long and _time_to_touchdown() > 0.75 else 0.0
+	flight_k = move_toward(flight_k, fk, real_dt * (1.2 if fk > flight_k else 2.2))
+	var ease_k := flight_k * flight_k * (3.0 - 2.0 * flight_k)
+	cam.position.y = lerpf(CAM_Y, CAM_Y - 230.0, ease_k)
+	wind.intensity = ease_k
 	zoom_punch = move_toward(zoom_punch, 0.0, real_dt * 0.25)
-	var z := BASE_ZOOM * (1.0 + zoom_punch)
+	var z := lerpf(BASE_ZOOM, FLIGHT_ZOOM, ease_k) * (1.0 + zoom_punch)
 	cam.zoom = Vector2(z, z)
 	trauma = maxf(trauma - real_dt * 1.8, 0.0)
 	var s := trauma * trauma
@@ -1084,6 +1333,7 @@ func _update_hud(real_dt: float) -> void:
 	if state == State.FLYING:
 		danger = [0.0, 0.0, 0.4, 0.65][good_streak]
 	var pulse := 0.75 + 0.25 * sin(ui_time * (7.0 + 5.0 * good_streak))
+	_update_energy(real_dt)
 	danger_level = lerpf(danger_level, danger * pulse, minf(1.0, 8.0 * real_dt))
 	danger_mat.set_shader_parameter("intensity", danger_level)
 	if ready_root.visible:
@@ -1355,6 +1605,17 @@ func _reset() -> void:
 	top_mult_run = 1
 	good_streak = 0
 	cue.danger = false
+	energy = 0
+	breather_left = 0
+	flight_k = 0.0
+	flying_long = false
+	energy_shown = false
+	energy_root.visible = false
+	trail.width = 12.0
+	if wings:
+		wings.visible = false
+	if flight_trail:
+		flight_trail.modulate.a = 0.0
 	perfects = 0
 	in_contact = false
 	pending = Grade.NONE
