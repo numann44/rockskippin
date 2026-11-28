@@ -1,5 +1,5 @@
 extends Node2D
-## Taşın atıldığı kayalık kıyı ve sallanan sazlar.
+## Rocky shore the stone is thrown from, with swaying reeds.
 
 var rock_color := Color("#5b5560")
 var grass_color := Color("#86a35e")
@@ -20,7 +20,7 @@ func _draw() -> void:
 	body.append(Vector2(-1400, 400))
 	draw_colored_polygon(body, rock_color)
 
-	# Kaya üzerindeki ışık ve gölge katmanları
+	# Light and shadow layers on the rock
 	var light := PackedVector2Array([
 		Vector2(-1400, -96), Vector2(-900, -104), Vector2(-500, -100), Vector2(-200, -108),
 		Vector2(-60, -110), Vector2(20, -106), Vector2(52, -98), Vector2(40, -80),
@@ -31,15 +31,15 @@ func _draw() -> void:
 		Vector2(70, -78), Vector2(82, -44), Vector2(92, -8), Vector2(98, 20), Vector2(60, 20), Vector2(50, -30),
 	]), rock_color.darkened(0.2))
 
-	# Çimen şeridi
+	# Grass strip
 	var grass := PackedVector2Array(top.slice(0, 7))
 	draw_polyline(grass, grass_color, 8.0, true)
 
-	# Kayanın dibindeki iri taşlar
+	# Boulders at the foot of the rock
 	draw_circle(Vector2(120, -2), 16, rock_color.darkened(0.1))
 	draw_circle(Vector2(108, -6), 10, rock_color.lightened(0.05))
 
-	# Sazlar
+	# Reeds
 	for i in 7:
 		var x := 132.0 + i * 9.0
 		var h := 46.0 + float((i * 37) % 23)

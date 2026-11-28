@@ -1,5 +1,5 @@
 extends Node2D
-## Yumuşak, sade bulutlar.
+## Soft, simple clouds.
 
 var color := Color.WHITE
 var width := 3000.0
@@ -10,7 +10,7 @@ func _draw() -> void:
 	var count := 7
 	for i in count:
 		var cx := (float(i) + rng.randf_range(0.0, 0.6)) * width / count
-		var cy := rng.randf_range(-400.0, -270.0)
+		var cy := rng.randf_range(-900.0, -480.0)
 		var s := rng.randf_range(0.7, 1.3)
 		var shade := Color(color.darkened(0.08), 0.75)
 		var body := Color(color, 0.85)

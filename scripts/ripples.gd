@@ -1,8 +1,9 @@
 extends Node2D
-## Su yüzeyinde genişleyen halkalar.
+## Rings spreading on the liquid surface.
 
 const LIFE := 1.2
 var rings: Array = []
+var color := Color.WHITE
 
 func add(pos: Vector2, max_r: float) -> void:
 	rings.append({"p": pos, "t": 0.0, "r": max_r})
@@ -25,5 +26,5 @@ func _draw() -> void:
 		var rad := lerpf(6.0, r["r"], 1.0 - pow(1.0 - k, 3.0))
 		var a := (1.0 - k) * 0.85
 		draw_set_transform(r["p"], 0.0, Vector2(1.0, 0.2))
-		draw_arc(Vector2.ZERO, rad, 0.0, TAU, 48, Color(1, 1, 1, a), 5.0, true)
+		draw_arc(Vector2.ZERO, rad, 0.0, TAU, 48, Color(color, a), 5.0, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

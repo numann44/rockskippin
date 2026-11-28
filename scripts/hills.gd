@@ -1,5 +1,5 @@
 extends Node2D
-## Tekrarlanabilir (dikişsiz) tepe silueti, istenirse üstünde çam ağaçları.
+## Seamlessly tiling hill silhouette, optionally with pine trees on top.
 
 var color := Color.DIM_GRAY
 var tree_color := Color.DARK_GREEN
@@ -8,6 +8,7 @@ var base_height := 120.0
 var amp := 50.0
 var seed_val := 0.0
 var trees := false
+var tree_scale := 1.0
 
 func height_at(x: float) -> float:
 	var t := x / width * TAU
@@ -29,7 +30,7 @@ func _draw() -> void:
 		var count := 46
 		for i in count:
 			var x := (float(i) + rng.randf_range(0.1, 0.9)) * width / count
-			var h := rng.randf_range(38.0, 70.0)
+			var h := rng.randf_range(38.0, 70.0) * tree_scale
 			var w := h * 0.42
 			var base_y := -height_at(x) + 6.0
 			var c := tree_color.darkened(rng.randf_range(0.0, 0.18))

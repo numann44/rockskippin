@@ -1,5 +1,5 @@
 extends Node2D
-## Her 10 metrede bir mesafe direği.
+## A distance post every 10 meters.
 
 var start_x := 30.0
 var px_per_meter := 50.0

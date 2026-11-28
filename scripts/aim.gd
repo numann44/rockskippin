@@ -1,5 +1,5 @@
 extends Node2D
-## Nişan noktaları ve güç halkası.
+## Aim dots and power ring.
 
 var points := PackedVector2Array()
 var good := true

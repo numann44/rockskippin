@@ -1,5 +1,5 @@
 extends Control
-## Sonuç ekranındaki yıldızlar, tek tek "pıt" diye çıkar.
+## Result screen stars that pop in one by one.
 
 var count := 0
 var _t := 0.0
@@ -24,12 +24,13 @@ func _star(center: Vector2, r: float) -> PackedVector2Array:
 	return pts
 
 func _draw() -> void:
-	var spacing := 86.0
+	var unit := size.y
+	var spacing := unit * 0.85
 	var mid := size / 2.0
 	for i in 3:
 		var c := mid + Vector2((i - 1) * spacing, 0.0)
-		var r := 34.0 if i != 1 else 42.0
-		draw_colored_polygon(_star(c, r + 4.0), Color(0, 0, 0, 0.35))
+		var r := unit * (0.34 if i != 1 else 0.42)
+		draw_colored_polygon(_star(c, r * 1.1), Color(0, 0, 0, 0.35))
 		draw_colored_polygon(_star(c, r), Color(1, 1, 1, 0.15))
 		if i < count:
 			var k := clampf((_t - DELAY * (i + 1)) / 0.22, 0.0, 1.0)
