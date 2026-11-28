@@ -816,7 +816,8 @@ func _process(delta: float) -> void:
 	_update_time_scale(real_dt)
 	if paused:
 		return
-	if autoplay and state == State.FLYING and pending == Grade.NONE and not in_contact:
+	if autoplay and state == State.FLYING and pending == Grade.NONE:
+		# Taps on the frame closest to touchdown (also works right after touchdown)
 		if _time_to_touchdown() <= delta * 0.5:
 			_on_tap()
 	match state:
