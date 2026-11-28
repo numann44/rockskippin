@@ -3,6 +3,8 @@ extends Node2D
 ## (<id>_spin.png 8-frame strip, or <id>.png), otherwise draws a placeholder.
 
 const SPIN_FRAMES := 8
+## Draw size multiplier so the stone reads well on a phone screen.
+const SIZE_MULT := 1.7
 
 var rx := 22.0
 var ry := 10.0
@@ -18,14 +20,14 @@ var _body := PackedVector2Array()
 
 
 func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
-	rx = cfg["rx"]
-	ry = cfg["ry"]
+	rx = float(cfg["rx"]) * SIZE_MULT
+	ry = float(cfg["ry"]) * SIZE_MULT
 	base = cfg["color"]
 	detail = cfg["detail"]
 	wobble = cfg["wobble"]
 	tex_side = side
 	tex_spin = spin
-	display_size = maxf(rx * 3.4, 56.0)
+	display_size = maxf(rx * 3.2, 80.0)
 	_build()
 	queue_redraw()
 
@@ -68,7 +70,7 @@ func _draw() -> void:
 		_build()
 	var outline := PackedVector2Array()
 	for p in _body:
-		outline.append(p + p.normalized() * 3.0)
+		outline.append(p + p.normalized() * 4.0)
 	draw_colored_polygon(outline, base.darkened(0.6))
 	draw_colored_polygon(_body, base)
 	draw_colored_polygon(_transformed(0.9, 0.55, 0.0, ry * 0.38), base.darkened(0.25))

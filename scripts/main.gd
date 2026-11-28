@@ -22,7 +22,7 @@ enum State { AIM, FLYING, SINKING, RESULT }
 
 const GRAVITY := 1150.0
 const WATER_Y := 0.0
-const START_POS := Vector2(40, -125)
+const START_POS := Vector2(40, -135)
 ## Throw speed comes from how fast the player flicks (screen px/s).
 const FLICK_MIN := 500.0
 const FLICK_MAX := 4200.0
@@ -42,7 +42,7 @@ const PX_PER_METER := 50.0
 ## World is shown 1.5x bigger than the 1080x1920 viewport, so 720x1280 world units are visible.
 const BASE_ZOOM := 1.5
 const LAYER_W := 720.0
-const CAM_HOME := Vector2(220, -154)
+const CAM_HOME := Vector2(220, -230)
 const SAVE_PATH := "user://save.cfg"
 
 ## Kept across scene reloads (level change / throwable change).
@@ -321,8 +321,6 @@ func _build_world() -> void:
 	cam = Camera2D.new()
 	cam.position = CAM_HOME
 	cam.zoom = Vector2(BASE_ZOOM, BASE_ZOOM)
-	cam.position_smoothing_enabled = true
-	cam.position_smoothing_speed = 8.0
 	world.add_child(cam)
 	cam.make_current()
 
@@ -649,7 +647,7 @@ func _apply_tap_bonus(perfect: bool) -> void:
 	var keep := minf(0.96 * t_keep, 0.99) if perfect else minf(0.88 * t_keep, 0.95)
 	var bounce := minf(0.78 * t_bounce, 0.92) if perfect else minf(0.66 * t_bounce, 0.85)
 	vel.x = maxf(vel.x, pre_contact_vel.x * keep)
-	vel.y = minf(vel.y, minf(-absf(pre_contact_vel.y) * bounce, -210.0 if perfect else -160.0))
+	vel.y = minf(vel.y, minf(-absf(pre_contact_vel.y) * bounce, (-430.0 if perfect else -340.0) * sqrt(t_bounce)))
 	if perfect:
 		_perfect_fx()
 	else:
@@ -734,13 +732,13 @@ func _on_water_contact() -> void:
 	match timing:
 		2:
 			vel.x *= minf(0.96 * t_keep, 0.99)
-			vel.y = minf(-absf(vel.y) * minf(0.78 * t_bounce, 0.92), -210.0)
+			vel.y = minf(-absf(vel.y) * minf(0.78 * t_bounce, 0.92), -430.0 * sqrt(t_bounce))
 		1:
 			vel.x *= minf(0.88 * t_keep, 0.95)
-			vel.y = minf(-absf(vel.y) * minf(0.66 * t_bounce, 0.85), -160.0)
+			vel.y = minf(-absf(vel.y) * minf(0.66 * t_bounce, 0.85), -340.0 * sqrt(t_bounce))
 		_:
 			vel.x *= minf(lerpf(0.62, 0.72, q) * t_keep, 0.8)
-			vel.y = minf(-absf(vel.y) * minf(lerpf(0.45, 0.6, q) * t_bounce, 0.75), -110.0)
+			vel.y = minf(-absf(vel.y) * minf(lerpf(0.45, 0.6, q) * t_bounce, 0.75), -230.0 * sqrt(t_bounce))
 
 	var strength := clampf(vel.x / MAX_SPEED, 0.15, 1.0)
 	_spawn_splash(stone.position, strength, false)
@@ -819,8 +817,10 @@ func _update_sink(delta: float) -> void:
 func _update_camera(real_dt: float) -> void:
 	var target := CAM_HOME
 	if state != State.AIM:
-		target = Vector2(maxf(CAM_HOME.x, stone.position.x + 170.0), minf(CAM_HOME.y, stone.position.y + 460.0))
-	cam.position = target
+		target = Vector2(maxf(CAM_HOME.x, stone.position.x + 110.0), minf(CAM_HOME.y, stone.position.y + 420.0))
+	# Fast horizontal follow keeps the stone at about a third of the screen; vertical is softer
+	cam.position.x = lerpf(cam.position.x, target.x, minf(1.0, 14.0 * real_dt))
+	cam.position.y = lerpf(cam.position.y, target.y, minf(1.0, 6.0 * real_dt))
 	var speed_k := clampf(vel.length() / MAX_SPEED, 0.0, 1.0) if state == State.FLYING else 0.0
 	var z := BASE_ZOOM * lerpf(1.0, 0.88, speed_k)
 	cam.zoom = cam.zoom.lerp(Vector2(z, z), minf(1.0, 2.0 * real_dt))
@@ -921,7 +921,7 @@ func _float_text(text: String, pos: Vector2, color: Color, font_size: int) -> vo
 	var l := _make_label(font_size, color)
 	l.text = text
 	l.size = Vector2(360, 70)
-	l.position = pos + Vector2(-180, -120)
+	l.position = pos + Vector2(-180, -150)
 	l.pivot_offset = Vector2(180, 35)
 	l.z_index = 20
 	l.scale = Vector2(0.3, 0.3)
