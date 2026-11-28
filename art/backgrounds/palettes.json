@@ -1,0 +1,66 @@
+{
+  "lake_morning": {
+    "liquid_base": "#62A6AE",
+    "splash": {
+      "shadow": "#4C92A0",
+      "base": "#88C9CF",
+      "highlight": "#F2EDCA"
+    }
+  },
+  "tropical_beach": {
+    "liquid_base": "#419B91",
+    "splash": {
+      "shadow": "#4EA79F",
+      "base": "#8DD8C1",
+      "highlight": "#FFE4B1"
+    }
+  },
+  "swamp": {
+    "liquid_base": "#738D74",
+    "splash": {
+      "shadow": "#618A74",
+      "base": "#9DBA89",
+      "highlight": "#EBDE9F"
+    }
+  },
+  "frozen_lake": {
+    "liquid_base": "#576E8C",
+    "splash": {
+      "shadow": "#86AEBD",
+      "base": "#B7D7D7",
+      "highlight": "#F5EBD2"
+    }
+  },
+  "lava_volcano": {
+    "liquid_base": "#D46B4C",
+    "splash": {
+      "shadow": "#D9774F",
+      "base": "#F99D53",
+      "highlight": "#FFDA8B"
+    }
+  },
+  "candy_land": {
+    "liquid_base": "#EFA6B9",
+    "splash": {
+      "shadow": "#C97F9A",
+      "base": "#EFB1C4",
+      "highlight": "#FFE4BB"
+    }
+  },
+  "space": {
+    "liquid_base": "#513E61",
+    "splash": {
+      "shadow": "#74598B",
+      "base": "#A58BBD",
+      "highlight": "#F2D5AD"
+    }
+  },
+  "chocolate_factory": {
+    "liquid_base": "#8E594E",
+    "splash": {
+      "shadow": "#76534E",
+      "base": "#AC7860",
+      "highlight": "#F0C69B"
+    }
+  }
+}

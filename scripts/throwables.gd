@@ -1,10 +1,9 @@
 extends RefCounted
-## Things the player can throw. Drop <id>.png (side view) and <id>_spin.png
-## (8-frame horizontal spin strip) into art/ and they are used automatically.
-## Otherwise a placeholder shape is drawn in code from these colors and sizes.
+## Things the player can throw. Art: art/throwables/<id>.png (side view) and
+## <id>_spin.png (8-frame spin strip). If art is missing a placeholder is drawn in code.
 ##
-##   speed   launch speed multiplier
-##   keep    horizontal speed kept on each skip
+##   speed   forward speed multiplier (more distance per skip)
+##   keep    how well it keeps its rhythm: >1 skips speed up more slowly
 ##   bounce  skip height multiplier
 
 static func all() -> Array:

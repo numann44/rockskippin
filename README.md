@@ -4,13 +4,16 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
 
 ## How to play
 
-Touch the screen, pull back like a slingshot, and release. The flatter and faster the stone
-hits the liquid, the more it skips.
+1. Tap to throw the stone.
+2. Watch the ring on the water: the outer ring shrinks onto the inner one at the exact moment the stone lands.
+3. Tap right as the stone touches the water:
+   - **PERFECT**: a higher skip, and your combo grows
+   - **GOOD**: a normal skip, and your combo resets
+   - Too early, too late or no tap: the stone sinks and the run is over.
 
-- Green aim dots: the stone will skip. Red: too steep, it will sink.
-- A very flat first touch is a **PERFECT!** with slow motion and a speed bonus.
-- Each level has three skip goals for 1 / 2 / 3 stars. One star unlocks the next level.
-- Tap the button at the bottom to change what you throw (12 throwables).
+Every skip is a little faster than the last, so the rhythm keeps getting harder. Each level has three
+skip goals for 1 / 2 / 3 stars. On the start screen use the arrows to pick a level and tap the stone to
+change what you throw (12 throwables).
 
 ## Running
 
@@ -18,15 +21,17 @@ hits the liquid, the more it skips.
 2. Open Godot, click **Import**, and pick `project.godot` in this folder.
 3. Press **F5** (on Mac **Cmd+B**) to play. On desktop the mouse works as touch.
 
+Test helpers (after `--` on the command line): `--autoplay` plays perfectly by itself,
+`--level=N` and `--throwable=N` pick the level and throwable.
+
 ## Project layout
 
 - `scenes/main.tscn`: main scene
-- `scripts/main.gd`: game loop, physics, camera, effects, UI
-- `scripts/themes.gd`: the 8 level themes (colors, liquid behaviour, star goals)
-- `scripts/throwables.gd`: the 12 throwables (size, color, physics)
+- `scripts/main.gd`: game loop, skip timing, camera, effects, UI
+- `scripts/themes.gd`: the 8 level themes (colors, rhythm, star goals)
+- `scripts/throwables.gd`: the 12 throwables (size, speed, bounce)
+- `scripts/stone.gd`, `cue.gd`, `buoys.gd`: the stone, the timing ring, distance buoys
 - `scripts/art.gd`: finds art in `art/` by file name
-- `scripts/*.gd`: placeholder drawing for hills, clouds, shore, stone, ripples, aim, stars
-- `shaders/`: sky and liquid shaders
-- `art/`: drop generated art here; see `art/README.md` for the file names
-
-Until art is added, everything is drawn in code as placeholders.
+- `shaders/water.gdshader`: the animated liquid
+- `audio/`: sound effects (synthesized for this game)
+- `art/`: all images, see `art/README.md`

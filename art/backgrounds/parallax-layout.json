@@ -1,0 +1,67 @@
+{
+  "canvas": [
+    1080,
+    1920
+  ],
+  "coordinates": "top left, pixels; Sprite2D centered=false",
+  "draw_order": [
+    "sky",
+    "far",
+    "mid",
+    "liquid_base",
+    "liquid"
+  ],
+  "layers": {
+    "sky": {
+      "position": [
+        0,
+        0
+      ],
+      "repeat_size": [
+        1080,
+        0
+      ]
+    },
+    "far": {
+      "position": [
+        0,
+        420
+      ],
+      "repeat_size": [
+        1080,
+        0
+      ]
+    },
+    "mid": {
+      "position": [
+        0,
+        620
+      ],
+      "repeat_size": [
+        1080,
+        0
+      ]
+    },
+    "liquid_base": {
+      "position": [
+        0,
+        1220
+      ],
+      "size": [
+        1080,
+        700
+      ],
+      "fill": "palettes.json > theme > liquid_base"
+    },
+    "liquid": {
+      "position": [
+        0,
+        1220
+      ],
+      "repeat_size": [
+        1080,
+        700
+      ]
+    }
+  }
+}
