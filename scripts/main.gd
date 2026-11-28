@@ -36,7 +36,7 @@ const START_POS := Vector2(70, -150)
 const PX_PER_METER := 50.0
 
 ## Timing windows around touchdown, in seconds.
-const PERFECT_WINDOW := 0.055
+const PERFECT_WINDOW := 0.045
 const GOOD_WINDOW := 0.12
 ## Taps earlier than this before touchdown are ignored (no penalty).
 const EARLY_GUARD := 0.3
