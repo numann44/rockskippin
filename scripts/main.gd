@@ -59,7 +59,7 @@ const MINT := Color("#b9f6ca")
 const RED := Color("#ff8a80")
 
 ## Kept across scene reloads.
-static var level_index := 0
+static var theme_index := 0
 static var throwable_index := 0
 static var show_logo := true
 
@@ -122,9 +122,9 @@ var pause_btn: Control
 var ready_root: Control
 var logo: TextureRect
 var tap_label: Label
-var level_label: Label
-var level_prev: Control
-var level_next: Control
+var theme_label: Label
+var theme_prev: Control
+var theme_next: Control
 var picker: Control
 var picker_name: Label
 var result_root: Control
@@ -132,10 +132,9 @@ var result_panel: Control
 var result_title: Label
 var result_stats: Label
 var result_best: Label
-var result_stars: Array[TextureRect] = []
+var result_score: Label
 var btn_home: Control
 var btn_retry: Control
-var btn_next: Control
 var pause_root: Control
 var btn_resume: Control
 var btn_pause_home: Control
@@ -147,14 +146,14 @@ func _ready() -> void:
 	var things := Throwables.all()
 	var args := OS.get_cmdline_user_args()
 	for a in args:
-		if a.begins_with("--level="):
-			level_index = int(a.get_slice("=", 1)) - 1
+		if a.begins_with("--theme="):
+			theme_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--throwable="):
 			throwable_index = int(a.get_slice("=", 1)) - 1
 	autoplay = "--autoplay" in args
-	level_index = posmod(level_index, themes.size())
+	theme_index = posmod(theme_index, themes.size())
 	throwable_index = posmod(throwable_index, things.size())
-	theme_cfg = themes[level_index]
+	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
 	_load_save()
 	assist = best_skips < 5 and not autoplay
@@ -404,18 +403,22 @@ func _build_hud() -> void:
 	logo.pivot_offset = Vector2(430, 215)
 	ready_root.add_child(logo)
 
-	level_prev = _button("ui_button_next", "<", 110)
-	if level_prev is TextureRect:
-		(level_prev as TextureRect).flip_h = true
-	_anchor(level_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 590, -390, 700))
-	ready_root.add_child(level_prev)
-	level_next = _button("ui_button_next", ">", 110)
-	_anchor(level_next, Vector4(0.5, 0, 0.5, 0), Vector4(390, 590, 500, 700))
-	ready_root.add_child(level_next)
-	level_label = _label(48, Color.WHITE)
-	level_label.text = "Level %d: %s" % [level_index + 1, theme_cfg["name"]]
-	_anchor(level_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 590, 380, 700))
-	ready_root.add_child(level_label)
+	theme_prev = _button("ui_button_next", "<", 110)
+	if theme_prev is TextureRect:
+		(theme_prev as TextureRect).flip_h = true
+	_anchor(theme_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 590, -390, 700))
+	ready_root.add_child(theme_prev)
+	theme_next = _button("ui_button_next", ">", 110)
+	_anchor(theme_next, Vector4(0.5, 0, 0.5, 0), Vector4(390, 590, 500, 700))
+	ready_root.add_child(theme_next)
+	theme_label = _label(48, Color.WHITE)
+	theme_label.text = String(theme_cfg["name"])
+	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 590, 380, 700))
+	ready_root.add_child(theme_label)
+	var ready_best := _label(44, GOLD)
+	ready_best.text = "BEST: %d" % best_skips if best_skips > 0 else "Set your first record!"
+	_anchor(ready_best, Vector4(0, 0, 1, 0), Vector4(0, 690, 0, 750))
+	ready_root.add_child(ready_best)
 
 	tap_label = _label(72, Color.WHITE)
 	tap_label.text = "TAP TO THROW"
@@ -474,18 +477,8 @@ func _build_hud() -> void:
 
 	result_title = _label(92, TEXT_PANEL, false)
 	box.add_child(result_title)
-	var star_row := HBoxContainer.new()
-	star_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	star_row.add_theme_constant_override("separation", 10)
-	star_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(star_row)
-	for i in 3:
-		var st := _image(Art.tex("ui_star_empty"))
-		var sz := 190.0 if i == 1 else 160.0
-		st.custom_minimum_size = Vector2(sz, sz)
-		st.pivot_offset = Vector2(sz, sz) / 2.0
-		star_row.add_child(st)
-		result_stars.append(st)
+	result_score = _label(200, TEXT_PANEL, false)
+	box.add_child(result_score)
 	result_stats = _label(54, TEXT_PANEL, false)
 	box.add_child(result_stats)
 	result_best = _label(38, Color(TEXT_PANEL, 0.75), false)
@@ -497,10 +490,8 @@ func _build_hud() -> void:
 	box.add_child(row)
 	btn_home = _button("ui_button_home", "HOME", 170)
 	btn_retry = _button("ui_button_retry", "RETRY", 200)
-	btn_next = _button("ui_button_next", "NEXT", 170)
 	row.add_child(btn_home)
 	row.add_child(btn_retry)
-	row.add_child(btn_next)
 
 	# --- pause screen
 	pause_root = _full(Control.new())
@@ -560,12 +551,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	match state:
 		State.READY:
-			if _hit(level_prev, pos):
-				_press(level_prev)
-				_change_level(-1)
-			elif _hit(level_next, pos):
-				_press(level_next)
-				_change_level(1)
+			if _hit(theme_prev, pos):
+				_press(theme_prev)
+				_change_theme(-1)
+			elif _hit(theme_next, pos):
+				_press(theme_next)
+				_change_theme(1)
 			elif _hit(picker, pos):
 				_play("click")
 				throwable_index = posmod(throwable_index + 1, Throwables.all().size())
@@ -583,9 +574,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if _hit(btn_home, pos):
 				_go_home()
-			elif _hit(btn_next, pos):
-				_press(btn_next)
-				_change_level(1)
 			else:
 				_press(btn_retry)
 				_reset()
@@ -602,8 +590,8 @@ func _press(c: Control) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _change_level(step: int) -> void:
-	level_index = posmod(level_index + step, Themes.all().size())
+func _change_theme(step: int) -> void:
+	theme_index = posmod(theme_index + step, Themes.all().size())
 	show_logo = false
 	get_tree().reload_current_scene()
 
@@ -860,7 +848,7 @@ func _update_camera(real_dt: float) -> void:
 func _update_hud(real_dt: float) -> void:
 	var meters := int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER)
 	score_label.text = str(skips)
-	dist_label.text = "%d m" % meters
+	dist_label.text = "%d m   •   BEST %d" % [meters, maxi(best_skips, skips)] if best_skips > 0 else "%d m" % meters
 	combo_label.text = "COMBO x%d" % combo if combo >= 2 else ""
 	dist_label.visible = score_label.visible
 	if ready_root.visible:
@@ -1081,33 +1069,33 @@ func _show_result() -> void:
 	pause_btn.visible = false
 	result_ready_at = _now() + 0.6
 	var meters := int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER)
-	var stars := 0
-	for g in theme_cfg["goals"]:
-		if skips >= int(g):
-			stars += 1
+	var old_best := best_skips
 	var new_best := skips > best_skips
 	if new_best:
 		best_skips = skips
 	best_combo = maxi(best_combo, best_combo_run)
 	_save()
-	var titles := ["Splash!", "Nice!", "Great!", "Legendary!"]
-	result_title.text = "NEW BEST!" if new_best and skips > 0 else String(titles[stars])
-	result_stats.text = "%d skips   %d m" % [skips, meters]
+	var title := "Splash!"
+	if new_best and skips > 0:
+		title = "NEW BEST!"
+	elif old_best > 0 and skips >= old_best - 2:
+		title = "So close!"
+	elif skips >= 10:
+		title = "Nice run!"
+	result_title.text = title
+	result_score.text = "0"
+	result_stats.text = "skips   •   %d m" % meters
 	result_best.text = "Best: %d skips   Best combo: x%d" % [best_skips, best_combo]
-	var full := Art.tex("ui_star_full")
-	var empty := Art.tex("ui_star_empty")
-	for i in 3:
-		var st := result_stars[i]
-		st.texture = empty
-		st.scale = Vector2.ONE
-		if i < stars:
-			var tw := create_tween()
-			tw.tween_interval(0.35 + 0.25 * i)
-			tw.tween_callback(func():
-				st.texture = full
-				st.scale = Vector2(1.5, 1.5)
-				_play("good", 1.0 + 0.15 * i))
-			tw.tween_property(st, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Count the score up, then celebrate a new record
+	var count := create_tween()
+	count.tween_interval(0.3)
+	count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(skips), clampf(0.25 + skips * 0.03, 0.3, 1.2))
+	if new_best and skips > 0:
+		result_title.pivot_offset = result_title.size / 2.0
+		count.tween_callback(func():
+			_play("perfect", 1.1)
+			result_title.scale = Vector2(1.4, 1.4))
+		count.tween_property(result_title, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	result_root.visible = true
 	result_panel.scale = Vector2(0.6, 0.6)
 	result_root.modulate.a = 0.0

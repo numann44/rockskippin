@@ -11,9 +11,9 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
    - **GOOD**: a normal skip, and your combo resets
    - Too early, too late or no tap: the stone sinks and the run is over.
 
-Every skip is a little faster than the last, so the rhythm keeps getting harder. Each level has three
-skip goals for 1 / 2 / 3 stars. On the start screen use the arrows to pick a level and tap the stone to
-change what you throw (12 throwables).
+Every skip is a little faster than the last, so the rhythm keeps getting harder. There are no levels:
+each run is endless and the goal is to beat your own best. On the start screen use the arrows to pick
+a background (each keeps its own best) and tap the stone to change what you throw (12 throwables).
 
 ## Running
 
@@ -22,13 +22,13 @@ change what you throw (12 throwables).
 3. Press **F5** (on Mac **Cmd+B**) to play. On desktop the mouse works as touch.
 
 Test helpers (after `--` on the command line): `--autoplay` plays perfectly by itself,
-`--level=N` and `--throwable=N` pick the level and throwable.
+`--theme=N` and `--throwable=N` pick the background and throwable.
 
 ## Project layout
 
 - `scenes/main.tscn`: main scene
 - `scripts/main.gd`: game loop, skip timing, camera, effects, UI
-- `scripts/themes.gd`: the 8 level themes (colors, rhythm, star goals)
+- `scripts/themes.gd`: the 8 background themes (colors, rhythm)
 - `scripts/throwables.gd`: the 12 throwables (size, speed, bounce)
 - `scripts/stone.gd`, `cue.gd`, `buoys.gd`: the stone, the timing ring, distance buoys
 - `scripts/art.gd`: finds art in `art/` by file name
