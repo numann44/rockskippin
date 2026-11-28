@@ -13,27 +13,36 @@ const MarkersScript := preload("res://scripts/markers.gd")
 const RipplesScript := preload("res://scripts/ripples.gd")
 const StoneScript := preload("res://scripts/stone.gd")
 const AimScript := preload("res://scripts/aim.gd")
+const CueScript := preload("res://scripts/cue.gd")
 const StarsScript := preload("res://scripts/stars.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const WaterShader := preload("res://shaders/water.gdshader")
 
 enum State { AIM, FLYING, SINKING, RESULT }
 
-const GRAVITY := 900.0
+const GRAVITY := 1150.0
 const WATER_Y := 0.0
-const START_POS := Vector2(30, -128)
-const MIN_SPEED := 450.0
-const MAX_SPEED := 1500.0
-const MAX_PULL := 300.0
-const SKIP_MAX_ANGLE := 28.0
-const PERFECT_ANGLE := 9.0
-const MIN_SKIP_VX := 170.0
+const START_POS := Vector2(40, -125)
+## Throw speed comes from how fast the player flicks (screen px/s).
+const FLICK_MIN := 500.0
+const FLICK_MAX := 4200.0
+const MIN_SPEED := 650.0
+const MAX_SPEED := 1750.0
+const FLICK_SAMPLE_TIME := 0.09
+const SKIP_MAX_ANGLE := 30.0
+const PERFECT_SAVE_ANGLE := 42.0
+const MIN_SKIP_VX := 190.0
+## Tap timing windows around the moment the stone touches the liquid (seconds).
+const PERFECT_WINDOW := 0.075
+const GOOD_WINDOW := 0.17
+const EARLY_LIMIT := 0.3
+const LATE_WINDOW := 0.07
+const CUE_LEAD := 0.6
 const PX_PER_METER := 50.0
-const SLOWMO_DURATION := 1.0
 ## World is shown 1.5x bigger than the 1080x1920 viewport, so 720x1280 world units are visible.
 const BASE_ZOOM := 1.5
 const LAYER_W := 720.0
-const CAM_HOME := Vector2(210, -154)
+const CAM_HOME := Vector2(220, -154)
 const SAVE_PATH := "user://save.cfg"
 
 ## Kept across scene reloads (level change / throwable change).
@@ -46,14 +55,23 @@ var gravity := GRAVITY
 var state: State = State.AIM
 var vel := Vector2.ZERO
 var skips := 0
+var combo := 0
 var best_skips := 0
 var unlocked := 1
 var max_x := 0.0
-var aiming := false
-var aim_start := Vector2.ZERO
-var aim_current := Vector2.ZERO
+var dragging := false
+var drag_start := Vector2.ZERO
+var drag_samples: Array = []
+var game_time := 0.0
+var tap_time := -100.0
+var last_contact_time := -100.0
+var late_tap_open := false
+var pre_contact_vel := Vector2.ZERO
 var trauma := 0.0
 var slowmo_left := 0.0
+var slowmo_total := 1.0
+var slowmo_scale := 0.3
+var hitstop_left := 0.0
 var sink_timer := 0.0
 var result_ready_at := 0.0
 var first_throw_done := false
@@ -61,6 +79,7 @@ var first_contact := true
 var flash_alpha := 0.0
 var hint_time := 0.0
 var last_stars := 0
+var autoplay := false
 
 var world: Node2D
 var cam: Camera2D
@@ -68,12 +87,14 @@ var stone: Node2D
 var trail: Line2D
 var ripples: Node2D
 var aim: Node2D
+var cue: Node2D
 var sky_mat: ShaderMaterial
 var dot_tex: Texture2D
 var splash_ramp: Gradient
 
 var skip_label: Label
 var skip_tween: Tween
+var combo_label: Label
 var dist_label: Label
 var best_label: Label
 var hint_label: Label
@@ -105,15 +126,17 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_resize)
 	_on_resize()
 	_reset_throw()
-	# Test helper: `godot -- --autothrow` throws a good stone automatically.
-	if "--autothrow" in OS.get_cmdline_user_args():
+	# Test helpers: `godot -- --autothrow` throws automatically,
+	# `--autoplay` also taps at the right moment on every skip.
+	var args := OS.get_cmdline_user_args()
+	autoplay = "--autoplay" in args
+	if autoplay or "--autothrow" in args:
 		get_tree().create_timer(0.6).timeout.connect(_auto_throw)
 
 
 func _auto_throw() -> void:
-	aim_start = Vector2(500, 1200)
-	aim_current = aim_start + Vector2(-270, 28)
-	_update_aim()
+	drag_start = Vector2(300, 1300)
+	drag_samples = [[drag_start, _now() - 0.08], [drag_start + Vector2(260, -40), _now()]]
 	_try_throw()
 
 
@@ -285,6 +308,11 @@ func _build_world() -> void:
 	aim = AimScript.new()
 	world.add_child(aim)
 
+	cue = CueScript.new()
+	cue.window = PERFECT_WINDOW
+	cue.lead = CUE_LEAD
+	world.add_child(cue)
+
 	cam = Camera2D.new()
 	cam.position = CAM_HOME
 	cam.zoom = Vector2(BASE_ZOOM, BASE_ZOOM)
@@ -364,6 +392,10 @@ func _build_hud() -> void:
 	skip_label.pivot_offset = Vector2(300, 100)
 	root.add_child(skip_label)
 
+	combo_label = _make_label(48, Color("#ffd166"))
+	_anchor(combo_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 460, 300, 530))
+	root.add_child(combo_label)
+
 	dist_label = _make_label(50, Color.WHITE)
 	_anchor(dist_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 340, 300, 410))
 	root.add_child(dist_label)
@@ -373,8 +405,8 @@ func _build_hud() -> void:
 	root.add_child(best_label)
 
 	hint_label = _make_label(52, Color.WHITE)
-	hint_label.text = "Touch, pull back, release!"
-	_anchor(hint_label, Vector4(0, 1, 1, 1), Vector4(40, -420, -40, -340))
+	hint_label.text = "Flick forward to throw.\nTap when the stone hits the water!"
+	_anchor(hint_label, Vector4(0, 1, 1, 1), Vector4(40, -470, -40, -300))
 	root.add_child(hint_label)
 
 	throwable_button = _make_button("", 38, Color(0.1, 0.2, 0.3, 0.75))
@@ -462,31 +494,41 @@ func _unhandled_input(event: InputEvent) -> void:
 		if t.index != 0:
 			return
 		if t.pressed:
-			if state == State.AIM:
-				if _hit(throwable_button, t.position):
-					_next_throwable()
-					return
-				aiming = true
-				aim_start = t.position
-				aim_current = t.position
-				_update_aim()
-			elif state == State.RESULT and _now() >= result_ready_at:
-				if _hit(next_button, t.position):
-					_go_to_level(level_index + 1)
-				else:
-					_reset_throw()
-		elif state == State.AIM and aiming:
-			aiming = false
+			match state:
+				State.AIM:
+					if _hit(throwable_button, t.position):
+						_next_throwable()
+						return
+					dragging = true
+					drag_start = t.position
+					drag_samples = [[t.position, _now()]]
+				State.FLYING:
+					_on_tap()
+				State.RESULT:
+					if _now() >= result_ready_at:
+						if _hit(next_button, t.position):
+							_go_to_level(level_index + 1)
+						else:
+							_reset_throw()
+		elif state == State.AIM and dragging:
+			dragging = false
+			_add_sample(t.position)
 			_try_throw()
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
-		if d.index == 0 and aiming and state == State.AIM:
-			aim_current = d.position
+		if d.index == 0 and dragging and state == State.AIM:
+			_add_sample(d.position)
 			_update_aim()
 
 
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
+
+
+func _add_sample(pos: Vector2) -> void:
+	drag_samples.append([pos, _now()])
+	while drag_samples.size() > 2 and _now() - float(drag_samples[1][1]) > FLICK_SAMPLE_TIME:
+		drag_samples.pop_front()
 
 
 func _next_throwable() -> void:
@@ -499,46 +541,50 @@ func _go_to_level(i: int) -> void:
 	get_tree().reload_current_scene()
 
 
-func _pull_power() -> float:
-	return clampf((aim_start - aim_current).length() / MAX_PULL, 0.0, 1.0)
+## Finger velocity over the last few hundredths of a second, in screen px/s.
+func _flick_velocity() -> Vector2:
+	if drag_samples.size() < 2:
+		return Vector2.ZERO
+	var a: Array = drag_samples[0]
+	var b: Array = drag_samples[drag_samples.size() - 1]
+	var dt := maxf(float(b[1]) - float(a[1]), 0.016)
+	return ((b[0] as Vector2) - (a[0] as Vector2)) / dt
 
 
 func _launch_velocity() -> Vector2:
-	var pull := aim_start - aim_current
-	if pull.length() < 4.0:
+	var fv := _flick_velocity()
+	if fv.x < 150.0 or fv.length() < FLICK_MIN * 0.6:
 		return Vector2.ZERO
-	var ang := clampf(atan2(pull.y, pull.x), deg_to_rad(-55.0), deg_to_rad(25.0))
-	return Vector2.from_angle(ang) * lerpf(MIN_SPEED, MAX_SPEED, _pull_power()) * float(thr["speed"])
+	var ang := clampf(fv.angle(), deg_to_rad(-38.0), deg_to_rad(18.0))
+	var k := clampf((fv.length() - FLICK_MIN) / (FLICK_MAX - FLICK_MIN), 0.0, 1.0)
+	var speed := lerpf(MIN_SPEED, MAX_SPEED, sqrt(k)) * float(thr["speed"])
+	return Vector2.from_angle(ang) * speed
 
 
 func _update_aim() -> void:
-	var power := _pull_power()
+	# The stone follows the finger a little while winding up
+	var offset := (drag_samples[drag_samples.size() - 1][0] as Vector2) - drag_start
+	stone.position = START_POS + (offset / BASE_ZOOM).limit_length(45.0)
 	var v := _launch_velocity()
-	# The stone is pulled back like a slingshot
-	if v != Vector2.ZERO:
-		stone.position = START_POS - v.normalized() * power * 34.0
-	else:
-		stone.position = START_POS
-
-	var pts := PackedVector2Array()
-	var p := stone.position
-	var vv := v
-	var dt := 1.0 / 60.0
-	var impact_angle := 90.0
-	for i in 200:
-		vv.y += gravity * dt
-		p += vv * dt
-		if p.y >= WATER_Y:
-			impact_angle = rad_to_deg(atan2(vv.y, absf(vv.x)))
-			break
-		if i % 3 == 0:
-			pts.append(p)
-	var shown := int(ceil(pts.size() * 0.6))
-	aim.points = pts.slice(0, shown)
-	aim.good = impact_angle < SKIP_MAX_ANGLE
-	aim.power = power
-	aim.origin = stone.position
 	aim.active = v != Vector2.ZERO
+	if aim.active:
+		var pts := PackedVector2Array()
+		var p := stone.position
+		var vv := v
+		var dt := 1.0 / 60.0
+		var impact_angle := 90.0
+		for i in 200:
+			vv.y += gravity * dt
+			p += vv * dt
+			if p.y >= WATER_Y:
+				impact_angle = rad_to_deg(atan2(vv.y, absf(vv.x)))
+				break
+			if i % 3 == 0:
+				pts.append(p)
+		aim.points = pts.slice(0, int(ceil(pts.size() * 0.5)))
+		aim.good = impact_angle < SKIP_MAX_ANGLE
+		aim.power = clampf(v.length() / MAX_SPEED, 0.0, 1.0)
+		aim.origin = stone.position
 	aim.queue_redraw()
 
 
@@ -546,30 +592,81 @@ func _try_throw() -> void:
 	var v := _launch_velocity()
 	aim.active = false
 	aim.queue_redraw()
-	if (aim_start - aim_current).length() < 24.0:
-		stone.position = START_POS
+	if v == Vector2.ZERO:
+		# Not a flick: put the stone back
+		var tw := create_tween()
+		tw.tween_property(stone, "position", START_POS, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		return
 	vel = v
 	state = State.FLYING
 	skips = 0
+	combo = 0
 	first_contact = true
+	tap_time = -100.0
+	last_contact_time = -100.0
+	late_tap_open = false
 	max_x = stone.position.x
 	first_throw_done = true
 	throwable_button.visible = false
-	stone.spin_speed = 22.0
-	_shake(0.12)
+	stone.spin_speed = 24.0
+	_shake(0.15)
+	Input.vibrate_handheld(15)
+
+
+## Seconds until the stone touches the liquid, or -1 if it is going up / far away.
+func _time_to_impact() -> float:
+	if state != State.FLYING:
+		return -1.0
+	var y0 := stone.position.y - WATER_Y
+	var disc := vel.y * vel.y - 2.0 * gravity * y0
+	if disc < 0.0:
+		return -1.0
+	return (-vel.y + sqrt(disc)) / gravity
+
+
+func _on_tap() -> void:
+	# Late tap: the stone just touched the liquid, upgrade that skip
+	if late_tap_open and game_time - last_contact_time <= LATE_WINDOW:
+		late_tap_open = false
+		_apply_tap_bonus(game_time - last_contact_time <= PERFECT_WINDOW * 0.6)
+		return
+	var t := _time_to_impact()
+	if t >= 0.0 and t <= EARLY_LIMIT:
+		tap_time = game_time
+	else:
+		_float_text("TOO EARLY", stone.position + Vector2(0, -40), Color(1, 1, 1, 0.8), 30)
+		combo = 0
+
+
+func _apply_tap_bonus(perfect: bool) -> void:
+	var t_keep: float = float(theme_cfg["keep"]) * float(thr["keep"])
+	var t_bounce: float = float(theme_cfg["bounce"]) * float(thr["bounce"])
+	var keep := minf(0.96 * t_keep, 0.99) if perfect else minf(0.88 * t_keep, 0.95)
+	var bounce := minf(0.78 * t_bounce, 0.92) if perfect else minf(0.66 * t_bounce, 0.85)
+	vel.x = maxf(vel.x, pre_contact_vel.x * keep)
+	vel.y = minf(vel.y, minf(-absf(pre_contact_vel.y) * bounce, -210.0 if perfect else -160.0))
+	if perfect:
+		_perfect_fx()
+	else:
+		_good_fx()
 
 
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.001)
-	_update_slowmo(real_dt)
+	_update_time_scale(real_dt)
+	game_time += delta
+	if autoplay and state == State.FLYING and tap_time < 0.0:
+		var ti := _time_to_impact()
+		if ti >= 0.0 and ti <= 0.03:
+			_on_tap()
 	match state:
 		State.FLYING:
 			_update_flight(delta)
 		State.SINKING:
 			_update_sink(delta)
+	_update_cue()
 	_update_camera(real_dt)
 	_update_hud(real_dt)
 
@@ -586,49 +683,111 @@ func _update_flight(delta: float) -> void:
 			if state != State.FLYING:
 				break
 	if state == State.FLYING:
-		stone.rotation = lerp_angle(stone.rotation, vel.angle() * 0.45, minf(1.0, 12.0 * delta))
-		stone.spin_speed = 10.0 + vel.x * 0.02
+		stone.rotation = lerp_angle(stone.rotation, vel.angle() * 0.4, minf(1.0, 12.0 * delta))
+		stone.spin_speed = 12.0 + vel.x * 0.02
 	max_x = maxf(max_x, stone.position.x)
 	trail.add_point(stone.position)
-	while trail.get_point_count() > 26:
+	while trail.get_point_count() > 22:
 		trail.remove_point(0)
+
+
+func _update_cue() -> void:
+	var t := _time_to_impact()
+	cue.active = t >= 0.0 and t <= CUE_LEAD and vel.y > 0.0
+	if cue.active:
+		cue.time_left = t
+		cue.target = Vector2(stone.position.x + vel.x * t, WATER_Y)
+	cue.queue_redraw()
 
 
 func _on_water_contact() -> void:
 	var ang := rad_to_deg(atan2(vel.y, absf(vel.x)))
-	if vel.x > MIN_SKIP_VX and ang < SKIP_MAX_ANGLE:
-		var q := 1.0 - ang / SKIP_MAX_ANGLE
-		var perfect := first_contact and ang < PERFECT_ANGLE
-		skips += 1
-		var bounce := lerpf(0.5, 0.72, q) * float(theme_cfg["bounce"]) * float(thr["bounce"])
-		vel.y = minf(-absf(vel.y) * minf(bounce, 0.9), -95.0)
-		var keep := 0.97 if perfect else lerpf(0.8, 0.93, q)
-		vel.x *= minf(keep * float(theme_cfg["keep"]) * float(thr["keep"]), 0.985)
-		var strength := clampf(vel.x / MAX_SPEED, 0.15, 1.0)
-		_spawn_splash(stone.position, strength, false)
-		ripples.add(stone.position, 30.0 + 70.0 * strength)
-		_shake(0.22 + 0.3 * strength)
-		_pop_skip_label()
-		Input.vibrate_handheld(45 if perfect else 18)
-		if perfect:
-			_float_text("PERFECT!", stone.position, Color("#ffd166"), 46)
-			_start_slowmo()
-			flash_alpha = 0.35
-		elif first_contact and q > 0.5:
-			_float_text("Nice!", stone.position, Color("#b9f6ca"), 38)
-		elif skips % 5 == 0:
-			_float_text("%d SKIPS!" % skips, stone.position, Color.WHITE, 38)
-		first_contact = false
-	else:
+	var since_tap := game_time - tap_time
+	var timing := 0  # 0 = no tap, 1 = good, 2 = perfect
+	if since_tap >= 0.0 and since_tap <= EARLY_LIMIT:
+		# since_tap is how long before contact the player tapped
+		var err := since_tap
+		if err <= PERFECT_WINDOW:
+			timing = 2
+		elif err <= GOOD_WINDOW:
+			timing = 1
+	tap_time = -100.0
+
+	var max_angle := PERFECT_SAVE_ANGLE if timing == 2 else SKIP_MAX_ANGLE
+	if vel.x <= MIN_SKIP_VX or ang >= max_angle:
 		var msg := ""
 		if skips == 0:
-			msg = "TOO STEEP!" if ang >= SKIP_MAX_ANGLE else "TOO SLOW!"
+			msg = "TOO STEEP!" if ang >= max_angle else "TOO SLOW!"
 		_sink(msg)
+		return
+
+	var q := 1.0 - clampf(ang / SKIP_MAX_ANGLE, 0.0, 1.0)
+	skips += 1
+	pre_contact_vel = vel
+	var t_keep: float = float(theme_cfg["keep"]) * float(thr["keep"])
+	var t_bounce: float = float(theme_cfg["bounce"]) * float(thr["bounce"])
+	match timing:
+		2:
+			vel.x *= minf(0.96 * t_keep, 0.99)
+			vel.y = minf(-absf(vel.y) * minf(0.78 * t_bounce, 0.92), -210.0)
+		1:
+			vel.x *= minf(0.88 * t_keep, 0.95)
+			vel.y = minf(-absf(vel.y) * minf(0.66 * t_bounce, 0.85), -160.0)
+		_:
+			vel.x *= minf(lerpf(0.62, 0.72, q) * t_keep, 0.8)
+			vel.y = minf(-absf(vel.y) * minf(lerpf(0.45, 0.6, q) * t_bounce, 0.75), -110.0)
+
+	var strength := clampf(vel.x / MAX_SPEED, 0.15, 1.0)
+	_spawn_splash(stone.position, strength, false)
+	ripples.add(stone.position, 30.0 + 70.0 * strength)
+	_squash_stone()
+	_pop_skip_label()
+	_shake(0.18 + 0.25 * strength)
+	match timing:
+		2:
+			_perfect_fx()
+		1:
+			_good_fx()
+		_:
+			combo = 0
+			late_tap_open = true
+			Input.vibrate_handheld(12)
+			if first_contact and q > 0.6:
+				_float_text("Nice throw!", stone.position, Color("#b9f6ca"), 34)
+	last_contact_time = game_time
+	first_contact = false
+
+
+func _perfect_fx() -> void:
+	combo += 1
+	late_tap_open = false
+	var text := "PERFECT!" if combo < 2 else "PERFECT x%d" % combo
+	_float_text(text, stone.position, Color("#ffd166"), 46)
+	_hitstop(0.07)
+	if combo > 0 and combo % 3 == 0:
+		_start_slowmo(0.9, 0.25)
+	flash_alpha = 0.28
+	_shake(0.25)
+	Input.vibrate_handheld(40)
+	ripples.add(stone.position, 140.0)
+
+
+func _good_fx() -> void:
+	combo = 0
+	late_tap_open = false
+	_float_text("GOOD", stone.position, Color("#b9f6ca"), 38)
+	Input.vibrate_handheld(22)
+
+
+func _squash_stone() -> void:
+	stone.scale = Vector2(1.35, 0.6)
+	var tw := create_tween()
+	tw.tween_property(stone, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func _sink(msg: String) -> void:
 	state = State.SINKING
-	sink_timer = 1.4
+	sink_timer = 1.3
 	_spawn_splash(stone.position, 0.9, true)
 	ripples.add(stone.position, 120.0)
 	_shake(0.5)
@@ -655,27 +814,28 @@ func _update_sink(delta: float) -> void:
 func _update_camera(real_dt: float) -> void:
 	var target := CAM_HOME
 	if state != State.AIM:
-		target = Vector2(maxf(CAM_HOME.x, stone.position.x + 150.0), minf(CAM_HOME.y, stone.position.y + 460.0))
+		target = Vector2(maxf(CAM_HOME.x, stone.position.x + 170.0), minf(CAM_HOME.y, stone.position.y + 460.0))
 	cam.position = target
 	var speed_k := clampf(vel.length() / MAX_SPEED, 0.0, 1.0) if state == State.FLYING else 0.0
-	var z := BASE_ZOOM * lerpf(1.0, 0.85, speed_k)
+	var z := BASE_ZOOM * lerpf(1.0, 0.88, speed_k)
 	cam.zoom = cam.zoom.lerp(Vector2(z, z), minf(1.0, 2.0 * real_dt))
-	trauma = maxf(trauma - real_dt * 1.6, 0.0)
+	trauma = maxf(trauma - real_dt * 1.8, 0.0)
 	var s := trauma * trauma
-	cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 24.0 * s
+	cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 22.0 * s
 
 
 func _update_hud(real_dt: float) -> void:
 	var meters := int(maxf(0.0, max_x - START_POS.x) / PX_PER_METER)
 	dist_label.text = "%d m" % meters
 	best_label.text = "Best: %d skips" % best_skips
+	combo_label.text = "COMBO x%d" % combo if combo >= 2 else ""
 	hint_time += real_dt
 	if first_throw_done:
-		hint_label.modulate.a = maxf(0.0, hint_label.modulate.a - real_dt * 2.0)
+		hint_label.modulate.a = maxf(0.0, hint_label.modulate.a - real_dt * 1.0)
 	else:
 		hint_label.modulate.a = 0.65 + 0.35 * sin(hint_time * 3.0)
 	if flash_alpha > 0.0:
-		flash_alpha = maxf(0.0, flash_alpha - real_dt * 1.2)
+		flash_alpha = maxf(0.0, flash_alpha - real_dt * 1.4)
 	flash_rect.color.a = flash_alpha
 
 
@@ -685,18 +845,26 @@ func _shake(amount: float) -> void:
 	trauma = minf(1.0, trauma + amount)
 
 
-func _start_slowmo() -> void:
-	slowmo_left = SLOWMO_DURATION
+func _start_slowmo(duration: float, scale: float) -> void:
+	slowmo_total = duration
+	slowmo_left = duration
+	slowmo_scale = scale
 
 
-func _update_slowmo(real_dt: float) -> void:
-	if slowmo_left <= 0.0:
-		return
-	slowmo_left -= real_dt
-	var k := 1.0 - slowmo_left / SLOWMO_DURATION
-	Engine.time_scale = lerpf(0.2, 1.0, clampf((k - 0.35) / 0.65, 0.0, 1.0))
-	if slowmo_left <= 0.0:
-		Engine.time_scale = 1.0
+func _hitstop(duration: float) -> void:
+	hitstop_left = maxf(hitstop_left, duration)
+
+
+func _update_time_scale(real_dt: float) -> void:
+	var ts := 1.0
+	if slowmo_left > 0.0:
+		slowmo_left -= real_dt
+		var k := 1.0 - slowmo_left / slowmo_total
+		ts = lerpf(slowmo_scale, 1.0, clampf((k - 0.3) / 0.7, 0.0, 1.0))
+	if hitstop_left > 0.0:
+		hitstop_left -= real_dt
+		ts = 0.05
+	Engine.time_scale = ts
 
 
 func _make_particles(pos: Vector2) -> CPUParticles2D:
@@ -775,6 +943,7 @@ func _show_result() -> void:
 	state = State.RESULT
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
+	hitstop_left = 0.0
 	result_ready_at = _now() + 0.5
 	var meters := int(maxf(0.0, max_x - START_POS.x) / PX_PER_METER)
 	var stars := 0
@@ -804,13 +973,17 @@ func _show_result() -> void:
 
 func _reset_throw() -> void:
 	state = State.AIM
-	aiming = false
 	vel = Vector2.ZERO
 	skips = 0
 	max_x = START_POS.x
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
+	hitstop_left = 0.0
+	combo = 0
+	dragging = false
+	drag_samples = []
 	stone.position = START_POS
+	stone.scale = Vector2.ONE
 	stone.rotation = 0.0
 	stone.modulate.a = 1.0
 	stone.z_index = 0
