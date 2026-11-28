@@ -112,6 +112,11 @@ var next_button: PanelContainer
 func _ready() -> void:
 	randomize()
 	var themes := Themes.all()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--level="):
+			level_index = int(a.get_slice("=", 1)) - 1
+		elif a.begins_with("--throwable="):
+			throwable_index = int(a.get_slice("=", 1)) - 1
 	var things := Throwables.all()
 	level_index = clampi(level_index, 0, themes.size() - 1)
 	throwable_index = clampi(throwable_index, 0, things.size() - 1)
