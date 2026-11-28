@@ -99,6 +99,7 @@ var dist_label: Label
 var best_label: Label
 var hint_label: Label
 var flash_rect: ColorRect
+var hud_root: Control
 var throwable_button: PanelContainer
 var throwable_label: Label
 var result_panel: PanelContainer
@@ -378,6 +379,7 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(root)
+	hud_root = root
 
 	flash_rect = ColorRect.new()
 	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -917,18 +919,22 @@ func _spawn_splash(pos: Vector2, strength: float, big: bool) -> void:
 	_emit(spray)
 
 
+## Pops a short message on screen, just above where the stone is (kept inside the screen).
 func _float_text(text: String, pos: Vector2, color: Color, font_size: int) -> void:
-	var l := _make_label(font_size, color)
+	var l := _make_label(int(font_size * 2.2), color)
 	l.text = text
-	l.size = Vector2(360, 70)
-	l.position = pos + Vector2(-180, -150)
-	l.pivot_offset = Vector2(180, 35)
-	l.z_index = 20
+	var w := 900.0
+	var h := 150.0
+	var screen := get_viewport().get_visible_rect().size
+	var sp := get_viewport().get_canvas_transform() * pos
+	l.size = Vector2(w, h)
+	l.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 540.0, screen.y - 300.0))
+	l.pivot_offset = Vector2(w / 2.0, h / 2.0)
 	l.scale = Vector2(0.3, 0.3)
-	world.add_child(l)
+	hud_root.add_child(l)
 	var tw := create_tween()
 	tw.tween_property(l, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "position:y", l.position.y - 70.0, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:y", l.position.y - 120.0, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.25)
 	tw.tween_callback(l.queue_free)
 
