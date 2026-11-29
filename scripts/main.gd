@@ -235,7 +235,6 @@ var wind: Control
 var gust_root: Control
 var gust_arrow: Control
 var gust_label: Label
-var gust_arrow_tex: Texture2D
 var wings: Sprite2D
 var flight_trail: Sprite2D
 var dist_label: Label
@@ -304,29 +303,10 @@ func _ready() -> void:
 		add_child(p)
 		sfx_players.append(p)
 	_reset()
-	_prewarm_text()
 	if autoplay:
 		get_tree().create_timer(0.6).timeout.connect(_throw)
 	if "--howto" in args:
 		howto_root.visible = true
-
-
-## Glyphs are rasterized the first time a font size is drawn, which can hitch a frame in the
-## middle of a run. Draw every callout size once, almost invisibly, while the game loads.
-func _prewarm_text() -> void:
-	var holder := Control.new()
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.modulate.a = 0.01
-	hud_root.add_child(holder)
-	var glyphs := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!+x%.:"
-	for size in [26, 34, 40, 44, 46, 48, 50, 54, 56, 58, 60, 62, 64, 72, 84, 110]:
-		var l := _label(size, Color.WHITE)
-		l.text = glyphs
-		l.position = Vector2(0, 0)
-		holder.add_child(l)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	holder.queue_free()
 
 
 # ================================================================= setup
@@ -730,7 +710,6 @@ func _build_hud() -> void:
 	pill.position = Vector2.ZERO
 	pill.size = Vector2(280, 150)
 	gust_root.add_child(pill)
-	gust_arrow_tex = Art.tex("ui_wind_arrow")
 	gust_root.add_child(gust_arrow)
 	gust_label = _label(40, Color.WHITE)
 	gust_label.position = Vector2(0, 80)
@@ -1608,16 +1587,11 @@ func _draw_gust_arrow() -> void:
 		var cx := w * 0.5 + dir * (u - 0.5) * w * 0.75
 		var a := sin(u * PI)
 		var tip := Vector2(cx + dir * 18.0, h * 0.5)
-		if gust_arrow_tex:
-			# Art points right; mirror it for a headwind
-			var aw := h * 0.9 * gust_arrow_tex.get_width() / float(gust_arrow_tex.get_height())
-			gust_arrow.draw_set_transform(Vector2(cx, h * 0.5), 0.0, Vector2(dir, 1.0))
-			gust_arrow.draw_texture_rect(gust_arrow_tex, Rect2(-aw / 2.0, -h * 0.45, aw, h * 0.9), false, Color(1, 1, 1, a))
-			gust_arrow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			continue
 		var pts := PackedVector2Array([Vector2(cx - dir * 14.0, h * 0.12), tip, Vector2(cx - dir * 14.0, h * 0.88)])
-		gust_arrow.draw_polyline(pts, Color(TEXT_DARK, 0.6 * a), 17.0, true)
-		gust_arrow.draw_polyline(pts, Color(1, 1, 1, a), 10.0, true)
+		gust_arrow.draw_polyline(pts, Color(TEXT_DARK, a), 18.0, true)
+		# Colored so they stand out on the pale badge: green for a tailwind, orange for a headwind
+		var col := Color("#4cc38a") if dir > 0.0 else Color("#f2a541")
+		gust_arrow.draw_polyline(pts, Color(col, a), 10.0, true)
 
 
 func _start_flight(gained: int) -> void:
