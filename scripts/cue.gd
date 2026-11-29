@@ -16,6 +16,8 @@ var show_shadow := false
 var tint := Color.WHITE
 ## True while the stone is heavy: the ring turns red
 var danger := false
+## Set (alpha > 0) on a rhythm break: the ring shows in this color from takeoff
+var special := Color(0, 0, 0, 0)
 
 
 func _ring(center: Vector2, width: float, color: Color, thickness: float) -> void:
@@ -38,7 +40,8 @@ func _draw() -> void:
 		return
 	var k2 := clampf(time_left / SHOW_TIME, 0.0, 1.0)
 	var in_window := time_left <= perfect_window
-	var c := Color("#ffd166") if in_window else (Color("#ff5a5f") if danger else tint)
-	var fade := clampf((SHOW_TIME - time_left) / 0.12, 0.0, 1.0)
+	var base := special if special.a > 0.0 else tint
+	var c := Color("#ffd166") if in_window else (Color("#ff5a5f") if danger else base)
+	var fade := 1.0 if special.a > 0.0 else clampf((SHOW_TIME - time_left) / 0.12, 0.0, 1.0)
 	_ring(target, 90.0, Color(c, 0.95 * fade), 6.0)
 	_ring(target, 90.0 + 330.0 * k2, Color(c, (0.25 + 0.7 * (1.0 - k2)) * fade), 5.0)

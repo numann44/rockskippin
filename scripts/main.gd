@@ -14,6 +14,7 @@ const StoneScript := preload("res://scripts/stone.gd")
 const CueScript := preload("res://scripts/cue.gd")
 const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
+const GhostScript := preload("res://scripts/ghost.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
@@ -46,6 +47,10 @@ const FIRST_HOP_TIME := 1.05
 const FIRST_HOP_DIST := 560.0
 const FIRST_HOP_HEIGHT := 150.0
 ## The rhythm never gets quicker than this
+## Rhythm (the same for every theme and throwable): first regular skip time and
+## how much shorter each skip gets (0.022 = 2.2% per skip)
+const START_HOP := 0.82
+const SPEED_UP := 0.022
 const HARD_MIN_HOP := 0.3
 ## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
 const LEVEL_EVERY := 10
@@ -56,6 +61,25 @@ const PERFECT_WINDOW_MIN := 0.036
 const GOOD_WINDOW_MIN := 0.1
 ## GOODs in a row drag the stone: forward speed multiplier by GOODs in a row
 const DRAG := [1.0, 0.88, 0.78, 0.68]
+## Rhythm breaks: now and then one skip comes clearly longer or quicker.
+## The ring shows it in violet from the moment the stone takes off.
+const BREAK_FROM := 3
+const BREAK_COOLDOWN := 6
+const BREAK_CHANCE := 0.1
+const BREAK_CHANCE_STEP := 0.015
+const BREAK_LONG := 1.6
+const BREAK_QUICK := 0.62
+const QUICK_MIN := 0.26
+const BREAK_COLOR := Color("#c792ff")
+## Wind gusts: a few skips of tailwind (quicker rhythm) or headwind (slower), shown by an arrow
+const GUST_FROM := 2
+const GUST_COOLDOWN := 18
+const GUST_CHANCE := 0.2
+const GUST_HOPS := 5
+const GUST_TAIL := 0.82
+const GUST_HEAD := 1.22
+## How strong the gust is on each of its hops: eases in and out
+const GUST_RAMP := [0.5, 1.0, 1.0, 1.0, 0.5]
 const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
@@ -139,6 +163,12 @@ var flying_long := false
 var breather_left := 0
 var flight_k := 0.0
 var flight_fx_t := 0.0
+var rhythm_break := 0  # 1 = long skip, -1 = quick skip (this hop only)
+var break_cool := 0
+var gust_left := 0
+var gust_dir := 0  # 1 = tailwind, -1 = headwind
+var gust_cool := 0
+var gust_vis := 0.0
 
 var hop_from := Vector2.ZERO
 var hop_to_x := 0.0
@@ -166,6 +196,7 @@ var ui_time := 0.0
 var world: Node2D
 var cam: Camera2D
 var stone: Node2D
+var ghost: Node2D
 var trail: Line2D
 var cue: Node2D
 var buoys: Node2D
@@ -199,6 +230,10 @@ var energy_glow: TextureRect
 var energy_label: Label
 var energy_shown := false
 var wind: Control
+var gust_root: Control
+var gust_arrow: Control
+var gust_label: Label
+var gust_arrow_tex: Texture2D
 var wings: Sprite2D
 var flight_trail: Sprite2D
 var dist_label: Label
@@ -404,6 +439,18 @@ func _build_world() -> void:
 		wings.texture = wings_tex
 		wings.visible = false
 		world.add_child(wings)
+
+	# Ghost of the best run, drawn under the real stone
+	ghost = GhostScript.new()
+	world.add_child(ghost)
+	var gid: String = ghost.load_run()
+	if ghost.has_run:
+		var gcfg := thr
+		for t in Throwables.all():
+			if t["id"] == gid:
+				gcfg = t
+		ghost.setup(gcfg, Art.tex(gcfg["id"]), Art.tex(gcfg["id"] + "_spin"))
+		ghost.skipped.connect(_ghost_ripple)
 
 	stone = StoneScript.new()
 	var tid: String = thr["id"]
@@ -633,6 +680,40 @@ func _build_hud() -> void:
 	_anchor(best_label, Vector4(0, 0, 0, 0), Vector4(best_x, 80, best_x + 360.0, 200))
 	best_label.pivot_offset = Vector2(100, 60)
 	hud_root.add_child(best_label)
+
+	# Wind gust indicator, top right under the pause button
+	gust_root = Control.new()
+	gust_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(gust_root, Vector4(1, 0, 1, 0), Vector4(-310, 225, -30, 375))
+	gust_root.pivot_offset = Vector2(140, 75)
+	gust_root.visible = false
+	hud_root.add_child(gust_root)
+	gust_arrow = Control.new()
+	gust_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gust_arrow.position = Vector2(30, 12)
+	gust_arrow.size = Vector2(220, 70)
+	gust_arrow.draw.connect(_draw_gust_arrow)
+	# Backing badge (optional art: ui_wind_badge), else a soft dark pill
+	var badge_tex := Art.tex("ui_wind_badge")
+	var pill: Control
+	if badge_tex:
+		pill = _image(badge_tex)
+	else:
+		pill = Panel.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ps := StyleBoxFlat.new()
+		ps.bg_color = Color(TEXT_DARK, 0.42)
+		ps.set_corner_radius_all(40)
+		pill.add_theme_stylebox_override("panel", ps)
+	pill.position = Vector2.ZERO
+	pill.size = Vector2(280, 150)
+	gust_root.add_child(pill)
+	gust_arrow_tex = Art.tex("ui_wind_arrow")
+	gust_root.add_child(gust_arrow)
+	gust_label = _label(40, Color.WHITE)
+	gust_label.position = Vector2(0, 80)
+	gust_label.size = Vector2(280, 56)
+	gust_root.add_child(gust_label)
 
 	# Heavy warning icon under the HUD (optional art: ui_icon_heavy)
 	var heavy_tex := Art.tex("ui_icon_heavy")
@@ -1028,18 +1109,31 @@ func _change_throwable(step: int) -> void:
 func _load_save() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) == OK:
-		best_skips = int(cf.get_value("best", theme_cfg["id"], 0))
-		best_combo = int(cf.get_value("combo", theme_cfg["id"], 0))
-		best_score = int(cf.get_value("score", theme_cfg["id"], 0))
+		# One shared record for every theme. Older saves kept one per theme: take the highest.
+		best_skips = _save_best(cf, "best")
+		best_combo = _save_best(cf, "combo")
+		best_score = _save_best(cf, "score")
 		sound_on = bool(cf.get_value("settings", "sound", true))
+
+
+func _save_best(cf: ConfigFile, old_section: String) -> int:
+	var key := {"best": "skips", "combo": "combo", "score": "score"}[old_section] as String
+	var v := int(cf.get_value("record", key, 0))
+	if cf.has_section(old_section):
+		for k in cf.get_section_keys(old_section):
+			v = maxi(v, int(cf.get_value(old_section, k, 0)))
+	return v
 
 
 func _save() -> void:
 	var cf := ConfigFile.new()
 	cf.load(SAVE_PATH)
-	cf.set_value("best", theme_cfg["id"], best_skips)
-	cf.set_value("combo", theme_cfg["id"], best_combo)
-	cf.set_value("score", theme_cfg["id"], best_score)
+	for section in ["best", "combo", "score"]:
+		if cf.has_section(section):
+			cf.erase_section(section)
+	cf.set_value("record", "skips", best_skips)
+	cf.set_value("record", "combo", best_combo)
+	cf.set_value("record", "score", best_score)
 	cf.set_value("settings", "sound", sound_on)
 	cf.save(SAVE_PATH)
 
@@ -1154,14 +1248,15 @@ func _throw() -> void:
 	pause_btn.visible = true
 	score_label.visible = true
 	hop_from = stone.position
-	hop_speed = BASE_SPEED * float(thr["speed"])
+	hop_speed = BASE_SPEED
 	hop_time = FIRST_HOP_TIME
 	hop_height = FIRST_HOP_HEIGHT
-	hop_to_x = hop_from.x + FIRST_HOP_DIST * float(thr["speed"])
+	hop_to_x = hop_from.x + FIRST_HOP_DIST
 	hop_t = 0.0
 	in_contact = false
 	pending = Grade.NONE
 	stone.spin_speed = 26.0
+	ghost.start(stone.position, thr["id"])
 	_play("throw")
 	_puff(stone.position)
 	_shake(0.12)
@@ -1279,6 +1374,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if not perfect and good_streak + 1 >= HEAVY_SINK:
 		_sink("TOO HEAVY!")
 		return
+	ghost.record_skip()
 	var landed_flight := flying_long
 	if landed_flight:
 		_end_flight()
@@ -1316,13 +1412,13 @@ func _skip(grade: Grade, leftover: float) -> void:
 
 	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
 	# lower and quicker while the stone is heavy
-	var keep := float(thr["keep"])
-	var shrink := 1.0 - float(theme_cfg["speed_up"]) / keep
-	hop_time = maxf(HARD_MIN_HOP, float(theme_cfg["hop_time"]) * pow(shrink, skips - 1))
+	hop_time = maxf(HARD_MIN_HOP, START_HOP * pow(1.0 - SPEED_UP, skips - 1))
 	hop_time *= float(HEAVY_TIME[good_streak])
-	hop_speed = minf(MAX_SPEED, BASE_SPEED * float(thr["speed"]) * (1.0 + 0.012 * skips))
+	var rf := _rhythm_events(launch)
+	hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
+	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
 	hop_speed *= float(DRAG[good_streak])
-	hop_height = HEIGHT_K * hop_time * hop_time * float(theme_cfg["height"]) * float(thr["bounce"])
+	hop_height = HEIGHT_K * hop_time * hop_time
 	if perfect:
 		hop_height *= 1.3
 	hop_height *= float(HEAVY_HEIGHT[good_streak])
@@ -1344,6 +1440,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	stone.position = at
 	stone.modulate = HEAVY_TINT[good_streak]
 	cue.danger = good_streak >= 2
+	cue.special = Color(BREAK_COLOR, 1.0) if rhythm_break != 0 else Color(0, 0, 0, 0)
 
 	# Juice
 	var strength := 1.0 if perfect else 0.6
@@ -1408,14 +1505,96 @@ func _skip(grade: Grade, leftover: float) -> void:
 			_play("sink", 1.25, -5.0)
 			_shake(0.35)
 			Input.vibrate_handheld(70)
+	if rhythm_break != 0:
+		_feedback_at("LONG SKIP" if rhythm_break > 0 else "QUICK SKIP", BREAK_COLOR, 50, Vector2(hop_to_x, WATER_Y - 70.0))
 	if speed_level > old_level:
 		_feedback("SPEED UP!  LV %d" % speed_level, Color("#ff9f1c"), 60, 330.0)
 		_pop(dist_label, 1.5)
 		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
 	if not was_best and best_score > 0 and score > best_score:
-		_feedback("NEW BEST!", GOLD, 58, 220.0)
+		_feedback("PASSED YOUR BEST!", GOLD, 58, 220.0)
+		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
+
+
+## Rare changes to the rhythm (rhythm breaks and wind gusts).
+## Returns the factor for the next hop's time. They only start at calm moments:
+## not while the stone is heavy, not on a long flight or the breather after it.
+func _rhythm_events(launch: bool) -> float:
+	rhythm_break = 0
+	break_cool += 1
+	gust_cool += 1
+	if launch:
+		if gust_left > 0:
+			_end_gust()
+		return 1.0
+	var calm := breather_left == 0 and good_streak < 2
+	if gust_left == 0 and calm and speed_level >= GUST_FROM and gust_cool >= GUST_COOLDOWN \
+			and break_cool >= 2 and randf() < GUST_CHANCE:
+		_start_gust()
+	if gust_left > 0:
+		var k := float(GUST_RAMP[GUST_HOPS - gust_left])
+		var f := lerpf(1.0, GUST_TAIL if gust_dir > 0 else GUST_HEAD, k)
+		gust_left -= 1
+		if gust_left == 0:
+			_end_gust()
+		return f
+	if calm and speed_level >= BREAK_FROM and break_cool >= BREAK_COOLDOWN \
+			and randf() < BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM):
+		break_cool = 0
+		rhythm_break = 1 if randf() < 0.5 else -1
+		return BREAK_LONG if rhythm_break > 0 else BREAK_QUICK
+	return 1.0
+
+
+func _start_gust() -> void:
+	gust_dir = 1 if randf() < 0.5 else -1
+	gust_left = GUST_HOPS
+	gust_cool = 0
+	var tail := gust_dir > 0
+	_play("throw", 0.6 if tail else 0.5, -6.0)
+	gust_label.text = "TAILWIND" if tail else "HEADWIND"
+	gust_label.add_theme_color_override("font_color", Color("#b9f6ca") if tail else Color("#ffd166"))
+	gust_root.visible = true
+	gust_root.modulate.a = 1.0
+	gust_root.scale = Vector2(0.4, 0.4)
+	var tw := create_tween()
+	tw.tween_property(gust_root, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _end_gust() -> void:
+	gust_left = 0
+	gust_cool = 0
+	# No rhythm break right after a gust either
+	break_cool = mini(break_cool, BREAK_COOLDOWN - 2)
+	if gust_root.visible:
+		var tw := create_tween()
+		tw.tween_property(gust_root, "modulate:a", 0.0, 0.4)
+		tw.tween_callback(func(): gust_root.visible = false)
+
+
+## Three chevrons sliding the way the wind blows (right = tailwind, left = headwind)
+func _draw_gust_arrow() -> void:
+	var w := gust_arrow.size.x
+	var h := gust_arrow.size.y
+	var dir := 1.0 if gust_dir >= 0 else -1.0
+	var slide := fposmod(ui_time * 1.6, 1.0)
+	for i in 3:
+		var u := (float(i) + slide) / 3.0
+		var cx := w * 0.5 + dir * (u - 0.5) * w * 0.75
+		var a := sin(u * PI)
+		var tip := Vector2(cx + dir * 18.0, h * 0.5)
+		if gust_arrow_tex:
+			# Art points right; mirror it for a headwind
+			var aw := h * 0.9 * gust_arrow_tex.get_width() / float(gust_arrow_tex.get_height())
+			gust_arrow.draw_set_transform(Vector2(cx, h * 0.5), 0.0, Vector2(dir, 1.0))
+			gust_arrow.draw_texture_rect(gust_arrow_tex, Rect2(-aw / 2.0, -h * 0.45, aw, h * 0.9), false, Color(1, 1, 1, a))
+			gust_arrow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			continue
+		var pts := PackedVector2Array([Vector2(cx - dir * 14.0, h * 0.12), tip, Vector2(cx - dir * 14.0, h * 0.88)])
+		gust_arrow.draw_polyline(pts, Color(TEXT_DARK, 0.6 * a), 17.0, true)
+		gust_arrow.draw_polyline(pts, Color(1, 1, 1, a), 10.0, true)
 
 
 func _start_flight(gained: int) -> void:
@@ -1520,6 +1699,7 @@ func _mult_lost(old_mult: int) -> void:
 
 func _sink(msg: String) -> void:
 	state = State.SINKING
+	ghost.record_sink()
 	in_contact = false
 	pending = Grade.NONE
 	sink_timer = 1.4
@@ -1540,6 +1720,10 @@ func _sink(msg: String) -> void:
 	combo = 0
 	good_streak = 0
 	cue.danger = false
+	cue.special = Color(0, 0, 0, 0)
+	rhythm_break = 0
+	if gust_left > 0:
+		_end_gust()
 	energy = 0
 	energy_shown = false
 	energy_root.visible = false
@@ -1579,6 +1763,9 @@ func _process(delta: float) -> void:
 			_update_flight(delta)
 		State.SINKING:
 			_update_sink(delta)
+	if state == State.FLYING or state == State.SINKING:
+		ghost.record(delta, stone.position)
+	ghost.player_pos = stone.position
 	_update_cue()
 	_update_camera(real_dt)
 	_update_hud(real_dt)
@@ -1590,7 +1777,7 @@ func _update_cue() -> void:
 	cue.shadow_x = stone.position.x
 	cue.shadow_height = -stone.position.y
 	var t := _time_to_touchdown()
-	cue.active = flying and not in_contact and pending != Grade.DOOMED and t <= CUE_SHOW_TIME
+	cue.active = flying and not in_contact and pending != Grade.DOOMED and (t <= CUE_SHOW_TIME or rhythm_break != 0)
 	cue.time_left = t
 	cue.target = Vector2(hop_to_x, WATER_Y)
 	cue.queue_redraw()
@@ -1607,7 +1794,16 @@ func _update_camera(real_dt: float) -> void:
 	flight_k = move_toward(flight_k, fk, real_dt * (1.2 if fk > flight_k else 2.2))
 	var ease_k := flight_k * flight_k * (3.0 - 2.0 * flight_k)
 	cam.position.y = lerpf(CAM_Y, CAM_Y - 230.0, ease_k)
-	wind.intensity = ease_k
+	# Wind streaks: strong on a long flight, softer during a gust
+	gust_vis = move_toward(gust_vis, 1.0 if gust_left > 0 and state == State.FLYING else 0.0, real_dt * 2.0)
+	if ease_k >= gust_vis * 0.55:
+		wind.intensity = ease_k
+		wind.direction = 1.0
+	else:
+		wind.intensity = gust_vis * 0.55
+		wind.direction = -1.6 if gust_dir > 0 else 1.6
+	if gust_root.visible:
+		gust_arrow.queue_redraw()
 	zoom_punch = move_toward(zoom_punch, 0.0, real_dt * 0.25)
 	var z := lerpf(BASE_ZOOM, FLIGHT_ZOOM, ease_k) * (1.0 + zoom_punch)
 	cam.zoom = Vector2(z, z)
@@ -1790,6 +1986,22 @@ func _ripple(at: Vector2, strength: float) -> void:
 		tw.tween_callback(spr.queue_free)
 
 
+## A faint ring where the ghost of the best run touches the liquid
+func _ghost_ripple(at: Vector2) -> void:
+	if ring_tex == null:
+		return
+	var spr := Sprite2D.new()
+	spr.texture = ring_tex
+	spr.position = at + Vector2(0, 3)
+	spr.scale = Vector2(0.05, 0.05)
+	spr.modulate = Color(ghost.TINT, 0.35)
+	world.add_child(spr)
+	var tw := create_tween()
+	tw.tween_property(spr, "scale", Vector2(0.3, 0.3), 0.7).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.7).set_ease(Tween.EASE_IN)
+	tw.tween_callback(spr.queue_free)
+
+
 func _sparkles(at: Vector2) -> void:
 	var p := _particles(at + Vector2(0, -20), sparkle_tex if sparkle_tex else dot_tex)
 	p.amount = 10
@@ -1863,6 +2075,25 @@ func _feedback(text: String, color: Color, font_size: int, extra_up := 0.0) -> v
 	l.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 300.0 - extra_up, 480.0, screen.y - 300.0))
 	l.pivot_offset = Vector2(w / 2.0, h / 2.0)
 	l.scale = Vector2(0.4, 0.4)
+	_feedback_anim(l)
+
+
+## A short callout above a spot in the world (for example where the stone will land)
+func _feedback_at(text: String, color: Color, font_size: int, world_pos: Vector2) -> void:
+	var l := _label(font_size, color)
+	l.text = text
+	var w := 600.0
+	var h := 100.0
+	var screen := get_viewport().get_visible_rect().size
+	var sp := get_viewport().get_canvas_transform() * world_pos
+	l.size = Vector2(w, h)
+	l.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - h, 700.0, screen.y - 300.0))
+	l.pivot_offset = Vector2(w / 2.0, h / 2.0)
+	l.scale = Vector2(0.4, 0.4)
+	_feedback_anim(l)
+
+
+func _feedback_anim(l: Label) -> void:
 	hud_root.add_child(l)
 	var tw := create_tween()
 	tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1888,6 +2119,7 @@ func _show_result() -> void:
 	best_skips = maxi(best_skips, skips)
 	best_combo = maxi(best_combo, best_combo_run)
 	_save()
+	ghost.finish(new_best and score > 0)
 	var title := "Splash!"
 	if new_best and score > 0:
 		title = "NEW BEST!"
@@ -1932,6 +2164,15 @@ func _reset() -> void:
 	top_mult_run = 1
 	good_streak = 0
 	cue.danger = false
+	cue.special = Color(0, 0, 0, 0)
+	rhythm_break = 0
+	break_cool = BREAK_COOLDOWN
+	gust_left = 0
+	gust_dir = 0
+	# The first gust can come soon after LV2 starts
+	gust_cool = GUST_COOLDOWN - 8
+	gust_vis = 0.0
+	gust_root.visible = false
 	energy = 0
 	breather_left = 0
 	flight_k = 0.0
@@ -1953,6 +2194,7 @@ func _reset() -> void:
 	stone.z_index = 0
 	stone.spin_speed = 4.0
 	trail.clear_points()
+	ghost.stop()
 	cam.position = Vector2(START_POS.x + VIEW_W * 0.25, CAM_Y)
 	result_root.visible = false
 	pause_root.visible = false

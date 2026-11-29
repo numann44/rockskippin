@@ -25,11 +25,19 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   0.3 s per skip, points per skip grow with the level, and from level 4 the PERFECT and GOOD windows
   tighten a little each level.
 - GOOD drag: each GOOD in a row also slows the stone down (shorter skips) until a PERFECT.
-- Your best score is kept per background.
+- Rhythm breaks: from level 3, now and then a single skip comes clearly longer or quicker. The ring
+  turns violet the moment the stone takes off, so you can read it but not memorize it.
+- Wind gusts: from level 2, now and then a tailwind (quicker rhythm) or headwind (slower) blows for
+  5 skips, shown by an arrow in the top-right corner. Breaks and gusts are rare, never overlap, and
+  never start while the stone is heavy or during a long flight and its breather.
+- Ghost stone: your best run replays as a faint stone skipping beside you. Beat its score and you get
+  **PASSED YOUR BEST!**
+- One best score for the whole game.
 
 Every skip is a little faster than the last, so the rhythm keeps getting harder. There are no levels:
 each run is endless and the goal is to beat your own best score. On the start screen use the arrows to pick
-a background (each keeps its own best) and tap the stone to change what you throw (12 throwables).
+a background and tap the stone to change what you throw (12 throwables). Backgrounds and throwables are
+skins only: they all play the same and share one best score.
 
 ## Running
 
@@ -45,8 +53,8 @@ directly and `--howto` opens the how-to-play card.
 
 - `scenes/main.tscn`: main scene
 - `scripts/main.gd`: game loop, skip timing, camera, effects, UI
-- `scripts/themes.gd`: the 8 background themes (colors, rhythm)
-- `scripts/throwables.gd`: the 12 throwables (size, speed, bounce)
+- `scripts/themes.gd`: the 8 background themes (look only)
+- `scripts/throwables.gd`: the 12 throwables (look only)
 - `scripts/stone.gd`, `cue.gd`, `buoys.gd`: the stone, the timing ring, distance buoys
 - `scripts/art.gd`: finds art in `art/` by file name
 - `shaders/water.gdshader`: the animated liquid

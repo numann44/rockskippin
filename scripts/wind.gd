@@ -4,6 +4,8 @@ extends Control
 
 var tex: Texture2D
 var intensity := 0.0
+## 1 = streaks fly left (the stone rushing through the air), negative = they fly right
+var direction := 1.0
 var _scroll := 0.0
 var _lines: Array[Vector3] = []  # x, y, length (in 0..1 screen units)
 
@@ -21,7 +23,7 @@ func _process(delta: float) -> void:
 		return
 	visible = true
 	var real_dt := delta / maxf(Engine.time_scale, 0.001)
-	_scroll += real_dt * 2.2
+	_scroll += real_dt * 2.2 * direction
 	queue_redraw()
 
 
