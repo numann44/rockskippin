@@ -21,6 +21,10 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   and launch a long flight (bonus points, the camera pulls back). Land it with a tap, then the next
   few skips have a slower breather rhythm. A GOOD empties the bar, and each flight needs a fresh
   streak of 12.
+- Speed levels: every 10 skips the level goes up (up to 10). The rhythm keeps getting quicker down to
+  0.3 s per skip, points per skip grow with the level, and from level 4 the PERFECT and GOOD windows
+  tighten a little each level.
+- GOOD drag: each GOOD in a row also slows the stone down (shorter skips) until a PERFECT.
 - Your best score is kept per background.
 
 Every skip is a little faster than the last, so the rhythm keeps getting harder. There are no levels:
@@ -34,7 +38,8 @@ a background (each keeps its own best) and tap the stone to change what you thro
 3. Press **F5** (on Mac **Cmd+B**) to play. On desktop the mouse works as touch.
 
 Test helpers (after `--` on the command line): `--autoplay` plays perfectly by itself, `--autoplay-good` hits only GOODs,
-`--theme=N` and `--throwable=N` pick the background and throwable.
+`--theme=N` and `--throwable=N` pick the background and throwable, `--screen=title|menu|play` opens a screen
+directly and `--howto` opens the how-to-play card.
 
 ## Project layout
 

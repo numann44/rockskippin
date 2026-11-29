@@ -45,7 +45,17 @@ const EARLY_GUARD := 0.3
 const FIRST_HOP_TIME := 1.05
 const FIRST_HOP_DIST := 560.0
 const FIRST_HOP_HEIGHT := 150.0
-const MIN_HOP_TIME := 0.4
+## The rhythm never gets quicker than this
+const HARD_MIN_HOP := 0.3
+## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
+const LEVEL_EVERY := 10
+const MAX_LEVEL := 10
+## From this level on, the PERFECT and GOOD windows get a little tighter each level
+const TIGHTEN_FROM := 4
+const PERFECT_WINDOW_MIN := 0.036
+const GOOD_WINDOW_MIN := 0.1
+## GOODs in a row drag the stone: forward speed multiplier by GOODs in a row
+const DRAG := [1.0, 0.88, 0.78, 0.68]
 const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
@@ -99,7 +109,9 @@ const RED := Color("#ff8a80")
 ## Kept across scene reloads.
 static var theme_index := 0
 static var throwable_index := 0
-static var show_logo := true
+## Which screen the scene starts on: "title" (first launch), "menu" or "play"
+static var screen := "title"
+static var sound_on := true
 
 var theme_cfg: Dictionary
 var thr: Dictionary
@@ -191,13 +203,23 @@ var flight_trail: Sprite2D
 var dist_label: Label
 var pause_btn: Control
 var ready_root: Control
+var title_root: Control
+var menu_root: Control
+var hint_root: Control
+var howto_root: Control
 var logo: TextureRect
+var menu_logo: TextureRect
 var tap_label: Label
+var hint_label: Label
+var btn_play: Control
+var btn_sound: Control
+var btn_help: Control
+var stone_prev: Control
+var stone_next: Control
+var speed_level := 1
 var theme_label: Label
 var theme_prev: Control
 var theme_next: Control
-var picker: Control
-var picker_name: Label
 var result_root: Control
 var result_panel: Control
 var result_title: Label
@@ -221,6 +243,8 @@ func _ready() -> void:
 			theme_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--throwable="):
 			throwable_index = int(a.get_slice("=", 1)) - 1
+		elif a.begins_with("--screen="):
+			screen = a.get_slice("=", 1)
 	autoplay_good = "--autoplay-good" in args
 	autoplay = "--autoplay" in args or autoplay_good
 	theme_index = posmod(theme_index, themes.size())
@@ -228,6 +252,9 @@ func _ready() -> void:
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
 	_load_save()
+	AudioServer.set_bus_mute(0, not sound_on)
+	if autoplay:
+		screen = "play"
 	assist = best_skips < 5 and not autoplay
 	_load_textures()
 	_build_background()
@@ -239,9 +266,9 @@ func _ready() -> void:
 		sfx_players.append(p)
 	_reset()
 	if autoplay:
-		show_logo = false
-		ready_root.visible = false
 		get_tree().create_timer(0.6).timeout.connect(_throw)
+	if "--howto" in args:
+		howto_root.visible = true
 
 
 # ================================================================= setup
@@ -619,61 +646,13 @@ func _build_hud() -> void:
 	_anchor(pause_btn, Vector4(1, 0, 1, 0), Vector4(-175, 70, -45, 200))
 	hud_root.add_child(pause_btn)
 
-	# --- ready screen
+	# --- title, menu and pre-throw hint (ready state)
 	ready_root = _full(Control.new())
 	hud_root.add_child(ready_root)
-
-	logo = _image(Art.tex("ui_logo"))
-	_anchor(logo, Vector4(0.5, 0, 0.5, 0), Vector4(-430, 120, 430, 550))
-	logo.pivot_offset = Vector2(430, 215)
-	ready_root.add_child(logo)
-
-	theme_prev = _button("ui_button_next", "<", 110)
-	if theme_prev is TextureRect:
-		(theme_prev as TextureRect).flip_h = true
-	_anchor(theme_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 590, -390, 700))
-	ready_root.add_child(theme_prev)
-	theme_next = _button("ui_button_next", ">", 110)
-	_anchor(theme_next, Vector4(0.5, 0, 0.5, 0), Vector4(390, 590, 500, 700))
-	ready_root.add_child(theme_next)
-	theme_label = _label(48, Color.WHITE)
-	theme_label.text = String(theme_cfg["name"])
-	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 590, 380, 700))
-	ready_root.add_child(theme_label)
-	var ready_best := _label(44, GOLD)
-	ready_best.text = "BEST: %d" % best_score if best_score > 0 else "Set your first record!"
-	_anchor(ready_best, Vector4(0, 0, 1, 0), Vector4(0, 690, 0, 750))
-	ready_root.add_child(ready_best)
-
-	tap_label = _label(72, Color.WHITE)
-	tap_label.text = "TAP TO THROW"
-	_anchor(tap_label, Vector4(0, 0, 1, 0), Vector4(0, 760, 0, 860))
-	tap_label.pivot_offset = Vector2(540, 50)
-	ready_root.add_child(tap_label)
-	var how := _label(38, Color.WHITE)
-	how.text = "Then tap right as it touches the water!"
-	_anchor(how, Vector4(0, 0, 1, 0), Vector4(40, 860, -40, 920))
-	ready_root.add_child(how)
-	var how2 := _label(32, Color(1, 1, 1, 0.9))
-	how2.text = "PERFECT streaks multiply your score. Too many GOODs and it sinks!"
-	how2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_anchor(how2, Vector4(0, 0, 1, 0), Vector4(90, 920, -90, 1010))
-	ready_root.add_child(how2)
-
-	picker = _full(Control.new())
-	_anchor(picker, Vector4(0.5, 1, 0.5, 1), Vector4(-230, -470, 230, -150))
-	ready_root.add_child(picker)
-	var picker_img := _image(Art.tex(thr["id"]))
-	_anchor(picker_img, Vector4(0, 0, 1, 0), Vector4(70, 0, -70, 230))
-	picker.add_child(picker_img)
-	picker_name = _label(44, Color.WHITE)
-	picker_name.text = "%s" % thr["name"]
-	_anchor(picker_name, Vector4(0, 0, 1, 0), Vector4(-200, 215, 200, 270))
-	picker.add_child(picker_name)
-	var change := _label(30, Color(1, 1, 1, 0.85))
-	change.text = "tap to change"
-	_anchor(change, Vector4(0, 0, 1, 0), Vector4(-200, 265, 200, 310))
-	picker.add_child(change)
+	_build_title()
+	_build_menu()
+	_build_hint()
+	_build_howto()
 
 	# --- result screen
 	result_root = _full(Control.new())
@@ -742,6 +721,307 @@ func _build_hud() -> void:
 	pause_root.visible = false
 
 
+# ================================================================= title / menu
+
+## Dims the top and bottom of the screen so menu text stays readable over the scenery.
+func _menu_shade(parent: Control, top_alpha: float, bottom_alpha: float) -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(TEXT_DARK, top_alpha))
+	g.set_color(1, Color(TEXT_DARK, bottom_alpha))
+	g.add_point(0.45, Color(TEXT_DARK, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 4
+	gt.height = 256
+	var shade := _image(gt)
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(shade)
+
+
+## A wide button: art if present, otherwise a rounded panel; the text is always drawn by code.
+func _wide_button(art_id: String, text: String, color: Color, w: float, h: float) -> Control:
+	var c: Control
+	var tex := Art.tex(art_id)
+	if tex:
+		var img := _image(tex)
+		img.stretch_mode = TextureRect.STRETCH_SCALE
+		c = img
+	else:
+		var p := Panel.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = color
+		sb.set_corner_radius_all(int(h * 0.4))
+		sb.set_border_width_all(8)
+		sb.border_color = TEXT_DARK
+		sb.shadow_color = Color(TEXT_DARK, 0.5)
+		sb.shadow_size = 0
+		sb.shadow_offset = Vector2(0, 10)
+		p.add_theme_stylebox_override("panel", sb)
+		c = p
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.custom_minimum_size = Vector2(w, h)
+	c.pivot_offset = Vector2(w, h) / 2.0
+	var l := _label(int(h * 0.42), Color.WHITE)
+	l.text = text
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.offset_bottom = -h * 0.06
+	c.add_child(l)
+	return c
+
+
+func _build_title() -> void:
+	title_root = _full(Control.new())
+	ready_root.add_child(title_root)
+	var art := Art.tex("splash_key_art")
+	if art:
+		var bg := _image(art)
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		title_root.add_child(bg)
+	_menu_shade(title_root, 0.25, 0.55)
+	logo = _image(Art.tex("ui_logo"))
+	_anchor(logo, Vector4(0.5, 0, 0.5, 0), Vector4(-470, 260, 470, 730))
+	logo.pivot_offset = Vector2(470, 235)
+	title_root.add_child(logo)
+	var tagline := _label(44, Color.WHITE)
+	tagline.text = "Time every skip. Beat your best."
+	_anchor(tagline, Vector4(0, 0, 1, 0), Vector4(40, 740, -40, 810))
+	title_root.add_child(tagline)
+	tap_label = _label(80, Color.WHITE)
+	tap_label.text = "TAP TO START"
+	_anchor(tap_label, Vector4(0, 1, 1, 1), Vector4(0, -470, 0, -360))
+	tap_label.pivot_offset = Vector2(540, 55)
+	title_root.add_child(tap_label)
+	if best_score > 0:
+		var tb := _label(42, GOLD)
+		tb.text = "BEST %d" % best_score
+		_anchor(tb, Vector4(0, 1, 1, 1), Vector4(0, -350, 0, -290))
+		title_root.add_child(tb)
+	var ver := _label(26, Color(1, 1, 1, 0.7))
+	ver.text = "v0.5"
+	_anchor(ver, Vector4(0, 1, 1, 1), Vector4(0, -90, 0, -50))
+	title_root.add_child(ver)
+
+
+func _build_menu() -> void:
+	menu_root = _full(Control.new())
+	ready_root.add_child(menu_root)
+	_menu_shade(menu_root, 0.35, 0.6)
+
+	menu_logo = _image(Art.tex("ui_logo"))
+	_anchor(menu_logo, Vector4(0.5, 0, 0.5, 0), Vector4(-360, 70, 360, 430))
+	menu_logo.pivot_offset = Vector2(360, 180)
+	menu_root.add_child(menu_logo)
+
+	# Best score on a ribbon
+	var ribbon_tex := Art.tex("ui_ribbon")
+	var ribbon: Control
+	if ribbon_tex:
+		var ri := _image(ribbon_tex)
+		ri.stretch_mode = TextureRect.STRETCH_SCALE
+		ribbon = ri
+	else:
+		var rp := Panel.new()
+		var rsb := StyleBoxFlat.new()
+		rsb.bg_color = Color("#e76f51")
+		rsb.set_corner_radius_all(40)
+		rsb.set_border_width_all(7)
+		rsb.border_color = TEXT_DARK
+		rp.add_theme_stylebox_override("panel", rsb)
+		ribbon = rp
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(ribbon, Vector4(0.5, 0, 0.5, 0), Vector4(-330, 450, 330, 580))
+	menu_root.add_child(ribbon)
+	var best_text := _label(56, Color.WHITE)
+	best_text.text = "BEST  %d" % best_score if best_score > 0 else "NO RECORD YET"
+	best_text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	best_text.offset_bottom = -8
+	ribbon.add_child(best_text)
+
+	# Theme row
+	theme_prev = _button("ui_button_next", "<", 110)
+	if theme_prev is TextureRect:
+		(theme_prev as TextureRect).flip_h = true
+	_anchor(theme_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 620, -390, 730))
+	menu_root.add_child(theme_prev)
+	theme_next = _button("ui_button_next", ">", 110)
+	_anchor(theme_next, Vector4(0.5, 0, 0.5, 0), Vector4(390, 620, 500, 730))
+	menu_root.add_child(theme_next)
+	var tcap := _label(30, Color(1, 1, 1, 0.85))
+	tcap.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
+	_anchor(tcap, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
+	menu_root.add_child(tcap)
+	theme_label = _label(56, Color.WHITE)
+	theme_label.text = String(theme_cfg["name"])
+	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 645, 380, 735))
+	menu_root.add_child(theme_label)
+
+	# Throwable card
+	var card_tex := Art.tex("ui_card_stone")
+	var card: Control
+	if card_tex:
+		var ci := _image(card_tex)
+		ci.stretch_mode = TextureRect.STRETCH_SCALE
+		card = ci
+	else:
+		var cp := Panel.new()
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(Color("#f7e4c3"), 0.92)
+		csb.set_corner_radius_all(48)
+		csb.set_border_width_all(7)
+		csb.border_color = TEXT_DARK
+		cp.add_theme_stylebox_override("panel", csb)
+		card = cp
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(card, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 780, 300, 1150))
+	menu_root.add_child(card)
+	var stone_img := _image(Art.tex(thr["id"]))
+	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-130, 15, 130, 275))
+	card.add_child(stone_img)
+	var stone_name := _label(46, TEXT_PANEL, false)
+	stone_name.text = String(thr["name"])
+	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 275, -10, 340))
+	card.add_child(stone_name)
+	stone_prev = _button("ui_button_next", "<", 110)
+	if stone_prev is TextureRect:
+		(stone_prev as TextureRect).flip_h = true
+	_anchor(stone_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-420, 910, -310, 1020))
+	menu_root.add_child(stone_prev)
+	stone_next = _button("ui_button_next", ">", 110)
+	_anchor(stone_next, Vector4(0.5, 0, 0.5, 0), Vector4(310, 910, 420, 1020))
+	menu_root.add_child(stone_next)
+
+	# Play
+	btn_play = _wide_button("ui_button_play_wide", "PLAY", Color("#57cc99"), 620, 210)
+	_anchor(btn_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1210, 310, 1420))
+	menu_root.add_child(btn_play)
+
+	# Sound and how-to-play
+	btn_sound = _button("ui_button_sound_on" if sound_on else "ui_button_sound_off", "SND" if sound_on else "OFF", 150)
+	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-250, 1470, -100, 1620))
+	menu_root.add_child(btn_sound)
+	btn_help = _button("ui_button_help", "?", 150)
+	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(100, 1470, 250, 1620))
+	menu_root.add_child(btn_help)
+
+
+func _build_hint() -> void:
+	hint_root = _full(Control.new())
+	ready_root.add_child(hint_root)
+	hint_label = _label(84, Color.WHITE)
+	hint_label.text = "TAP TO THROW"
+	_anchor(hint_label, Vector4(0, 0, 1, 0), Vector4(0, 600, 0, 710))
+	hint_label.pivot_offset = Vector2(540, 55)
+	hint_root.add_child(hint_label)
+	var sub := _label(38, Color.WHITE)
+	sub.text = "then tap again the moment it touches the water"
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_anchor(sub, Vector4(0, 0, 1, 0), Vector4(90, 710, -90, 820))
+	hint_root.add_child(sub)
+
+
+func _build_howto() -> void:
+	howto_root = _full(Control.new())
+	ready_root.add_child(howto_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.6)
+	howto_root.add_child(dim)
+	var panel_tex := Art.tex("ui_panel_level_complete")
+	var panel: Control
+	if panel_tex:
+		var pi := _image(panel_tex)
+		pi.stretch_mode = TextureRect.STRETCH_SCALE
+		panel = pi
+	else:
+		var pp := Panel.new()
+		var psb := StyleBoxFlat.new()
+		psb.bg_color = Color("#f7e4c3")
+		psb.set_corner_radius_all(60)
+		pp.add_theme_stylebox_override("panel", psb)
+		panel = pp
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-450, -620, 450, 620))
+	howto_root.add_child(panel)
+	var title := _label(80, TEXT_PANEL, false)
+	title.text = "HOW TO PLAY"
+	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 160))
+	panel.add_child(title)
+	var steps := [
+		["ui_howto_tap", "TAP to throw the stone."],
+		["ui_howto_ring", "TAP again right as it touches the water. Hit the gold ring for PERFECT."],
+		["ui_howto_streak", "PERFECT streaks raise your multiplier up to x5 and charge a long flight."],
+		["ui_icon_heavy", "GOODs make it heavy. Four GOODs in a row and it sinks!"],
+	]
+	var y := 190.0
+	for st in steps:
+		var icon_tex := Art.tex(String(st[0]))
+		var tx := 70.0
+		if icon_tex:
+			var ic := _image(icon_tex)
+			_anchor(ic, Vector4(0, 0, 0, 0), Vector4(60, y, 230, y + 170))
+			panel.add_child(ic)
+			tx = 250.0
+		var l := _label(40, TEXT_PANEL, false)
+		l.text = String(st[1])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_anchor(l, Vector4(0, 0, 1, 0), Vector4(tx, y, -60, y + 170))
+		panel.add_child(l)
+		y += 190.0
+	var more := _label(34, Color(TEXT_PANEL, 0.8), false)
+	more.text = "Every %d skips the speed level goes up: faster rhythm, more points." % LEVEL_EVERY
+	more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_anchor(more, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 110))
+	panel.add_child(more)
+	var close := _label(52, Color("#2a9d8f"), false)
+	close.text = "TAP TO CLOSE"
+	_anchor(close, Vector4(0, 1, 1, 1), Vector4(0, -150, 0, -80))
+	panel.add_child(close)
+	howto_root.visible = false
+
+
+func _show_screen(which: String) -> void:
+	screen = which
+	title_root.visible = which == "title"
+	menu_root.visible = which == "menu"
+	hint_root.visible = which == "play"
+	stone.visible = which == "play"
+	score_label.visible = which == "play"
+	ready_root.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(ready_root, "modulate:a", 1.0, 0.25)
+	if which == "menu":
+		menu_logo.scale = Vector2(0.7, 0.7)
+		tw.parallel().tween_property(menu_logo, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		btn_play.scale = Vector2(0.6, 0.6)
+		tw.parallel().tween_property(btn_play, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	elif which == "title":
+		logo.scale = Vector2(0.3, 0.3)
+		tw.parallel().tween_property(logo, "scale", Vector2.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+func _toggle_sound() -> void:
+	sound_on = not sound_on
+	AudioServer.set_bus_mute(0, not sound_on)
+	_save()
+	var tex := Art.tex("ui_button_sound_on" if sound_on else "ui_button_sound_off")
+	if btn_sound is TextureRect and tex:
+		(btn_sound as TextureRect).texture = tex
+	else:
+		for ch in btn_sound.get_children():
+			if ch is Label:
+				(ch as Label).text = "SND" if sound_on else "OFF"
+	_play("click")
+
+
+func _change_throwable(step: int) -> void:
+	throwable_index = posmod(throwable_index + step, Throwables.all().size())
+	get_tree().reload_current_scene()
+
+
 # ================================================================= save data
 
 func _load_save() -> void:
@@ -750,6 +1030,7 @@ func _load_save() -> void:
 		best_skips = int(cf.get_value("best", theme_cfg["id"], 0))
 		best_combo = int(cf.get_value("combo", theme_cfg["id"], 0))
 		best_score = int(cf.get_value("score", theme_cfg["id"], 0))
+		sound_on = bool(cf.get_value("settings", "sound", true))
 
 
 func _save() -> void:
@@ -758,6 +1039,7 @@ func _save() -> void:
 	cf.set_value("best", theme_cfg["id"], best_skips)
 	cf.set_value("combo", theme_cfg["id"], best_combo)
 	cf.set_value("score", theme_cfg["id"], best_score)
+	cf.set_value("settings", "sound", sound_on)
 	cf.save(SAVE_PATH)
 
 
@@ -783,16 +1065,35 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	match state:
 		State.READY:
-			if _hit(theme_prev, pos):
-				_press(theme_prev)
-				_change_theme(-1)
-			elif _hit(theme_next, pos):
-				_press(theme_next)
-				_change_theme(1)
-			elif _hit(picker, pos):
+			if howto_root.visible:
 				_play("click")
-				throwable_index = posmod(throwable_index + 1, Throwables.all().size())
-				get_tree().reload_current_scene()
+				howto_root.visible = false
+			elif screen == "title":
+				_play("click")
+				_show_screen("menu")
+			elif screen == "menu":
+				if _hit(theme_prev, pos):
+					_press(theme_prev)
+					_change_theme(-1)
+				elif _hit(theme_next, pos):
+					_press(theme_next)
+					_change_theme(1)
+				elif _hit(stone_prev, pos):
+					_press(stone_prev)
+					_change_throwable(-1)
+				elif _hit(stone_next, pos):
+					_press(stone_next)
+					_change_throwable(1)
+				elif _hit(btn_play, pos):
+					_press(btn_play)
+					_play("throw", 1.3, -6.0)
+					_show_screen("play")
+				elif _hit(btn_sound, pos):
+					_press(btn_sound)
+					_toggle_sound()
+				elif _hit(btn_help, pos):
+					_press(btn_help)
+					howto_root.visible = true
 			else:
 				_throw()
 		State.FLYING:
@@ -824,13 +1125,12 @@ func _press(c: Control) -> void:
 
 func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
-	show_logo = false
 	get_tree().reload_current_scene()
 
 
 func _go_home() -> void:
 	_play("click")
-	show_logo = true
+	screen = "menu"
 	Engine.time_scale = 1.0
 	get_tree().reload_current_scene()
 
@@ -847,8 +1147,9 @@ func _throw() -> void:
 	if state != State.READY:
 		return
 	state = State.FLYING
-	show_logo = false
+	screen = "play"
 	ready_root.visible = false
+	stone.visible = true
 	pause_btn.visible = true
 	score_label.visible = true
 	hop_from = stone.position
@@ -886,9 +1187,9 @@ func _on_tap() -> void:
 	if err < -EARLY_GUARD:
 		return  # far from the water: ignore stray taps
 	var grade := Grade.NONE
-	if absf(err) <= PERFECT_WINDOW:
+	if absf(err) <= _perfect_window():
 		grade = Grade.PERFECT
-	elif absf(err) <= GOOD_WINDOW:
+	elif absf(err) <= _good_window():
 		grade = Grade.GOOD
 	if grade == Grade.NONE:
 		# Tapped too early: the stone is doomed and sinks when it lands
@@ -909,7 +1210,7 @@ func _update_flight(delta: float) -> void:
 		contact_t += delta
 		stone.position.x += hop_speed * 0.2 * delta
 		stone.position.y = minf(contact_t * 150.0, 16.0)
-		if contact_t > GOOD_WINDOW:
+		if contact_t > _good_window():
 			_sink("TOO LATE!")
 	else:
 		hop_t += delta
@@ -956,6 +1257,14 @@ func _update_flight(delta: float) -> void:
 			wings.scale = Vector2(0.42, 0.42 * flap)
 
 
+func _perfect_window() -> float:
+	return maxf(PERFECT_WINDOW_MIN, PERFECT_WINDOW - 0.0015 * maxi(0, speed_level - TIGHTEN_FROM + 1))
+
+
+func _good_window() -> float:
+	return maxf(GOOD_WINDOW_MIN, GOOD_WINDOW - 0.003 * maxi(0, speed_level - TIGHTEN_FROM + 1))
+
+
 func _mult_for(streak: int) -> int:
 	var m := 1
 	for step in MULT_STEPS:
@@ -991,7 +1300,11 @@ func _skip(grade: Grade, leftover: float) -> void:
 	mult = _mult_for(combo)
 	top_mult_run = maxi(top_mult_run, mult)
 	var launch := perfect and energy >= ENERGY_FULL
-	var gained := POINTS_PERFECT * mult if perfect else POINTS_GOOD
+	var old_level := speed_level
+	speed_level = mini(MAX_LEVEL, 1 + skips / LEVEL_EVERY)
+	cue.perfect_window = _perfect_window()
+	# Points grow with the speed level: level 1 is PERFECT 3 / GOOD 1
+	var gained := (POINTS_PERFECT + speed_level - 1) * mult if perfect else POINTS_GOOD + speed_level - 1
 	if clutch:
 		gained += CLUTCH_BONUS * mult
 	if launch:
@@ -1004,11 +1317,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# lower and quicker while the stone is heavy
 	var keep := float(thr["keep"])
 	var shrink := 1.0 - float(theme_cfg["speed_up"]) / keep
-	hop_time = maxf(MIN_HOP_TIME, float(theme_cfg["hop_time"]) * pow(shrink, skips - 1))
+	hop_time = maxf(HARD_MIN_HOP, float(theme_cfg["hop_time"]) * pow(shrink, skips - 1))
 	hop_time *= float(HEAVY_TIME[good_streak])
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * float(thr["speed"]) * (1.0 + 0.012 * skips))
-	if not perfect:
-		hop_speed *= 0.9
+	hop_speed *= float(DRAG[good_streak])
 	hop_height = HEIGHT_K * hop_time * hop_time * float(theme_cfg["height"]) * float(thr["bounce"])
 	if perfect:
 		hop_height *= 1.3
@@ -1078,6 +1390,11 @@ func _skip(grade: Grade, leftover: float) -> void:
 		Input.vibrate_handheld(18)
 		_feedback("GOOD", MINT, 64)
 		_feedback("+%d" % gained, Color.WHITE, 48, -150.0)
+		# Drag: a short hitch, the stone dips and the water grabs it
+		_start_slowmo(0.22 + 0.08 * good_streak, 0.55)
+		stone.rotation = 0.35
+		if good_streak >= 2:
+			_bubbles(at)
 		if old_mult > 1:
 			_mult_lost(old_mult)
 		if good_streak == 2:
@@ -1090,6 +1407,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 			_play("sink", 1.25, -5.0)
 			_shake(0.35)
 			Input.vibrate_handheld(70)
+	if speed_level > old_level:
+		_feedback("SPEED UP!  LV %d" % speed_level, Color("#ff9f1c"), 60, 330.0)
+		_pop(dist_label, 1.5)
+		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
 	if not was_best and best_score > 0 and score > best_score:
 		_feedback("NEW BEST!", GOLD, 58, 220.0)
 		_pop(best_label, 1.6)
@@ -1300,7 +1621,7 @@ func _update_hud(real_dt: float) -> void:
 	if absf(shown_score - score) < 0.5:
 		shown_score = score
 	score_label.text = str(int(round(shown_score)))
-	dist_label.text = "%d skips     %d m" % [skips, meters]
+	dist_label.text = "LV %d     %d skips     %d m" % [speed_level, skips, meters]
 	dist_label.visible = score_label.visible
 	var in_run := state != State.READY
 	best_label.visible = score_label.visible
@@ -1338,8 +1659,11 @@ func _update_hud(real_dt: float) -> void:
 	danger_mat.set_shader_parameter("intensity", danger_level)
 	if ready_root.visible:
 		tap_label.scale = Vector2.ONE * (1.0 + 0.06 * sin(ui_time * 4.0))
-		var b := 0.0 if not show_logo else sin(ui_time * 2.0) * 8.0
-		logo.position.y = 120.0 + b
+		tap_label.modulate.a = 0.65 + 0.35 * sin(ui_time * 4.0)
+		hint_label.scale = Vector2.ONE * (1.0 + 0.05 * sin(ui_time * 4.0))
+		logo.position.y = 260.0 + sin(ui_time * 2.0) * 10.0
+		menu_logo.rotation = sin(ui_time * 1.5) * 0.02
+		btn_play.scale = Vector2.ONE * (1.0 + 0.03 * sin(ui_time * 3.0)) if btn_play.scale.x > 0.97 else btn_play.scale
 		stone.position = START_POS + Vector2(0, sin(ui_time * 2.5) * 6.0)
 	if flash_alpha > 0.0:
 		flash_alpha = maxf(0.0, flash_alpha - real_dt * 1.5)
@@ -1631,6 +1955,8 @@ func _reset() -> void:
 	pause_root.visible = false
 	pause_btn.visible = false
 	ready_root.visible = true
-	logo.visible = show_logo
-	score_label.visible = not show_logo
+	howto_root.visible = false
+	speed_level = 1
+	cue.perfect_window = _perfect_window()
+	_show_screen(screen)
 	world.process_mode = Node.PROCESS_MODE_INHERIT
