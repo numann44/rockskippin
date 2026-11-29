@@ -188,6 +188,7 @@ var mult_label: Label
 var mult_bar: Control
 var mult_fill: ColorRect
 var best_label: Label
+var best_crown: TextureRect
 var danger_rect: ColorRect
 var danger_mat: ShaderMaterial
 var danger_level := 0.0
@@ -623,9 +624,9 @@ func _build_hud() -> void:
 	var best_x := 45.0
 	var crown_tex := Art.tex("ui_icon_crown")
 	if crown_tex:
-		var crown := _image(crown_tex)
-		_anchor(crown, Vector4(0, 0, 0, 0), Vector4(40, 90, 130, 180))
-		hud_root.add_child(crown)
+		best_crown = _image(crown_tex)
+		_anchor(best_crown, Vector4(0, 0, 0, 0), Vector4(40, 90, 130, 180))
+		hud_root.add_child(best_crown)
 		best_x = 140.0
 	best_label = _label(40, GOLD)
 	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -947,7 +948,7 @@ func _build_howto() -> void:
 	howto_root.add_child(panel)
 	var title := _label(80, TEXT_PANEL, false)
 	title.text = "HOW TO PLAY"
-	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 160))
+	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 95, 0, 185))
 	panel.add_child(title)
 	var steps := [
 		["ui_howto_tap", "TAP to throw the stone."],
@@ -955,30 +956,30 @@ func _build_howto() -> void:
 		["ui_howto_streak", "PERFECT streaks raise your multiplier up to x5 and charge a long flight."],
 		["ui_icon_heavy", "GOODs make it heavy. Four GOODs in a row and it sinks!"],
 	]
-	var y := 190.0
+	var y := 215.0
 	for st in steps:
 		var icon_tex := Art.tex(String(st[0]))
 		var tx := 70.0
 		if icon_tex:
 			var ic := _image(icon_tex)
-			_anchor(ic, Vector4(0, 0, 0, 0), Vector4(60, y, 230, y + 170))
+			_anchor(ic, Vector4(0, 0, 0, 0), Vector4(60, y, 220, y + 160))
 			panel.add_child(ic)
 			tx = 250.0
 		var l := _label(40, TEXT_PANEL, false)
 		l.text = String(st[1])
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_anchor(l, Vector4(0, 0, 1, 0), Vector4(tx, y, -60, y + 170))
+		_anchor(l, Vector4(0, 0, 1, 0), Vector4(tx, y, -60, y + 160))
 		panel.add_child(l)
-		y += 190.0
+		y += 180.0
 	var more := _label(34, Color(TEXT_PANEL, 0.8), false)
 	more.text = "Every %d skips the speed level goes up: faster rhythm, more points." % LEVEL_EVERY
 	more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_anchor(more, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 110))
+	_anchor(more, Vector4(0, 0, 1, 0), Vector4(70, y + 5, -70, y + 105))
 	panel.add_child(more)
 	var close := _label(52, Color("#2a9d8f"), false)
 	close.text = "TAP TO CLOSE"
-	_anchor(close, Vector4(0, 1, 1, 1), Vector4(0, -150, 0, -80))
+	_anchor(close, Vector4(0, 1, 1, 1), Vector4(0, -175, 0, -105))
 	panel.add_child(close)
 	howto_root.visible = false
 
@@ -1625,6 +1626,8 @@ func _update_hud(real_dt: float) -> void:
 	dist_label.visible = score_label.visible
 	var in_run := state != State.READY
 	best_label.visible = score_label.visible
+	if best_crown:
+		best_crown.visible = best_label.visible
 	if score > best_score and best_score > 0:
 		best_label.text = "NEW BEST!"
 	else:
