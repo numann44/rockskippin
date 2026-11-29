@@ -145,6 +145,8 @@ var autoplay := false
 ## Test helper: autoplay taps a little late so every skip is a GOOD
 var autoplay_good := false
 var assist := false
+## Test helper: rhythm breaks and wind gusts come as often as their cooldowns allow, from LV1
+var rhythm_test := false
 
 var skips := 0
 var combo := 0
@@ -283,6 +285,7 @@ func _ready() -> void:
 			screen = a.get_slice("=", 1)
 	autoplay_good = "--autoplay-good" in args
 	autoplay = "--autoplay" in args or autoplay_good
+	rhythm_test = "--rhythm-test" in args
 	theme_index = posmod(theme_index, themes.size())
 	throwable_index = posmod(throwable_index, things.size())
 	theme_cfg = themes[theme_index]
@@ -301,10 +304,29 @@ func _ready() -> void:
 		add_child(p)
 		sfx_players.append(p)
 	_reset()
+	_prewarm_text()
 	if autoplay:
 		get_tree().create_timer(0.6).timeout.connect(_throw)
 	if "--howto" in args:
 		howto_root.visible = true
+
+
+## Glyphs are rasterized the first time a font size is drawn, which can hitch a frame in the
+## middle of a run. Draw every callout size once, almost invisibly, while the game loads.
+func _prewarm_text() -> void:
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.modulate.a = 0.01
+	hud_root.add_child(holder)
+	var glyphs := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!+x%.:"
+	for size in [26, 34, 40, 44, 46, 48, 50, 54, 56, 58, 60, 62, 64, 72, 84, 110]:
+		var l := _label(size, Color.WHITE)
+		l.text = glyphs
+		l.position = Vector2(0, 0)
+		holder.add_child(l)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	holder.queue_free()
 
 
 # ================================================================= setup
@@ -1530,8 +1552,9 @@ func _rhythm_events(launch: bool) -> float:
 			_end_gust()
 		return 1.0
 	var calm := breather_left == 0 and good_streak < 2
-	if gust_left == 0 and calm and speed_level >= GUST_FROM and gust_cool >= GUST_COOLDOWN \
-			and break_cool >= 2 and randf() < GUST_CHANCE:
+	var test := 1.0 if rhythm_test else 0.0
+	if gust_left == 0 and calm and (speed_level >= GUST_FROM or rhythm_test) and gust_cool >= GUST_COOLDOWN \
+			and break_cool >= 2 and randf() < maxf(GUST_CHANCE, test):
 		_start_gust()
 	if gust_left > 0:
 		var k := float(GUST_RAMP[GUST_HOPS - gust_left])
@@ -1540,8 +1563,8 @@ func _rhythm_events(launch: bool) -> float:
 		if gust_left == 0:
 			_end_gust()
 		return f
-	if calm and speed_level >= BREAK_FROM and break_cool >= BREAK_COOLDOWN \
-			and randf() < BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM):
+	if calm and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= BREAK_COOLDOWN \
+			and randf() < maxf(BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM), test):
 		break_cool = 0
 		rhythm_break = 1 if randf() < 0.5 else -1
 		return BREAK_LONG if rhythm_break > 0 else BREAK_QUICK
@@ -1856,6 +1879,8 @@ func _update_hud(real_dt: float) -> void:
 	_update_energy(real_dt)
 	danger_level = lerpf(danger_level, danger * pulse, minf(1.0, 8.0 * real_dt))
 	danger_mat.set_shader_parameter("intensity", danger_level)
+	# Full-screen overlays cost a pass every frame: only draw them while they show something
+	danger_rect.visible = danger_level > 0.005
 	if ready_root.visible:
 		tap_label.scale = Vector2.ONE * (1.0 + 0.06 * sin(ui_time * 4.0))
 		tap_label.modulate.a = 0.65 + 0.35 * sin(ui_time * 4.0)
@@ -1867,6 +1892,7 @@ func _update_hud(real_dt: float) -> void:
 	if flash_alpha > 0.0:
 		flash_alpha = maxf(0.0, flash_alpha - real_dt * 1.5)
 	flash_rect.color.a = flash_alpha
+	flash_rect.visible = flash_alpha > 0.0
 
 
 # ================================================================= effects
@@ -2170,7 +2196,7 @@ func _reset() -> void:
 	gust_left = 0
 	gust_dir = 0
 	# The first gust can come soon after LV2 starts
-	gust_cool = GUST_COOLDOWN - 8
+	gust_cool = GUST_COOLDOWN - (2 if rhythm_test else 8)
 	gust_vis = 0.0
 	gust_root.visible = false
 	energy = 0
