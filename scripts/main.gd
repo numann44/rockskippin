@@ -692,8 +692,8 @@ func _build_hud() -> void:
 	hud_root.add_child(gust_root)
 	gust_arrow = Control.new()
 	gust_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gust_arrow.position = Vector2(30, 12)
-	gust_arrow.size = Vector2(220, 70)
+	gust_arrow.position = Vector2(40, 26)
+	gust_arrow.size = Vector2(200, 54)
 	gust_arrow.draw.connect(_draw_gust_arrow)
 	# Backing badge (optional art: ui_wind_badge), else a soft dark pill
 	var badge_tex := Art.tex("ui_wind_badge")
@@ -1584,10 +1584,10 @@ func _draw_gust_arrow() -> void:
 	var slide := fposmod(ui_time * 1.6, 1.0)
 	for i in 3:
 		var u := (float(i) + slide) / 3.0
-		var cx := w * 0.5 + dir * (u - 0.5) * w * 0.75
+		var cx := w * 0.5 + dir * (u - 0.5) * w * 0.55
 		var a := sin(u * PI)
-		var tip := Vector2(cx + dir * 18.0, h * 0.5)
-		var pts := PackedVector2Array([Vector2(cx - dir * 14.0, h * 0.12), tip, Vector2(cx - dir * 14.0, h * 0.88)])
+		var tip := Vector2(cx + dir * 14.0, h * 0.5)
+		var pts := PackedVector2Array([Vector2(cx - dir * 12.0, h * 0.14), tip, Vector2(cx - dir * 12.0, h * 0.86)])
 		gust_arrow.draw_polyline(pts, Color(TEXT_DARK, a), 18.0, true)
 		# Colored so they stand out on the pale badge: green for a tailwind, orange for a headwind
 		var col := Color("#4cc38a") if dir > 0.0 else Color("#f2a541")
