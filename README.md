@@ -22,10 +22,16 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   and launch a long flight (bonus points, the camera pulls back). Land it with a tap, then the next
   few skips have a slower breather rhythm. An EARLY or LATE tap empties the bar, and each flight needs a fresh
   streak of 12.
-- Speed: the rhythm gets quicker for the whole run, easing from 0.82 s per skip toward a 0.28 s floor
-  (about 0.30 s around skip 150). Skips never get lower than 40 px, so the arc stays readable.
+- Speed: the rhythm gets quicker from 0.82 s per skip down to a 0.30 s floor, reached at skip 90
+  (about 0.62 s at skip 20, 0.46 s at 40, 0.36 s at 60). Skips never get lower than 40 px, so the arc stays readable.
+- PERFECT window: it starts at ±40 ms and every 3 PERFECTs in a row narrow it by 1 ms, down to ±26 ms.
+  An EARLY or LATE tap wins back half the way to ±40 ms. The target ring on the water gets a little
+  smaller as the window narrows. Taps are judged in real time by when they happened (not the last
+  frame), and slow-motion moments never widen the window.
+- Risk reward: a PERFECT hit while the window is narrower is worth more, +2.5% of its base points
+  for each ms below ±40 (up to +35% at ±26 ms), rounded.
 - Speed levels: every 10 skips the level goes up (up to 15). Points per skip grow with the level, and
-  from level 4 to 15 the PERFECT and EARLY/LATE windows tighten a little each level (to ±36 / ±100 ms).
+  from level 4 to 15 the EARLY/LATE window tightens a little each level (±120 to ±100 ms).
 - Stages: every 25 skips you reach a new stage (POND, CREEK, RIVER, RAPIDS, FALLS, STORM, LEGEND),
   shown during the run and on the result card.
 - Wave tempo: from level 3 the last four skips of each level are a **RUSH** (quicker), followed by two
@@ -58,7 +64,7 @@ Test helpers (after `--` on the command line): `--autoplay` plays perfectly by i
 `--theme=N` and `--throwable=N` pick the background and throwable, `--screen=title|menu|play` opens a screen
 directly, `--howto` opens the how-to-play card, `--rhythm-test` makes rhythm breaks and wind gusts
 come as often as their cooldowns allow, and `--demo` plays a scripted tour (menu, every throwable and
-background, then a run with PERFECTs, EARLY and LATE taps, a flight, gusts, breaks and a miss) for gameplay videos (it never saves a record).
+background, then a run with PERFECTs, EARLY and LATE taps, a flight, gusts, breaks and a miss) for gameplay videos. Test runs (`--autoplay*`, `--demo`) never save a record or a ghost.
 
 ## Project layout
 

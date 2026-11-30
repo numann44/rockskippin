@@ -39,7 +39,7 @@ const START_POS := Vector2(70, -150)
 const PX_PER_METER := 50.0
 
 ## Timing windows around touchdown, in seconds.
-const PERFECT_WINDOW := 0.045
+## Timing windows, in real seconds (slow motion never widens them)
 const NEAR_WINDOW := 0.12
 ## Taps earlier than this before touchdown are ignored (no penalty).
 const EARLY_GUARD := 0.3
@@ -47,12 +47,13 @@ const EARLY_GUARD := 0.3
 const FIRST_HOP_TIME := 1.05
 const FIRST_HOP_DIST := 560.0
 const FIRST_HOP_HEIGHT := 150.0
-## Rhythm (the same for every theme and throwable): the skip time eases from START_HOP
-## toward FLOOR_HOP. RAMP_SKIPS sets the pace: the rhythm keeps getting quicker for the
-## whole run and is within about 0.02 s of the floor around skip 150.
+## Rhythm (the same for every theme and throwable): the skip time goes from START_HOP
+## to FLOOR_HOP along a quadratic curve that lands on the floor at skip FLOOR_AT
+## (see base_hop_time). The first ~20 skips match the old gentle start; after that the
+## rhythm speeds up sooner, and from FLOOR_AT on it holds at the floor.
 const START_HOP := 0.82
-const FLOOR_HOP := 0.28
-const RAMP_SKIPS := 42.0
+const FLOOR_HOP := 0.30
+const FLOOR_AT := 90.0
 ## Skips never get flatter than this (pixels), so the arc stays readable at speed
 const MIN_HOP_HEIGHT := 40.0
 ## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
@@ -61,10 +62,17 @@ const MAX_LEVEL := 15
 ## From this level on, the PERFECT and EARLY/LATE windows get a little tighter each level,
 ## reaching their minimum at MAX_LEVEL
 const TIGHTEN_FROM := 4
-const PERFECT_WINDOW_MIN := 0.036
 const NEAR_WINDOW_MIN := 0.1
-const PERFECT_STEP := 0.00075
 const NEAR_STEP := 0.0017
+## Streak-driven PERFECT window: every PERFECT_TIGHTEN_EVERY PERFECTs in a row narrow it by
+## PERFECT_TIGHTEN_STEP, down to PERFECT_WINDOW_MIN. An EARLY/LATE tap wins back half the way to PERFECT_WINDOW.
+const PERFECT_WINDOW := 0.040
+const PERFECT_WINDOW_MIN := 0.026
+const PERFECT_TIGHTEN_STEP := 0.001
+const PERFECT_TIGHTEN_EVERY := 3
+## Risk reward: each ms the PERFECT window is narrower than PERFECT_WINDOW adds this share
+## of the PERFECT base points (+35% at the minimum window), rounded
+const TIGHT_BONUS_PER_MS := 0.025
 ## Stages: a named milestone every STAGE_EVERY skips, a goal to reach besides the score
 const STAGE_EVERY := 25
 const STAGES := ["POND", "CREEK", "RIVER", "RAPIDS", "FALLS", "STORM", "LEGEND"]
@@ -188,6 +196,13 @@ var best_score := 0
 var mult := 1
 var top_mult_run := 1
 var near_streak := 0
+## Current PERFECT window (real seconds), driven by the PERFECT streak
+var perfect_win := PERFECT_WINDOW
+## PERFECTs in a row counted toward the next narrowing step
+var tighten_count := 0
+## Real time of the last game update, so a tap can be judged by when it happened, not the last frame
+var frame_usec := 0
+var contact_real := 0.0
 var energy := 0
 var flying_long := false
 var breather_left := 0
@@ -1327,10 +1342,35 @@ func _time_to_touchdown() -> float:
 	return hop_time - hop_t
 
 
-func _on_tap() -> void:
+## Timing error of a tap at this moment, in real seconds (< 0 early, > 0 late).
+## The game state is from the last frame; the time since then is added, so a tap
+## between frames is judged by when it happened. Slow motion does not widen the window.
+func _tap_error(sub_frame: bool) -> float:
+	var ts := _judge_scale()
+	var since := 0.0
+	if sub_frame and frame_usec > 0:
+		since = clampf((Time.get_ticks_usec() - frame_usec) / 1000000.0, 0.0, 0.05)
+	if in_contact:
+		return contact_real + since
+	return -(hop_time - hop_t) / ts + since
+
+
+## The time scale used to turn game time into real time when judging a tap. While the
+## new-player assist slows a landing down, taps are judged in game time (an easier window on purpose).
+func _judge_scale() -> float:
+	if _assist_active():
+		return 1.0
+	return clampf(Engine.time_scale, 0.05, 1.0)
+
+
+func _assist_active() -> bool:
+	return assist and state == State.FLYING and skips < 3
+
+
+func _on_tap(sub_frame := true) -> void:
 	if state != State.FLYING or pending != Grade.NONE:
 		return
-	var err := -_time_to_touchdown()  # < 0 early, > 0 late
+	var err := _tap_error(sub_frame)
 	if err < -EARLY_GUARD:
 		return  # far from the water: ignore stray taps
 	var grade := Grade.NONE
@@ -1359,9 +1399,10 @@ func _on_tap() -> void:
 func _update_flight(delta: float) -> void:
 	if in_contact:
 		contact_t += delta
+		contact_real += delta / _judge_scale()
 		stone.position.x += hop_speed * 0.2 * delta
 		stone.position.y = minf(contact_t * 150.0, 16.0)
-		if contact_t > _near_window():
+		if contact_real > _near_window():
 			_sink("SUNK!")
 	else:
 		hop_t += delta
@@ -1377,6 +1418,7 @@ func _update_flight(delta: float) -> void:
 				_:
 					in_contact = true
 					contact_t = leftover
+					contact_real = leftover / _judge_scale()
 					_ripple(stone.position, 0.5)
 		else:
 			var p := _hop_pos(u)
@@ -1409,7 +1451,33 @@ func _update_flight(delta: float) -> void:
 
 
 func _perfect_window() -> float:
-	return maxf(PERFECT_WINDOW_MIN, PERFECT_WINDOW - PERFECT_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
+	return perfect_win
+
+
+## Streak-driven window: a PERFECT counts toward the next narrowing step,
+## an EARLY/LATE wins back half the way to the base window.
+func _update_window(perfect: bool) -> void:
+	if perfect:
+		tighten_count += 1
+		if tighten_count >= PERFECT_TIGHTEN_EVERY:
+			tighten_count = 0
+			perfect_win = maxf(PERFECT_WINDOW_MIN, perfect_win - PERFECT_TIGHTEN_STEP)
+	else:
+		tighten_count = 0
+		perfect_win += (PERFECT_WINDOW - perfect_win) * 0.5
+
+
+## Base points of a PERFECT at a speed level and PERFECT window (before the multiplier)
+func _perfect_points(level: int, window: float) -> int:
+	var base := POINTS_PERFECT + level - 1
+	var tight_ms := maxf(0.0, (PERFECT_WINDOW - window) * 1000.0)
+	return base + roundi(base * tight_ms * TIGHT_BONUS_PER_MS)
+
+
+## Rhythm for a skip count (before heavy stone, rhythm events and breathers)
+static func base_hop_time(n: int) -> float:
+	var p := clampf(float(n - 1) / (FLOOR_AT - 1.0), 0.0, 1.0)
+	return FLOOR_HOP + (START_HOP - FLOOR_HOP) * (1.0 - p) * (1.0 - p)
 
 
 func _near_window() -> float:
@@ -1458,9 +1526,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 	var launch := perfect and energy >= ENERGY_FULL
 	var old_level := speed_level
 	speed_level = mini(MAX_LEVEL, 1 + skips / LEVEL_EVERY)
-	cue.perfect_window = _perfect_window()
-	# Points grow with the speed level: level 1 is PERFECT 3 / EARLY or LATE 1
-	var gained := (POINTS_PERFECT + speed_level - 1) * mult if perfect else POINTS_NEAR + speed_level - 1
+	# Points grow with the speed level (level 1 is PERFECT 3 / EARLY or LATE 1), and a
+	# PERFECT hit while the window is narrow is worth more
+	var gained := _perfect_points(speed_level, perfect_win) * mult if perfect else POINTS_NEAR + speed_level - 1
+	_update_window(perfect)
 	if clutch:
 		gained += CLUTCH_BONUS * mult
 	if launch:
@@ -1471,7 +1540,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 
 	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
 	# lower and quicker while the stone is heavy
-	hop_time = FLOOR_HOP + (START_HOP - FLOOR_HOP) * exp(-float(skips - 1) / RAMP_SKIPS)
+	hop_time = base_hop_time(skips)
 	hop_time *= float(HEAVY_TIME[near_streak])
 	var rf := _rhythm_events(launch)
 	hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
@@ -1845,16 +1914,17 @@ func _process(delta: float) -> void:
 		var plan := _demo_grade() if demo else ("E" if autoplay_early else ("L" if autoplay_late else "P"))
 		var lead := 0.08 if plan == "E" else (-0.08 if plan == "L" else delta * 0.5)
 		if plan != "MISS" and _time_to_touchdown() <= lead:
-			_on_tap()
+			_on_tap(false)
 	match state:
 		State.FLYING:
 			_update_flight(delta)
 		State.SINKING:
 			_update_sink(delta)
+	frame_usec = Time.get_ticks_usec()
 	ghost.player_pos = stone.position
 	# The ghost only shows up when the best score is a few PERFECT skips away
 	if state == State.FLYING and best_score > 0 and score <= best_score:
-		var per := float((POINTS_PERFECT + speed_level - 1) * _mult_for(combo + 1))
+		var per := float(_perfect_points(speed_level, perfect_win) * _mult_for(combo + 1))
 		ghost.skips_left = float(best_score - score + 1) / per
 	else:
 		ghost.skips_left = 99.0
@@ -1934,6 +2004,8 @@ func _update_cue() -> void:
 	var t := _time_to_touchdown()
 	cue.active = flying and not in_contact and pending != Grade.DOOMED and (t <= CUE_SHOW_TIME or rhythm_break != 0)
 	cue.time_left = t
+	cue.perfect_window = _perfect_window() * _judge_scale()
+	cue.tightness = clampf((PERFECT_WINDOW - perfect_win) / (PERFECT_WINDOW - PERFECT_WINDOW_MIN), 0.0, 1.0)
 	cue.target = Vector2(hop_to_x, WATER_Y)
 	cue.queue_redraw()
 	buoys.view_center_x = cam.position.x
@@ -2055,7 +2127,7 @@ func _update_time_scale(real_dt: float) -> void:
 		var k := 1.0 - slowmo_left / slowmo_total
 		ts = lerpf(slowmo_scale, 1.0, clampf((k - 0.3) / 0.7, 0.0, 1.0))
 	# Learning assist: for new players the first few landings slow down a little
-	if assist and state == State.FLYING and skips < 3 and pending == Grade.NONE:
+	if _assist_active() and pending == Grade.NONE:
 		var t := _time_to_touchdown()
 		if t > -NEAR_WINDOW and t < 0.35:
 			ts = minf(ts, 0.55)
@@ -2267,10 +2339,11 @@ func _show_result() -> void:
 		best_score = score
 	best_skips = maxi(best_skips, skips)
 	best_combo = maxi(best_combo, best_combo_run)
-	# A demo run never touches the player's real record or ghost
-	if not demo:
+	# Test runs (demo, autoplay) never touch the player's real record or ghost
+	var test_run := demo or autoplay
+	if not test_run:
 		_save()
-	ghost.finish(new_best and score > 0 and not demo)
+	ghost.finish(new_best and score > 0 and not test_run)
 	var title := "Nice try!"
 	if new_best and score > 0:
 		title = "NEW BEST!"
@@ -2363,6 +2436,9 @@ func _reset() -> void:
 	ready_root.visible = true
 	howto_root.visible = false
 	speed_level = 1
+	perfect_win = PERFECT_WINDOW
+	tighten_count = 0
+	contact_real = 0.0
 	cue.perfect_window = _perfect_window()
 	_show_screen(screen)
 	world.process_mode = Node.PROCESS_MODE_INHERIT

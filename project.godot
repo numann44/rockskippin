@@ -39,6 +39,7 @@ theme/custom_font="res://art/fonts/LilitaOne-Regular.ttf"
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true
+buffering/agile_event_flushing=true
 
 [rendering]
 

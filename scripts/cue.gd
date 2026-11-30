@@ -9,6 +9,8 @@ var ring_tex: Texture2D
 var target := Vector2.ZERO
 var time_left := 0.0
 var perfect_window := 0.05
+## 0 = base PERFECT window, 1 = narrowest: the target ring shrinks a little as the window narrows
+var tightness := 0.0
 var active := false
 var shadow_x := 0.0
 var shadow_height := 0.0
@@ -43,5 +45,6 @@ func _draw() -> void:
 	var base := special if special.a > 0.0 else tint
 	var c := Color("#ffd166") if in_window else (Color("#ff5a5f") if danger else base)
 	var fade := 1.0 if special.a > 0.0 else clampf((SHOW_TIME - time_left) / 0.12, 0.0, 1.0)
-	_ring(target, 90.0, Color(c, 0.95 * fade), 6.0)
-	_ring(target, 90.0 + 330.0 * k2, Color(c, (0.25 + 0.7 * (1.0 - k2)) * fade), 5.0)
+	var ring_w := 90.0 - 22.0 * tightness
+	_ring(target, ring_w, Color(c, 0.95 * fade), 6.0)
+	_ring(target, ring_w + 330.0 * k2, Color(c, (0.25 + 0.7 * (1.0 - k2)) * fade), 5.0)
