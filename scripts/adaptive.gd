@@ -17,8 +17,10 @@ extends RefCounted
 ##    A player already under the target pace gets no pressure. It is scaled by maturity (new players get
 ##    a light version), a per-run jitter, a choke relief (players who tense up near the record get
 ##    less) and a closeness ramp from a random 72-82% of the best score to 97% of it.
-## 4. Past the old best, record pacing grows with the margin along a smooth slope (half at +4%,
-##    full at +8%), so records grow in small steps. New players' first runs get a forgiving warm-up.
+## 4. Past the old best, record pacing grows with the margin along a smooth slope. How steep it is
+##    depends on how cheaply this record is falling (few runs and near misses since the last one,
+##    records today, small recent gains): full at +5% for a cheap record, at +25% (and milder) for
+##    a hard-earned one. A cheap record also raises the plateau, so the next one needs more runs. New players' first runs get a forgiving warm-up.
 ##    When the natural chance is under the target pace, a little help (negative intensity) is given,
 ##    but only once the record is overdue by more than 2.5x the target pace.
 ## 5. Intensity is turned into lever amounts calibrated to the player's own timing error and split
@@ -108,10 +110,24 @@ const ASSIST_STEP := 0.35
 const HELP_BASE := 0.6  # share of the help given from the start of the run (the rest ramps up near the record)
 
 # ------------------------------------------------------------------ record pacing (past the old best)
-const PACE_START := 0.0  # margin over the old best (share) where pacing starts ...
-const PACE_FULL := 0.08  # ... and where it is at full strength
-const PACE_MAX := 1.0
+## Past the old best the strength depends on how cheaply this record is falling (0 = hard-earned,
+## 1 = cheap): it is full at a margin between PACE_FULL_CHEAP and PACE_FULL_HARD, with a peak
+## between PACE_MAX_HARD and PACE_MAX_CHEAP
+const PACE_START := 0.0
+const PACE_FULL_CHEAP := 0.05
+const PACE_FULL_HARD := 0.25
+const PACE_MAX_CHEAP := 1.0
+const PACE_MAX_HARD := 0.6
 const PACE_MIN_BEST := 30  # only once the best score is worth protecting
+## Cheapness weights: few runs since the last record, few near misses, records today, small recent gains
+const CHEAP_W_RUNS := 0.4
+const CHEAP_W_NEAR := 0.3
+const CHEAP_W_TODAY := 0.15
+const CHEAP_W_GAINS := 0.15
+const CHEAP_RUNS_RATE := 0.12  # a record that came in fewer runs than intended raises the plateau by up to this
+## Before the record, clearly over-performing mature players may get slightly larger caps (x1 + this).
+## Off: in the simulation x1.3 and x1.5 did not shorten or lengthen waits, so the caps stay as they are.
+const PRE_BOOST := 0.0
 
 # ------------------------------------------------------------------ levers (all hard-capped)
 const EASE_PER_SKIP := 0.25  # intensity change per skip, so every lever eases in and out
@@ -143,6 +159,11 @@ var run_best := 0
 var zone_lo := 0.8
 var jitter := 1.0
 var pre_cap := 0.0  # pre-record intensity decided for this run (before the closeness ramp)
+var cheapness := 0.0  # how cheaply a record would fall on this run (0 = hard-earned, 1 = cheap)
+var pace_full := 0.1
+var pace_max := 0.8
+var boost := 0.0  # extra cap share for over-performers, before the record only
+var cap_boost := 1.0
 var intensity := 0.0
 var levers := {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0}
 var lever_split := Vector3(1.0, 1.0, 0.0)  # window, speed, events weights
@@ -444,6 +465,23 @@ func begin_run(rng: RandomNumberGenerator, now_unix: float, enabled := true) -> 
 		pre_cap = minf(float(d["pressure"]), need) * maturity() * (1.0 - relief)
 	else:
 		pre_cap = maxf(-help_cap(), need)
+	# Record pacing for this run, from how cheaply a record would fall now
+	var tr := target_runs()
+	var a := clampf(1.0 - float(d["runs_since_record"]) / tr, 0.0, 1.0)
+	var b := clampf(1.0 - float(d["near_misses_since_record"]) / attempts(), 0.0, 1.0)
+	var today := clampf(float(d["records_today"]) / float(RECORDS_PER_DAY), 0.0, 1.0) if int(d["records_day"]) == day_of(now_unix) else 0.0
+	var gs: Array = d["record_gains"]
+	var g := 0.0
+	if gs.size() >= 2:
+		var avg := 0.0
+		for x in gs:
+			avg += float(x)
+		avg /= gs.size()
+		g = clampf(1.0 - avg / PLATEAU_GAIN, 0.0, 1.0)
+	cheapness = CHEAP_W_RUNS * a + CHEAP_W_NEAR * b + CHEAP_W_TODAY * today + CHEAP_W_GAINS * g
+	pace_full = lerpf(PACE_FULL_HARD, PACE_FULL_CHEAP, cheapness)
+	pace_max = lerpf(PACE_MAX_HARD, PACE_MAX_CHEAP, cheapness)
+	boost = PRE_BOOST * maturity() * clampf((pn / pt - 2.0) / 2.0, 0.0, 1.0)
 	_split()
 	if active:
 		intensity = _target(0)
@@ -480,6 +518,7 @@ func _target(score: int) -> float:
 	if run_best <= 0:
 		return t
 	var frac := float(score) / float(run_best)
+	cap_boost = 1.0 + boost if frac <= 1.0 else 1.0
 	if frac <= 1.0:
 		var close := smoothstep(zone_lo, ZONE_FULL, frac)
 		if pre_cap >= 0.0:
@@ -487,7 +526,7 @@ func _target(score: int) -> float:
 		else:
 			t += pre_cap * (HELP_BASE + (1.0 - HELP_BASE) * close)
 	elif run_best >= PACE_MIN_BEST:
-		t += PACE_MAX * smoothstep(PACE_START, PACE_FULL, frac - 1.0) * jitter
+		t += pace_max * smoothstep(PACE_START, pace_full, frac - 1.0) * jitter
 	return clampf(t, -1.0, 1.0)
 
 
@@ -504,8 +543,8 @@ func _set_levers(i: float, base_window: float) -> void:
 	var down := maxf(0.0, -i)
 	levers["window"] = _window_delta(i * lever_split.x, base_window)
 	var rec := clampf(recovery() / 0.8, 0.3, 1.0)
-	levers["near"] = 1.0 - NEAR_NARROW * up * rec + NEAR_WIDEN * down
-	levers["speed"] = 1.0 - SPEED_UP * minf(1.0, up * lever_split.y) + SLOW_DOWN * down  # factor on skip time
+	levers["near"] = 1.0 - NEAR_NARROW * cap_boost * up * rec + NEAR_WIDEN * down
+	levers["speed"] = 1.0 - SPEED_UP * cap_boost * minf(1.0, up * lever_split.y) + SLOW_DOWN * down  # factor on skip time
 	levers["events"] = 1.0 + EVENTS_UP * up * lever_split.z
 	levers["cue"] = 1.0 - CUE_SHORTER * up
 	run_peak_window = minf(run_peak_window, float(levers["window"]))
@@ -516,9 +555,10 @@ func _set_levers(i: float, base_window: float) -> void:
 ## PERFECT window change (seconds) that moves this player's own PERFECT chance by the intensity
 func _window_delta(i: float, base_window: float) -> float:
 	var key := roundi(clampf(i, -1.0, 1.0) * 40.0)
-	if key == _cache_key and is_equal_approx(base_window, _cache_base):
+	var ck := key + roundi((cap_boost - 1.0) * 1000.0) * 100
+	if ck == _cache_key and is_equal_approx(base_window, _cache_base):
 		return _cache_window
-	_cache_key = key
+	_cache_key = ck
 	_cache_base = base_window
 	_cache_window = 0.0
 	if key == 0:
@@ -534,7 +574,7 @@ func _window_delta(i: float, base_window: float) -> float:
 	var k := absf(float(key)) / 40.0
 	if key > 0:
 		target = p0 * (1.0 - PERFECT_DROP * k)
-		lo = maxf(minf(WINDOW_FLOOR, base_window), base_window - WINDOW_NARROW_MAX * k)
+		lo = maxf(minf(WINDOW_FLOOR, base_window), base_window - WINDOW_NARROW_MAX * cap_boost * k)
 	else:
 		target = minf(0.999, p0 * (1.0 + PERFECT_GAIN * k))
 		hi = base_window + WINDOW_WIDEN_MAX * k
@@ -741,6 +781,7 @@ func _on_record(score: int, old_best: int, day: int, now_unix: float) -> void:
 		var nm := float(d["near_misses_since_record"])
 		c += PLATEAU_RATE * clampf((PLATEAU_GAIN - gain) / PLATEAU_GAIN, -1.0, 1.0) * m
 		c += CHEAP_RATE * maxf(0.0, attempts() - 1.0 - nm) * m * float(d["pressure"] > 0.0)
+		c += CHEAP_RUNS_RATE * clampf(1.0 - float(d["runs_since_record"] + 1) / target_runs(), 0.0, 1.0) * m
 		c += BUSY_DAY_RATE * maxi(0, int(d["records_today"]) - RECORDS_PER_DAY + 1) * m
 	d["plateau"] = clampf(c, 0.0, 1.0)
 	d["runs_since_record"] = 0

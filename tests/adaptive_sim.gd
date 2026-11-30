@@ -33,6 +33,11 @@ var reset_violations := 0
 var runs_pressure := 0
 var runs_help := 0
 var runs_neutral := 0
+## Records by how they came (system on, mature): cheap = within 5 runs of the last one, hard = after 15+
+var cheap_gains := []
+var cheap_next := []
+var hard_gains := []
+var hard_next := []
 ## --trace=N prints the decisions for player N, run by run
 var trace := -1
 var trace_now := false
@@ -93,6 +98,8 @@ func _init() -> void:
 			b["records"], b["early"], b["wait_med"], b["wait_p90"], b["over15"] * 100.0, b["over30"] * 100.0,
 			b["nm"], b["best"] / maxf(1.0, a["best"]), b["peak_win"], b["peak_help"], b["peak_speed"] * 100.0])
 	print("pressure reset to 0 without enough near misses: %d times" % reset_violations)
+	print("cheap records (<= 5 runs): %d, median gain %.1f%%, median wait for the next %.0f runs" % [cheap_gains.size(), _med(cheap_gains) * 100.0, _med(cheap_next)])
+	print("hard-earned records (15+ runs): %d, median gain %.1f%%, median wait for the next %.0f runs" % [hard_gains.size(), _med(hard_gains) * 100.0, _med(hard_next)])
 	var tot := maxf(1.0, runs_pressure + runs_help + runs_neutral)
 	print("mature runs (on): pressure %.0f%%, help %.0f%%, neither %.0f%%" % [runs_pressure / tot * 100.0, runs_help / tot * 100.0, runs_neutral / tot * 100.0])
 	print("record gains off: <3%% %d, 3-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % gains_off)
@@ -100,6 +107,14 @@ func _init() -> void:
 	print("mature record gains off: <3%% %d, 3-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_off)
 	print("mature record gains on:  <3%% %d, 3-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_on)
 	quit()
+
+
+func _med(a: Array) -> float:
+	if a.is_empty():
+		return 0.0
+	var b := a.duplicate()
+	b.sort()
+	return float(b[b.size() / 2])
 
 
 func _gain_hist(gains: Array, h: Array) -> void:
@@ -182,6 +197,7 @@ func _play(p: Dictionary, runs: int, seed: int, enabled: bool) -> Dictionary:
 	var mature_runs := 0
 	var mature_nm := 0
 	var waits := []
+	var last_kind := ""
 	var run_i := 0
 	var session_left := _session_len(p)
 	var pk_win := 0.0
@@ -233,6 +249,16 @@ func _play(p: Dictionary, runs: int, seed: int, enabled: bool) -> Dictionary:
 				mature_records += 1
 				mature_runs += since
 				waits.append(since)
+				if enabled:
+					if last_kind == "cheap":
+						cheap_next.append(since)
+					elif last_kind == "hard":
+						hard_next.append(since)
+					last_kind = "cheap" if since <= 5 else ("hard" if since >= 15 else "")
+					if last_kind == "cheap" and gains.size() > 0:
+						cheap_gains.append(gains[gains.size() - 1])
+					elif last_kind == "hard" and gains.size() > 0:
+						hard_gains.append(gains[gains.size() - 1])
 			since = 0
 		elif mature and run_i > 15:
 			stuck = maxi(stuck, since)
