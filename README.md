@@ -21,20 +21,27 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   and launch a long flight (bonus points, the camera pulls back). Land it with a tap, then the next
   few skips have a slower breather rhythm. A GOOD empties the bar, and each flight needs a fresh
   streak of 12.
-- Speed levels: every 10 skips the level goes up (up to 10). The rhythm keeps getting quicker down to
-  0.3 s per skip, points per skip grow with the level, and from level 4 the PERFECT and GOOD windows
-  tighten a little each level.
+- Speed: the rhythm gets quicker for the whole run, easing from 0.82 s per skip toward a 0.28 s floor
+  (about 0.30 s around skip 150). Skips never get lower than 40 px, so the arc stays readable.
+- Speed levels: every 10 skips the level goes up (up to 15). Points per skip grow with the level, and
+  from level 4 to 15 the PERFECT and GOOD windows tighten a little each level (to ±36 / ±100 ms).
+- Stages: every 25 skips you reach a new stage (POND, CREEK, RIVER, RAPIDS, FALLS, STORM, LEGEND),
+  shown during the run and on the result card.
+- Wave tempo: from level 3 the last four skips of each level are a **RUSH** (quicker), followed by two
+  breather skips at the start of the next level.
 - GOOD drag: each GOOD in a row also slows the stone down (shorter skips) until a PERFECT.
 - Rhythm breaks: from level 3, now and then a single skip comes clearly longer or quicker. The ring
   turns violet the moment the stone takes off, so you can read it but not memorize it.
 - Wind gusts: from level 2, now and then a tailwind (quicker rhythm) or headwind (slower) blows for
   5 skips, shown by an arrow in the top-right corner. Breaks and gusts are rare, never overlap, and
-  never start while the stone is heavy or during a long flight and its breather.
+  never start while the stone is heavy, during a RUSH, or during a long flight and its breather.
+  After level 10 they come more often.
+- Under your best score the HUD counts the points still needed ("120 TO GO").
 - Ghost stone: your best run replays as a faint stone skipping beside you. Beat its score and you get
   **PASSED YOUR BEST!**
 - One best score for the whole game.
 
-Every skip is a little faster than the last, so the rhythm keeps getting harder. There are no levels:
+Every skip is a little faster than the last, so the rhythm keeps getting harder. There are no hand-made levels:
 each run is endless and the goal is to beat your own best score. On the start screen use the arrows to pick
 a background and tap the stone to change what you throw (12 throwables). Backgrounds and throwables are
 skins only: they all play the same and share one best score.

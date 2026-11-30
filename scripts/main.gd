@@ -89,6 +89,13 @@ const GUST_TAIL := 0.82
 const GUST_HEAD := 1.22
 ## How strong the gust is on each of its hops: eases in and out
 const GUST_RAMP := [0.5, 1.0, 1.0, 1.0, 0.5]
+## Wave tempo: from WAVE_FROM, the last skips of every level are a RUSH (quicker), and the
+## first skips of the next level are a short breather. Factor per position in the level (skips % 10).
+const WAVE_FROM := 3
+const WAVE := {6: 0.9, 7: 0.85, 8: 0.85, 9: 0.9, 0: 1.1, 1: 1.05}
+const RUSH_COLOR := Color("#ff9f1c")
+## After LV10 rhythm breaks and gusts come more often (cooldowns shrink, chances grow)
+const LATE_FROM := 10
 const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
@@ -188,6 +195,8 @@ var gust_left := 0
 var gust_dir := 0  # 1 = tailwind, -1 = headwind
 var gust_cool := 0
 var gust_vis := 0.0
+var rushing := false
+var rush_vis := 0.0
 
 var hop_from := Vector2.ZERO
 var hop_to_x := 0.0
@@ -239,6 +248,7 @@ var mult_bar: Control
 var mult_fill: ColorRect
 var best_label: Label
 var best_crown: TextureRect
+var togo_label: Label
 var danger_rect: ColorRect
 var danger_mat: ShaderMaterial
 var danger_level := 0.0
@@ -705,6 +715,11 @@ func _build_hud() -> void:
 	_anchor(best_label, Vector4(0, 0, 0, 0), Vector4(best_x, 80, best_x + 360.0, 200))
 	best_label.pivot_offset = Vector2(100, 60)
 	hud_root.add_child(best_label)
+	# Points still needed to beat the best, under it
+	togo_label = _label(38, MINT)
+	togo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_anchor(togo_label, Vector4(0, 0, 0, 0), Vector4(best_x, 196, best_x + 420.0, 250))
+	hud_root.add_child(togo_label)
 
 	# Wind gust indicator, top right under the pause button
 	gust_root = Control.new()
@@ -1573,8 +1588,26 @@ func _rhythm_events(launch: bool) -> float:
 		return 1.0
 	var calm := breather_left == 0 and good_streak < 2
 	var test := 1.0 if rhythm_test else 0.0
-	if gust_left == 0 and calm and (speed_level >= GUST_FROM or rhythm_test) and gust_cool >= GUST_COOLDOWN \
-			and break_cool >= 2 and randf() < maxf(GUST_CHANCE, test):
+	# Late game (after LV10): events come more often
+	var late := maxi(0, speed_level - LATE_FROM)
+	var gust_cooldown := maxi(12, GUST_COOLDOWN - late)
+	var gust_chance := GUST_CHANCE + 0.03 * late
+	var break_cooldown := maxi(4, BREAK_COOLDOWN - late / 2)
+	# Wave tempo: a RUSH at the end of each level, then a short breather
+	var wave := 1.0
+	var was_rushing := rushing
+	rushing = false
+	if speed_level >= WAVE_FROM and breather_left == 0 and gust_left == 0:
+		wave = float(WAVE.get(skips % LEVEL_EVERY, 1.0))
+		rushing = wave < 1.0
+	if rushing and not was_rushing:
+		_feedback_at("RUSH!", RUSH_COLOR, 62, Vector2(stone.position.x + 180.0, WATER_Y - 60.0))
+		_play("throw", 1.6, -4.0)
+	if rushing:
+		# No gusts or breaks on top of a rush
+		return wave
+	if gust_left == 0 and calm and (speed_level >= GUST_FROM or rhythm_test) and gust_cool >= gust_cooldown \
+			and break_cool >= 2 and randf() < maxf(gust_chance, test):
 		_start_gust()
 	if gust_left > 0:
 		var k := float(GUST_RAMP[GUST_HOPS - gust_left])
@@ -1583,12 +1616,12 @@ func _rhythm_events(launch: bool) -> float:
 		if gust_left == 0:
 			_end_gust()
 		return f
-	if calm and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= BREAK_COOLDOWN \
+	if calm and wave == 1.0 and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= break_cooldown \
 			and randf() < maxf(BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM), test):
 		break_cool = 0
 		rhythm_break = 1 if randf() < 0.5 else -1
 		return BREAK_LONG if rhythm_break > 0 else BREAK_QUICK
-	return 1.0
+	return wave
 
 
 func _start_gust() -> void:
@@ -1764,6 +1797,7 @@ func _sink(msg: String) -> void:
 	cue.danger = false
 	cue.special = Color(0, 0, 0, 0)
 	rhythm_break = 0
+	rushing = false
 	if gust_left > 0:
 		_end_gust()
 	energy = 0
@@ -1902,9 +1936,11 @@ func _update_camera(real_dt: float) -> void:
 	cam.position.y = lerpf(CAM_Y, CAM_Y - 230.0, ease_k)
 	# Wind streaks: strong on a long flight, softer during a gust
 	gust_vis = move_toward(gust_vis, 1.0 if gust_left > 0 and state == State.FLYING else 0.0, real_dt * 2.0)
+	rush_vis = move_toward(rush_vis, 1.0 if rushing and state == State.FLYING else 0.0, real_dt * 3.0)
 	if ease_k >= gust_vis * 0.55:
-		wind.intensity = ease_k
-		wind.direction = 1.0
+		# Long flight, or a RUSH: streaks fly past the way the stone travels
+		wind.intensity = maxf(ease_k, rush_vis * 0.4)
+		wind.direction = 1.0 + rush_vis * 0.8
 	else:
 		wind.intensity = gust_vis * 0.55
 		wind.direction = -1.6 if gust_dir > 0 else 1.6
@@ -1934,6 +1970,9 @@ func _update_hud(real_dt: float) -> void:
 		best_label.text = "NEW BEST!"
 	else:
 		best_label.text = "BEST\n%d" % maxi(best_score, score)
+	var to_go := best_score - score
+	togo_label.visible = best_label.visible and in_run and state != State.RESULT and best_score > 0 and to_go >= 0
+	togo_label.text = "%d TO GO" % (to_go + 1)
 	mult_badge.visible = in_run and state != State.RESULT
 	mult_bar.visible = mult_badge.visible
 	mult_label.text = "x%d" % mult
@@ -2291,6 +2330,8 @@ func _reset() -> void:
 	# The first gust can come soon after LV2 starts
 	gust_cool = GUST_COOLDOWN - (2 if rhythm_test else 8)
 	gust_vis = 0.0
+	rushing = false
+	rush_vis = 0.0
 	gust_root.visible = false
 	energy = 0
 	breather_left = 0
