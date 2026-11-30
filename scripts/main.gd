@@ -15,6 +15,7 @@ const CueScript := preload("res://scripts/cue.gd")
 const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
+const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
@@ -167,6 +168,9 @@ static var sound_on := true
 ## throwable, every background), starts a run and plays it with planned PERFECTs, EARLY and LATE taps and a miss.
 ## The step survives the scene reloads that changing a throwable or background causes.
 static var demo_step := 0
+## Hidden adaptive record system (scripts/adaptive.gd): the player profile, kept across scene reloads
+static var adaptive: RefCounted = null
+static var reloading := false
 
 var theme_cfg: Dictionary
 var thr: Dictionary
@@ -183,6 +187,14 @@ var demo := false
 var demo_wait := 0.0
 var demo_gusts := 0
 var demo_end_t := 0.0
+## The adaptive system is on for real play; test runs (autoplay, demo) leave it off unless
+## --adaptive-test is given, and then nothing is saved. --adaptive-debug prints its decisions (debug builds only).
+var adaptive_on := false
+var adaptive_debug := false
+var adaptive_rng := RandomNumberGenerator.new()
+## Base skip time and rhythm event of the current hop (for the profile's per-rhythm and per-event skill)
+var cur_base_hop := 0.82
+var cur_event := ""
 
 var skips := 0
 var combo := 0
@@ -320,6 +332,7 @@ var btn_pause_home: Control
 
 
 func _ready() -> void:
+	reloading = false
 	randomize()
 	var themes := Themes.all()
 	var things := Throwables.all()
@@ -343,6 +356,9 @@ func _ready() -> void:
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
 	_load_save()
+	adaptive_on = not (autoplay or demo) or "--adaptive-test" in args
+	adaptive_debug = "--adaptive-debug" in args and OS.is_debug_build()
+	adaptive_rng.randomize()
 	AudioServer.set_bus_mute(0, not sound_on)
 	if autoplay:
 		screen = "play"
@@ -1167,7 +1183,7 @@ func _toggle_sound() -> void:
 
 func _change_throwable(step: int) -> void:
 	throwable_index = posmod(throwable_index + step, Throwables.all().size())
-	get_tree().reload_current_scene()
+	_reload()
 
 
 # ================================================================= save data
@@ -1180,6 +1196,9 @@ func _load_save() -> void:
 		best_combo = _save_best(cf, "combo")
 		best_score = _save_best(cf, "score")
 		sound_on = bool(cf.get_value("settings", "sound", true))
+	if adaptive == null:
+		adaptive = AdaptiveScript.new()
+		adaptive.load_from(cf, best_score, best_skips)
 
 
 func _save_best(cf: ConfigFile, old_section: String) -> int:
@@ -1201,6 +1220,7 @@ func _save() -> void:
 	cf.set_value("record", "combo", best_combo)
 	cf.set_value("record", "score", best_score)
 	cf.set_value("settings", "sound", sound_on)
+	adaptive.save_to(cf)
 	cf.save(SAVE_PATH)
 
 
@@ -1267,10 +1287,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _now() < result_ready_at:
 				return
 			if _hit(btn_home, pos):
+				if adaptive_on:
+					adaptive.on_quit()
 				_go_home()
 			else:
+				if adaptive_on:
+					adaptive.on_retry(Time.get_unix_time_from_system())
 				_press(btn_retry)
 				_reset()
+
+
+## Reloads the scene (theme, throwable, home). Static state such as the adaptive profile survives it.
+func _reload() -> void:
+	reloading = true
+	get_tree().reload_current_scene()
+
+
+func _notification(what: int) -> void:
+	# Quitting (not a reload): let the profile go so nothing leaks at exit
+	if what == NOTIFICATION_PREDELETE and not reloading:
+		adaptive = null
 
 
 func _now() -> float:
@@ -1286,14 +1322,14 @@ func _press(c: Control) -> void:
 
 func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
-	get_tree().reload_current_scene()
+	_reload()
 
 
 func _go_home() -> void:
 	_play("click")
 	screen = "menu"
 	Engine.time_scale = 1.0
-	get_tree().reload_current_scene()
+	_reload()
 
 
 func _set_paused(on: bool) -> void:
@@ -1322,6 +1358,11 @@ func _throw() -> void:
 	in_contact = false
 	pending = Grade.NONE
 	stone.spin_speed = 26.0
+	cur_base_hop = START_HOP
+	cur_event = ""
+	adaptive.begin_run(adaptive_rng, Time.get_unix_time_from_system(), adaptive_on)
+	if adaptive_debug:
+		print(adaptive.debug_line())
 	ghost.start(thr["id"])
 	_play("throw")
 	_puff(stone.position)
@@ -1378,6 +1419,8 @@ func _on_tap(sub_frame := true) -> void:
 		grade = Grade.PERFECT
 	elif absf(err) <= _near_window():
 		grade = Grade.NEAR
+	if adaptive_on:
+		adaptive.record_tap(err, 2 if grade == Grade.PERFECT else (1 if grade == Grade.NEAR else 0), cur_base_hop, cur_event, score)
 	if grade == Grade.NONE:
 		# Tapped far too early: the stone is doomed and belly-flops when it lands
 		pending = Grade.DOOMED
@@ -1403,6 +1446,8 @@ func _update_flight(delta: float) -> void:
 		stone.position.x += hop_speed * 0.2 * delta
 		stone.position.y = minf(contact_t * 150.0, 16.0)
 		if contact_real > _near_window():
+			if adaptive_on:
+				adaptive.record_tap(contact_real, 0, cur_base_hop, cur_event, score)
 			_sink("SUNK!")
 	else:
 		hop_t += delta
@@ -1450,8 +1495,14 @@ func _update_flight(delta: float) -> void:
 			wings.scale = Vector2(0.42, 0.42 * flap)
 
 
+## PERFECT window in real seconds: the streak-driven window plus the hidden adaptive adjustment
 func _perfect_window() -> float:
-	return perfect_win
+	if not adaptive_on or state != State.FLYING:
+		return perfect_win
+	var dw := float(adaptive.levers["window"])
+	if dw < 0.0:
+		return maxf(minf(perfect_win, AdaptiveScript.WINDOW_FLOOR), perfect_win + dw)
+	return perfect_win + dw
 
 
 ## Streak-driven window: a PERFECT counts toward the next narrowing step,
@@ -1481,7 +1532,10 @@ static func base_hop_time(n: int) -> float:
 
 
 func _near_window() -> float:
-	return maxf(NEAR_WINDOW_MIN, NEAR_WINDOW - NEAR_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
+	var w := maxf(NEAR_WINDOW_MIN, NEAR_WINDOW - NEAR_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
+	if adaptive_on and state == State.FLYING:
+		w *= float(adaptive.levers["near"])
+	return w
 
 
 ## Stage index (0 = POND) for a number of skips
@@ -1530,6 +1584,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# PERFECT hit while the window is narrow is worth more
 	var gained := _perfect_points(speed_level, perfect_win) * mult if perfect else POINTS_NEAR + speed_level - 1
 	_update_window(perfect)
+	if adaptive_on:
+		adaptive.step(score + gained, perfect_win)
 	if clutch:
 		gained += CLUTCH_BONUS * mult
 	if launch:
@@ -1541,7 +1597,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
 	# lower and quicker while the stone is heavy
 	hop_time = base_hop_time(skips)
+	cur_base_hop = hop_time
 	hop_time *= float(HEAVY_TIME[near_streak])
+	if adaptive_on:
+		hop_time *= float(adaptive.levers["speed"])
 	var rf := _rhythm_events(launch)
 	hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
@@ -1550,6 +1609,15 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if perfect:
 		hop_height *= 1.3
 	hop_height *= float(HEAVY_HEIGHT[near_streak])
+	cur_event = ""
+	if landed_flight:
+		cur_event = "after_flight"
+	elif rhythm_break != 0:
+		cur_event = "break_long" if rhythm_break > 0 else "break_quick"
+	elif gust_dir != 0 and gust_root.visible:
+		cur_event = "tailwind" if gust_dir > 0 else "headwind"
+	elif rushing:
+		cur_event = "rush"
 	if launch:
 		hop_time = FLIGHT_TIME
 		hop_height = FLIGHT_HEIGHT
@@ -1670,6 +1738,9 @@ func _rhythm_events(launch: bool) -> float:
 	var late := maxi(0, speed_level - LATE_FROM)
 	var gust_cooldown := maxi(12, GUST_COOLDOWN - late)
 	var gust_chance := GUST_CHANCE + 0.03 * late
+	# Hidden adaptive lever: wind and rhythm breaks a little more likely near the record (at most x1.25)
+	var ev := float(adaptive.levers["events"]) if adaptive_on else 1.0
+	gust_chance *= ev
 	var break_cooldown := maxi(4, BREAK_COOLDOWN - late / 2)
 	# Wave tempo: a RUSH at the end of each level, then a short breather
 	var wave := 1.0
@@ -1695,7 +1766,7 @@ func _rhythm_events(launch: bool) -> float:
 			_end_gust()
 		return f
 	if calm and wave == 1.0 and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= break_cooldown \
-			and randf() < maxf(BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM), test):
+			and randf() < maxf((BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM)) * ev, test):
 		break_cool = 0
 		rhythm_break = 1 if randf() < 0.5 else -1
 		return BREAK_LONG if rhythm_break > 0 else BREAK_QUICK
@@ -1851,6 +1922,7 @@ func _mult_lost(old_mult: int) -> void:
 
 
 func _sink(msg: String) -> void:
+	fail_msg = msg
 	state = State.SINKING
 	ghost.active = false
 	in_contact = false
@@ -2002,7 +2074,9 @@ func _update_cue() -> void:
 	cue.shadow_x = stone.position.x
 	cue.shadow_height = -stone.position.y
 	var t := _time_to_touchdown()
-	cue.active = flying and not in_contact and pending != Grade.DOOMED and (t <= CUE_SHOW_TIME or rhythm_break != 0)
+	var lead := CUE_SHOW_TIME * (float(adaptive.levers["cue"]) if adaptive_on and flying else 1.0)
+	cue.show_time = lead
+	cue.active = flying and not in_contact and pending != Grade.DOOMED and (t <= lead or rhythm_break != 0)
 	cue.time_left = t
 	cue.perfect_window = _perfect_window() * _judge_scale()
 	cue.tightness = clampf((PERFECT_WINDOW - perfect_win) / (PERFECT_WINDOW - PERFECT_WINDOW_MIN), 0.0, 1.0)
@@ -2341,6 +2415,10 @@ func _show_result() -> void:
 	best_combo = maxi(best_combo, best_combo_run)
 	# Test runs (demo, autoplay) never touch the player's real record or ghost
 	var test_run := demo or autoplay
+	if adaptive_on:
+		adaptive.end_run(score, skips, _stage_for(skips), best_combo_run, fail_msg, Time.get_unix_time_from_system())
+		if adaptive_debug:
+			print("[adaptive] run ended: score %d skips %d %s" % [score, skips, fail_msg])
 	if not test_run:
 		_save()
 	ghost.finish(new_best and score > 0 and not test_run)

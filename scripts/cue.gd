@@ -4,6 +4,8 @@ extends Node2D
 ## Also draws the stone's shadow on the surface so the player can read its height.
 
 const SHOW_TIME := 0.55
+## Lead time actually used (main.gd may shorten it a little)
+var show_time := SHOW_TIME
 
 var ring_tex: Texture2D
 var target := Vector2.ZERO
@@ -40,11 +42,11 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not active:
 		return
-	var k2 := clampf(time_left / SHOW_TIME, 0.0, 1.0)
+	var k2 := clampf(time_left / show_time, 0.0, 1.0)
 	var in_window := time_left <= perfect_window
 	var base := special if special.a > 0.0 else tint
 	var c := Color("#ffd166") if in_window else (Color("#ff5a5f") if danger else base)
-	var fade := 1.0 if special.a > 0.0 else clampf((SHOW_TIME - time_left) / 0.12, 0.0, 1.0)
+	var fade := 1.0 if special.a > 0.0 else clampf((show_time - time_left) / 0.12, 0.0, 1.0)
 	var ring_w := 90.0 - 22.0 * tightness
 	_ring(target, ring_w, Color(c, 0.95 * fade), 6.0)
 	_ring(target, ring_w + 330.0 * k2, Color(c, (0.25 + 0.7 * (1.0 - k2)) * fade), 5.0)

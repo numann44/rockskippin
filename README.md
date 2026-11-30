@@ -66,6 +66,42 @@ directly, `--howto` opens the how-to-play card, `--rhythm-test` makes rhythm bre
 come as often as their cooldowns allow, and `--demo` plays a scripted tour (menu, every throwable and
 background, then a run with PERFECTs, EARLY and LATE taps, a flight, gusts, breaks and a miss) for gameplay videos. Test runs (`--autoplay*`, `--demo`) never save a record or a ghost.
 
+## Hidden adaptive record system (developers)
+
+`scripts/adaptive.gd` keeps a local player profile in the save file (lifetime totals, record history,
+runs and near misses since the last record, the last 20 runs, timing error per rhythm speed, success on
+each rhythm event, choke near the record, recovery after an EARLY/LATE, death map, fatigue, session
+habits) and quietly shapes each run. It is never shown to the player. Every value is a matter of degree:
+
+1. **Natural chance**: a log-normal fit of the recent scores gives the chance of beating the record on
+   the next run with no intervention.
+2. **Target pace**: a plateau confidence (0 to 1, learned from record gains, how cheaply records came and
+   records per day) sets the intended runs per record (2.5 to 8) and near misses per record (1.5 to 5).
+3. **Only the difference is applied**: above the target the run gets harder near the record (capped by a
+   pressure that drops with every near miss on that record, never reset by anything else); below it the
+   run gets a little help once the record is overdue. Maturity (runs, days played, best skips) scales the
+   pressure, so brand-new players get almost none and a light warm-up instead.
+4. **Record pacing**: past the old best the run gets gradually harder (a soft slope that is full at +25%), so
+   records grow in moderate steps.
+5. **Levers**, eased over a few skips and each hard-capped: PERFECT window (solved from the player's own
+   timing so the PERFECT chance moves by the intended share; ±10 ms at most, never under ±22 ms),
+   EARLY/LATE window (-8% / +12%), rhythm (up to 6% quicker / 6% slower), wind and rhythm breaks
+   (up to x1.25, only for players who handle them), cue lead time (up to 8% shorter).
+
+All tuning constants are at the top of `adaptive.gd`; `ENABLED = false` turns it all off (for a
+leaderboard or daily challenge). Test runs (`--autoplay*`, `--demo`) leave it off unless
+`--adaptive-test` is given (nothing is saved then); `--adaptive-debug` prints its decisions in debug builds.
+
+`tests/adaptive_sim.gd` plays a population of simulated players (precision, early/late bias, learning
+curve, consistency, play pattern, reaction to near misses, experts, players who never reach skip 50, a
+lucky outlier record, frame drops) with the system off and on and prints a table per archetype:
+
+```
+godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
+```
+
+`--adaptive=res://tests/adaptive_initial.gd` runs the first, untuned version for comparison.
+
 ## Project layout
 
 - `scenes/main.tscn`: main scene
@@ -73,6 +109,8 @@ background, then a run with PERFECTs, EARLY and LATE taps, a flight, gusts, brea
 - `scripts/themes.gd`: the 8 background themes (look only)
 - `scripts/throwables.gd`: the 12 throwables (look only)
 - `scripts/stone.gd`, `cue.gd`, `buoys.gd`: the stone, the timing ring, distance buoys
+- `scripts/adaptive.gd`: hidden adaptive record system (player profile and director)
+- `tests/adaptive_sim.gd`: simulation that tunes and checks it
 - `scripts/art.gd`: finds art in `art/` by file name
 - `shaders/water.gdshader`: the animated liquid
 - `audio/`: sound effects (synthesized for this game)

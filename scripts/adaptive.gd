@@ -16,8 +16,8 @@ extends RefCounted
 ##    A player already under the target pace gets no pressure. It is scaled by maturity (new players get
 ##    a light version), a per-run jitter, a choke relief (players who tense up near the record get
 ##    less) and a closeness ramp from a random 72-82% of the best score to 97% of it.
-## 4. Past the old best, record pacing grows with the margin (gentle to +10%, clearly harder past
-##    +30-45%), so records grow in moderate steps. New players' first runs get a forgiving warm-up.
+## 4. Past the old best, record pacing grows with the margin along a smooth slope (about a third
+##    at +10%, full at +25%), so records grow in moderate steps. New players' first runs get a forgiving warm-up.
 ##    When the natural chance is under the target pace the same difference turns into help
 ##    (negative intensity), capped by how overdue the record is, so nobody stays stuck for long.
 ## 5. Intensity is turned into lever amounts calibrated to the player's own timing error and split
@@ -62,9 +62,9 @@ const WARM_MAX := 0.5  # intensity at maturity 0 (negative = easier), fades with
 const BASE_LO := 0.35
 const BASE_HI := 0.95
 const ATTEMPTS_LO := 1.5
-const ATTEMPTS_HI := 6.0
-const RUNS_LO := 3.0
-const RUNS_HI := 10.0
+const ATTEMPTS_HI := 5.0
+const RUNS_LO := 2.5
+const RUNS_HI := 8.0
 ## On a record, c moves by PLATEAU_RATE * (PLATEAU_GAIN - gain) / PLATEAU_GAIN (clamped to ±1 before
 ## the rate), scaled by maturity: a small gain raises it, a big gain lowers it
 const PLATEAU_GAIN := 0.12
@@ -98,27 +98,27 @@ const CHOKE_RELIEF := 0.5  # share of pressure removed for a player whose spread
 ## how overdue the record is (runs since it beyond the intended runs) and with near misses beyond the
 ## intended number
 const HELP_MAX := 1.0
-const HELP_START := 0.5  # help starts after this share of the intended runs without a record ...
-const HELP_OVERDUE := 0.8  # ... and reaches HELP_MAX after this many further "intended runs"
+const HELP_START := 0.3  # help starts after this share of the intended runs without a record ...
+const HELP_OVERDUE := 0.5  # ... and reaches HELP_MAX after this many further "intended runs"
 const ASSIST_AFTER := 1  # near misses beyond the intended number before they add to the help cap
 const ASSIST_STEP := 0.35
-const HELP_BASE := 0.3  # share of the help given from the start of the run (the rest ramps up near the record)
+const HELP_BASE := 0.6  # share of the help given from the start of the run (the rest ramps up near the record)
 
 # ------------------------------------------------------------------ record pacing (past the old best)
-const PACE_START := 0.05  # margin over the old best (share) where pacing starts ...
-const PACE_FULL := 0.30  # ... and where it is at full strength
+const PACE_START := 0.0  # margin over the old best (share) where pacing starts ...
+const PACE_FULL := 0.25  # ... and where it is at full strength
 const PACE_MAX := 1.0
-const PACE_MIN_BEST := 60  # only once the best score is worth protecting
+const PACE_MIN_BEST := 30  # only once the best score is worth protecting
 
 # ------------------------------------------------------------------ levers (all hard-capped)
 const EASE_PER_SKIP := 0.25  # intensity change per skip, so every lever eases in and out
 const PERFECT_DROP := 0.3  # intensity 1 cuts the player's own PERFECT chance by up to this share
-const PERFECT_GAIN := 0.35  # intensity -1 raises it by up to this share
+const PERFECT_GAIN := 0.5  # intensity -1 raises it by up to this share
 const WINDOW_NARROW_MAX := 0.010  # seconds
-const WINDOW_WIDEN_MAX := 0.008
+const WINDOW_WIDEN_MAX := 0.010
 const WINDOW_FLOOR := 0.022
 const NEAR_NARROW := 0.08  # EARLY/LATE window share at intensity 1 (scaled by recovery skill)
-const NEAR_WIDEN := 0.10
+const NEAR_WIDEN := 0.12
 const SPEED_UP := 0.06  # skip time share at intensity 1 (scaled by rhythm sensitivity)
 const SLOW_DOWN := 0.06
 const EVENTS_UP := 0.25  # wind / rhythm break chance at intensity 1 (only if the player handles events)
@@ -474,7 +474,7 @@ func _target(score: int) -> float:
 		else:
 			t += pre_cap * (HELP_BASE + (1.0 - HELP_BASE) * close)
 	elif run_best >= PACE_MIN_BEST:
-		t += PACE_MAX * smoothstep(PACE_START, PACE_FULL, frac - 1.0) * jitter * (0.5 + 0.5 * m)
+		t += PACE_MAX * smoothstep(PACE_START, PACE_FULL, frac - 1.0) * jitter
 	return clampf(t, -1.0, 1.0)
 
 
@@ -517,12 +517,14 @@ func _window_delta(i: float, base_window: float) -> float:
 	var lo := base_window
 	var hi := base_window
 	var target := p0
+	# The cap scales with the intensity too, so a small intensity never uses the whole cap
+	var k := absf(float(key)) / 40.0
 	if key > 0:
-		target = p0 * (1.0 - PERFECT_DROP * float(key) / 40.0)
-		lo = maxf(WINDOW_FLOOR, base_window - WINDOW_NARROW_MAX)
+		target = p0 * (1.0 - PERFECT_DROP * k)
+		lo = maxf(minf(WINDOW_FLOOR, base_window), base_window - WINDOW_NARROW_MAX * k)
 	else:
-		target = minf(0.999, p0 * (1.0 + PERFECT_GAIN * float(-key) / 40.0))
-		hi = base_window + WINDOW_WIDEN_MAX
+		target = minf(0.999, p0 * (1.0 + PERFECT_GAIN * k))
+		hi = base_window + WINDOW_WIDEN_MAX * k
 	if lo >= hi:
 		return 0.0
 	if p_perfect(lo, mu, sd) >= target:

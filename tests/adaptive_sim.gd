@@ -5,28 +5,37 @@ extends SceneTree
 ## consistency, play pattern, reaction to near misses, and edge cases), plays every player's runs twice
 ## with the same random seed, once with the system off and once on, and prints a table per archetype.
 ##
-## Run:  godot --headless --path . -s tests/adaptive_sim.gd -- [--players=300] [--runs=150] [--seed=1]
+## Run:  godot --headless --path . -s tests/adaptive_sim.gd -- [--players=400] [--runs=150] [--seed=1]
+##       [--adaptive=res://path/to/other_adaptive.gd] (compare another version) [--trace=N]
 ## It never touches the real save file.
+##
+## Columns: rec = records per player, first15 = records in the first 15 runs, wait = runs between
+## records once the player is mature (median / 90th percentile, an unbroken wait at the end counts too),
+## >15 = share of waits longer than 15 runs, nm/rec = near misses per record, best on/off = final best
+## with the system vs without, peak win = most the PERFECT window moved (narrower / wider, ms),
+## peak speed = most the rhythm sped up.
 
 const Main := preload("res://scripts/main.gd")
-const Adaptive := preload("res://scripts/adaptive.gd")
 
-const PRECISION := {"sharp": 11.0, "good": 17.0, "mid": 23.0, "sloppy": 32.0}
+const PRECISION := {"sharp": 14.0, "good": 20.0, "mid": 27.0, "sloppy": 36.0}
 const BIAS := {"none": 0.0, "early": -9.0, "late": 9.0}
 const LEARNING := ["fast", "slow", "plateau", "declining"]
 const CONSISTENCY := {"steady": 0.06, "streaky": 0.2}
 const PATTERN := ["binge", "daily", "weekly"]
 const REACTION := ["retry", "quit", "tilt"]
-const EDGE := ["", "", "", "", "", "expert", "never50", "lucky", "framedrops"]
+const EDGE := ["", "", "", "", "", "", "expert", "never50", "lucky", "framedrops"]
 
 var rng := RandomNumberGenerator.new()
+var Adaptive: GDScript = load("res://scripts/adaptive.gd")
+## Pressure dropped to 0 without enough near misses (softening must never reset it)
+var reset_violations := 0
 ## --trace=N prints the decisions for player N, run by run
 var trace := -1
 var trace_now := false
 
 
 func _init() -> void:
-	var players := 300
+	var players := 400
 	var runs := 150
 	var seed := 1
 	for a in OS.get_cmdline_user_args():
@@ -36,12 +45,16 @@ func _init() -> void:
 			runs = int(a.get_slice("=", 1))
 		elif a.begins_with("--trace="):
 			trace = int(a.get_slice("=", 1))
+		elif a.begins_with("--adaptive="):
+			Adaptive = load(a.get_slice("=", 1))
 		elif a.begins_with("--seed="):
 			seed = int(a.get_slice("=", 1))
 	var t0 := Time.get_ticks_msec()
 	var rows := {}
 	var gains_on := [0, 0, 0, 0, 0]
 	var gains_off := [0, 0, 0, 0, 0]
+	var mgains_on := [0, 0, 0, 0, 0]
+	var mgains_off := [0, 0, 0, 0, 0]
 	var meta := RandomNumberGenerator.new()
 	meta.seed = seed
 	for p in players:
@@ -61,20 +74,25 @@ func _init() -> void:
 			rows[key]["on"].append(on)
 		_gain_hist(off["gains"], gains_off)
 		_gain_hist(on["gains"], gains_on)
+		_gain_hist(off["mgains"], mgains_off)
+		_gain_hist(on["mgains"], mgains_on)
 	print("players %d x runs %d, seed %d, %.1f s" % [players, runs, seed, (Time.get_ticks_msec() - t0) / 1000.0])
-	print("%-16s %4s | %-40s | %-40s | %s" % ["archetype", "n", "OFF: rec  first15  wait med/p90  >15", "ON:  rec  first15  wait med/p90  >15", "nm/rec  best on/off  peak win ms  peak speed"])
+	print("%-16s %4s | %-40s | %-40s | %s" % ["archetype", "n", "OFF: rec  first15  wait med/p90  >15", "ON:  rec  first15  wait med/p90  >15", "nm/rec  best on/off  peak win ms (-/+)  peak speed"])
 	var keys := rows.keys()
 	keys.sort()
 	for k in keys:
 		var r: Dictionary = rows[k]
 		var a := _agg(r["off"])
 		var b := _agg(r["on"])
-		print("%-16s %4d | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% | %6.2f %11.2f %+12.1f %10.1f%%" % [
+		print("%-16s %4d | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% | %6.2f %11.2f %8.1f/%+.1f %8.1f%%" % [
 			k, r["n"], a["records"], a["early"], a["wait_med"], a["wait_p90"], a["over15"] * 100.0,
 			b["records"], b["early"], b["wait_med"], b["wait_p90"], b["over15"] * 100.0,
-			b["nm"], b["best"] / maxf(1.0, a["best"]), b["peak_win"], b["peak_speed"] * 100.0])
+			b["nm"], b["best"] / maxf(1.0, a["best"]), b["peak_win"], b["peak_help"], b["peak_speed"] * 100.0])
+	print("pressure reset to 0 without enough near misses: %d times" % reset_violations)
 	print("record gains off: <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % gains_off)
 	print("record gains on:  <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % gains_on)
+	print("mature record gains off: <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_off)
+	print("mature record gains on:  <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_on)
 	quit()
 
 
@@ -96,7 +114,7 @@ func _agg(list: Array) -> Dictionary:
 	var out := {"wait_med": float(waits[waits.size() / 2]) if waits.size() > 0 else 0.0,
 		"wait_p90": float(waits[int(waits.size() * 0.9)]) if waits.size() > 0 else 0.0,
 		"over15": float(over) / maxf(1.0, waits.size()),
-		"records": 0.0, "early": 0.0, "rpr": 0.0, "stuck": 0.0, "nm": 0.0, "stuck15": 0.0, "best": 0.0, "peak_win": 0.0, "peak_speed": 0.0}
+		"records": 0.0, "early": 0.0, "rpr": 0.0, "stuck": 0.0, "nm": 0.0, "stuck15": 0.0, "best": 0.0, "peak_win": 0.0, "peak_help": 0.0, "peak_speed": 0.0}
 	var rpr_n := 0
 	for r in list:
 		out["records"] += r["records"]
@@ -105,6 +123,7 @@ func _agg(list: Array) -> Dictionary:
 		out["stuck15"] += 1.0 if r["stuck"] > 15 else 0.0
 		out["best"] += r["best"]
 		out["peak_win"] = minf(out["peak_win"], r["peak_win"])
+		out["peak_help"] = maxf(out["peak_help"], r["peak_help"])
 		out["peak_speed"] = maxf(out["peak_speed"], r["peak_speed"])
 		if r["rpr"] > 0.0:
 			out["rpr"] += r["rpr"]
@@ -132,23 +151,24 @@ func _make_player(r: RandomNumberGenerator) -> Dictionary:
 		"speed_sens": r.randf_range(0.2, 1.0), "event_weak": r.randf_range(1.0, 1.6), "choke": r.randf_range(1.0, 1.3),
 	}
 	if p["edge"] == "expert":
-		p["sd_final"] = 9.0
+		p["sd_final"] = 10.0
 		p["learning"] = "plateau"
 		p["precision"] = "sharp"
 	elif p["edge"] == "never50":
-		p["sd_final"] = 48.0
+		p["sd_final"] = 60.0
 	return p
 
 
 ## Plays one player's career. Returns the metrics.
 func _play(p: Dictionary, runs: int, seed: int, enabled: bool) -> Dictionary:
 	rng.seed = seed
-	var ad := Adaptive.new()
+	var ad: RefCounted = Adaptive.new()
 	var now := 1.8e9
 	var tilt := 0
 	var records := 0
 	var early := 0
 	var gains := []
+	var mgains := []
 	var since := 0
 	var stuck := 0
 	var mature_records := 0
@@ -182,6 +202,8 @@ func _play(p: Dictionary, runs: int, seed: int, enabled: bool) -> Dictionary:
 		now += 20.0 + float(res["skips"]) * 0.45
 		var old_best := int(ad.d["best_score"])
 		var rec: bool = ad.end_run(res["score"], res["skips"], 0, res["streak"], res["cause"], now)
+		if enabled and not rec and float(ad.d["pressure"]) <= 0.0 and float(ad.d["near_misses_since_record"]) < ad.attempts():
+			reset_violations += 1
 		var near: bool = not rec and old_best > 0 and float(res["score"]) >= 0.8 * old_best
 		run_i += 1
 		since += 1
@@ -191,6 +213,8 @@ func _play(p: Dictionary, runs: int, seed: int, enabled: bool) -> Dictionary:
 				early += 1
 			if old_best > 0:
 				gains.append(float(res["score"] - old_best) / float(old_best))
+				if mature and run_i > 15:
+					mgains.append(gains[gains.size() - 1])
 			if mature and run_i > 15:
 				mature_records += 1
 				mature_runs += since
@@ -220,7 +244,7 @@ func _play(p: Dictionary, runs: int, seed: int, enabled: bool) -> Dictionary:
 		waits.append(since)
 	return {
 		"waits": waits,
-		"records": records, "early": early, "gains": gains, "stuck": stuck,
+		"records": records, "early": early, "gains": gains, "mgains": mgains, "stuck": stuck,
 		"rpr": float(mature_runs) / float(mature_records) if mature_records > 0 else 0.0,
 		"nm": float(mature_nm) / float(maxi(1, mature_records)) if mature_records > 0 else 0.0,
 		"best": float(ad.d["best_score"]), "peak_win": pk_win * 1000.0, "peak_help": pk_help * 1000.0, "peak_speed": pk_speed,
@@ -277,7 +301,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		var lv: Dictionary = ad.levers if enabled else {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0}
 		var w := win + float(lv["window"])
 		if float(lv["window"]) < 0.0:
-			w = maxf(Adaptive.WINDOW_FLOOR, w)
+			w = maxf(float(ad.WINDOW_FLOOR), w)
 		var nw := maxf(Main.NEAR_WINDOW_MIN, Main.NEAR_WINDOW - Main.NEAR_STEP * maxi(0, level - Main.TIGHTEN_FROM + 1)) * float(lv["near"])
 		var sd := sd_run * (1.0 + float(p["speed_sens"]) * clampf((0.6 - hop) / 0.3, 0.0, 1.0))
 		sd *= 1.0 + 0.5 * (1.0 - float(lv["cue"]))
