@@ -46,19 +46,28 @@ const EARLY_GUARD := 0.3
 const FIRST_HOP_TIME := 1.05
 const FIRST_HOP_DIST := 560.0
 const FIRST_HOP_HEIGHT := 150.0
-## The rhythm never gets quicker than this
-## Rhythm (the same for every theme and throwable): first regular skip time and
-## how much shorter each skip gets (0.022 = 2.2% per skip)
+## Rhythm (the same for every theme and throwable): the skip time eases from START_HOP
+## toward FLOOR_HOP. RAMP_SKIPS sets the pace: the rhythm keeps getting quicker for the
+## whole run and is within about 0.02 s of the floor around skip 150.
 const START_HOP := 0.82
-const SPEED_UP := 0.022
-const HARD_MIN_HOP := 0.3
+const FLOOR_HOP := 0.28
+const RAMP_SKIPS := 42.0
+## Skips never get flatter than this (pixels), so the arc stays readable at speed
+const MIN_HOP_HEIGHT := 40.0
 ## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
 const LEVEL_EVERY := 10
-const MAX_LEVEL := 10
-## From this level on, the PERFECT and GOOD windows get a little tighter each level
+const MAX_LEVEL := 15
+## From this level on, the PERFECT and GOOD windows get a little tighter each level,
+## reaching their minimum at MAX_LEVEL
 const TIGHTEN_FROM := 4
 const PERFECT_WINDOW_MIN := 0.036
 const GOOD_WINDOW_MIN := 0.1
+const PERFECT_STEP := 0.00075
+const GOOD_STEP := 0.0017
+## Stages: a named milestone every STAGE_EVERY skips, a goal to reach besides the score
+const STAGE_EVERY := 25
+const STAGES := ["POND", "CREEK", "RIVER", "RAPIDS", "FALLS", "STORM", "LEGEND"]
+const STAGE_COLOR := Color("#e76f51")
 ## GOODs in a row drag the stone: forward speed multiplier by GOODs in a row
 const DRAG := [1.0, 0.88, 0.78, 0.68]
 ## Rhythm breaks: now and then one skip comes clearly longer or quicker.
@@ -269,6 +278,7 @@ var result_root: Control
 var result_panel: Control
 var result_title: Label
 var result_stats: Label
+var result_stage: Label
 var result_best: Label
 var result_score: Label
 var btn_home: Control
@@ -784,6 +794,8 @@ func _build_hud() -> void:
 	box.add_child(result_title)
 	result_score = _label(200, TEXT_PANEL, false)
 	box.add_child(result_score)
+	result_stage = _label(46, STAGE_COLOR, false)
+	box.add_child(result_stage)
 	result_stats = _label(54, TEXT_PANEL, false)
 	box.add_child(result_stats)
 	result_best = _label(38, Color(TEXT_PANEL, 0.75), false)
@@ -1373,11 +1385,16 @@ func _update_flight(delta: float) -> void:
 
 
 func _perfect_window() -> float:
-	return maxf(PERFECT_WINDOW_MIN, PERFECT_WINDOW - 0.0015 * maxi(0, speed_level - TIGHTEN_FROM + 1))
+	return maxf(PERFECT_WINDOW_MIN, PERFECT_WINDOW - PERFECT_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
 
 
 func _good_window() -> float:
-	return maxf(GOOD_WINDOW_MIN, GOOD_WINDOW - 0.003 * maxi(0, speed_level - TIGHTEN_FROM + 1))
+	return maxf(GOOD_WINDOW_MIN, GOOD_WINDOW - GOOD_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
+
+
+## Stage index (0 = POND) for a number of skips
+func _stage_for(n: int) -> int:
+	return mini(n / STAGE_EVERY, STAGES.size() - 1)
 
 
 func _mult_for(streak: int) -> int:
@@ -1431,13 +1448,13 @@ func _skip(grade: Grade, leftover: float) -> void:
 
 	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
 	# lower and quicker while the stone is heavy
-	hop_time = maxf(HARD_MIN_HOP, START_HOP * pow(1.0 - SPEED_UP, skips - 1))
+	hop_time = FLOOR_HOP + (START_HOP - FLOOR_HOP) * exp(-float(skips - 1) / RAMP_SKIPS)
 	hop_time *= float(HEAVY_TIME[good_streak])
 	var rf := _rhythm_events(launch)
 	hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
 	hop_speed *= float(DRAG[good_streak])
-	hop_height = HEIGHT_K * hop_time * hop_time
+	hop_height = maxf(MIN_HOP_HEIGHT, HEIGHT_K * hop_time * hop_time)
 	if perfect:
 		hop_height *= 1.3
 	hop_height *= float(HEAVY_HEIGHT[good_streak])
@@ -1526,7 +1543,13 @@ func _skip(grade: Grade, leftover: float) -> void:
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
 		_feedback_at("LONG SKIP" if rhythm_break > 0 else "QUICK SKIP", BREAK_COLOR, 50, Vector2(hop_to_x, WATER_Y - 70.0))
-	if speed_level > old_level:
+	var stage := _stage_for(skips)
+	if stage > _stage_for(skips - 1):
+		_feedback("STAGE %d: %s" % [stage + 1, STAGES[stage]], STAGE_COLOR, 70, 330.0)
+		_pop(dist_label, 1.6)
+		_play("perfect", 0.75, -2.0)
+		_burst(STAGE_COLOR)
+	elif speed_level > old_level:
 		_feedback("SPEED UP!  LV %d" % speed_level, Color("#ff9f1c"), 60, 330.0)
 		_pop(dist_label, 1.5)
 		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
@@ -1901,7 +1924,7 @@ func _update_hud(real_dt: float) -> void:
 	if absf(shown_score - score) < 0.5:
 		shown_score = score
 	score_label.text = str(int(round(shown_score)))
-	dist_label.text = "LV %d     %d skips     %d m" % [speed_level, skips, meters]
+	dist_label.text = "%s     LV %d     %d skips" % [STAGES[_stage_for(skips)], speed_level, skips]
 	dist_label.visible = score_label.visible
 	var in_run := state != State.READY
 	best_label.visible = score_label.visible
@@ -2218,6 +2241,11 @@ func _show_result() -> void:
 	result_title.text = title
 	result_score.text = str(score) if demo else "0"
 	result_stats.text = "%d skips     %d m     x%d top" % [skips, meters, top_mult_run]
+	var st := _stage_for(skips)
+	var best_st := _stage_for(best_skips)
+	result_stage.text = "STAGE %d: %s" % [st + 1, STAGES[st]]
+	if best_st > st:
+		result_stage.text += "     (best: %s)" % STAGES[best_st]
 	result_best.text = "Best: %d     Best streak: %d" % [best_score, best_combo]
 	# Count the score up, then celebrate a new record
 	var count := create_tween()
