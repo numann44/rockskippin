@@ -136,6 +136,10 @@ static var throwable_index := 0
 ## Which screen the scene starts on: "title" (first launch), "menu" or "play"
 static var screen := "title"
 static var sound_on := true
+## Test helper (--demo): a scripted tour for a gameplay video. It walks the menu (every
+## throwable, every background), starts a run and plays it with planned PERFECTs, GOODs and a miss.
+## The step survives the scene reloads that changing a throwable or background causes.
+static var demo_step := 0
 
 var theme_cfg: Dictionary
 var thr: Dictionary
@@ -147,6 +151,9 @@ var autoplay_good := false
 var assist := false
 ## Test helper: rhythm breaks and wind gusts come as often as their cooldowns allow, from LV1
 var rhythm_test := false
+var demo := false
+var demo_wait := 0.0
+var demo_gusts := 0
 
 var skips := 0
 var combo := 0
@@ -285,6 +292,9 @@ func _ready() -> void:
 	autoplay_good = "--autoplay-good" in args
 	autoplay = "--autoplay" in args or autoplay_good
 	rhythm_test = "--rhythm-test" in args
+	demo = "--demo" in args
+	if demo:
+		rhythm_test = true
 	theme_index = posmod(theme_index, themes.size())
 	throwable_index = posmod(throwable_index, things.size())
 	theme_cfg = themes[theme_index]
@@ -293,7 +303,9 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, not sound_on)
 	if autoplay:
 		screen = "play"
-	assist = best_skips < 5 and not autoplay
+	assist = best_skips < 5 and not autoplay and not demo
+	if demo and demo_step < _demo_plan().size():
+		demo_wait = float(_demo_plan()[demo_step][0])
 	_load_textures()
 	_build_background()
 	_build_world()
@@ -1552,6 +1564,10 @@ func _rhythm_events(launch: bool) -> float:
 
 func _start_gust() -> void:
 	gust_dir = 1 if randf() < 0.5 else -1
+	if demo:
+		# The demo shows both: a headwind first, then a tailwind
+		gust_dir = -1 if demo_gusts % 2 == 0 else 1
+		demo_gusts += 1
 	gust_left = GUST_HOPS
 	gust_cool = 0
 	var tail := gust_dir > 0
@@ -1750,10 +1766,13 @@ func _process(delta: float) -> void:
 	_update_time_scale(real_dt)
 	if paused:
 		return
+	if demo:
+		_demo_tick(real_dt)
 	if autoplay and state == State.FLYING and pending == Grade.NONE:
 		# Taps on the frame closest to touchdown (also works right after touchdown)
-		var lead := -0.08 if autoplay_good else delta * 0.5
-		if _time_to_touchdown() <= lead:
+		var plan := _demo_grade() if demo else ("G" if autoplay_good else "P")
+		var lead := -0.08 if plan == "G" else delta * 0.5
+		if plan != "MISS" and _time_to_touchdown() <= lead:
 			_on_tap()
 	match state:
 		State.FLYING:
@@ -1766,6 +1785,64 @@ func _process(delta: float) -> void:
 	_update_cue()
 	_update_camera(real_dt)
 	_update_hud(real_dt)
+
+
+## The demo's menu tour: one entry per step, [seconds to wait first, action]
+func _demo_plan() -> Array:
+	var plan := [[1.8, "menu"]]
+	for i in Throwables.all().size():
+		plan.append([0.6 if i > 0 else 1.4, "stone+"])
+	plan.append([0.7, "stone-"])
+	for i in Themes.all().size() + 1:
+		plan.append([0.8 if i > 0 else 1.2, "theme+"])
+	plan.append([1.4, "play"])
+	plan.append([1.3, "throw"])
+	return plan
+
+
+func _demo_tick(real_dt: float) -> void:
+	var plan := _demo_plan()
+	if demo_step >= plan.size():
+		# The run is playing; once the result has shown for a while, end the video
+		if state == State.RESULT and _now() > result_ready_at + 3.0:
+			get_tree().quit()
+		return
+	# Each step waits its own time, counted from the last step (or the scene reload it caused)
+	demo_wait -= real_dt
+	if demo_wait > 0.0:
+		return
+	var step: Array = plan[demo_step]
+	demo_step += 1
+	demo_wait = float(plan[demo_step][0]) if demo_step < plan.size() else 0.0
+	match step[1]:
+		"menu":
+			_play("click")
+			_show_screen("menu")
+		"stone+", "stone-", "theme+":
+			var b: Control = {"stone+": stone_next, "stone-": stone_prev, "theme+": theme_next}[step[1]]
+			_press(b)
+			await get_tree().create_timer(0.15).timeout
+			if step[1] == "theme+":
+				_change_theme(1)
+			else:
+				_change_throwable(1 if step[1] == "stone+" else -1)
+		"play":
+			_press(btn_play)
+			_play("throw", 1.3, -6.0)
+			_show_screen("play")
+		"throw":
+			autoplay = true
+			_throw()
+
+
+## The demo's planned grade for the next skip: P = PERFECT, G = GOOD, MISS = no tap
+func _demo_grade() -> String:
+	var n := skips + 1
+	if n >= 44:
+		return "MISS"
+	if n in [3, 4, 23, 31, 37]:
+		return "G"
+	return "P"
 
 
 func _update_cue() -> void:
