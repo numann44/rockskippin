@@ -181,6 +181,8 @@ var autoplay := false
 var autoplay_early := false
 var autoplay_late := false
 var assist := false
+## True once the player has finished their first game ever (saved). The slow-motion assist only runs before that.
+var first_game_done := false
 ## Test helper: rhythm breaks and wind gusts come as often as their cooldowns allow, from LV1
 var rhythm_test := false
 var demo := false
@@ -362,7 +364,8 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, not sound_on)
 	if autoplay:
 		screen = "play"
-	assist = best_skips < 5 and not autoplay and not demo
+	# New-player assist: only in the very first game after install
+	assist = not first_game_done and not autoplay and not demo
 	if demo and demo_step < _demo_plan().size():
 		demo_wait = float(_demo_plan()[demo_step][0])
 	_load_textures()
@@ -1196,6 +1199,8 @@ func _load_save() -> void:
 		best_combo = _save_best(cf, "combo")
 		best_score = _save_best(cf, "score")
 		sound_on = bool(cf.get_value("settings", "sound", true))
+		# Saves from before this flag existed already have a played game behind them
+		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
 		adaptive.load_from(cf, best_score, best_skips)
@@ -1220,6 +1225,7 @@ func _save() -> void:
 	cf.set_value("record", "combo", best_combo)
 	cf.set_value("record", "score", best_score)
 	cf.set_value("settings", "sound", sound_on)
+	cf.set_value("progress", "first_game_done", first_game_done)
 	adaptive.save_to(cf)
 	cf.save(SAVE_PATH)
 
@@ -2427,6 +2433,8 @@ func _show_result() -> void:
 		if adaptive_debug:
 			print("[adaptive] run ended: score %d skips %d %s" % [score, skips, fail_msg])
 	if not test_run:
+		first_game_done = true
+		assist = false
 		_save()
 	ghost.finish(new_best and score > 0 and not test_run)
 	var title := "Nice try!"
