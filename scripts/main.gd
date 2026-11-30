@@ -3,8 +3,8 @@ extends Node2D
 ##
 ## Tap to throw. Then tap exactly when the stone touches the liquid:
 ##   PERFECT (tight window) -> high skip, combo grows
-##   GOOD    (wider window) -> normal skip, combo resets
-##   miss / too early / too late -> the stone sinks and the run ends.
+##   EARLY / LATE (wider window, a bit before or after touchdown) -> normal skip, combo resets
+##   far too early (SPLASH!) or no tap in time (SUNK!) -> the stone sinks and the run ends.
 ## Skips get faster as the run goes on, so the rhythm keeps getting harder.
 
 const Themes := preload("res://scripts/themes.gd")
@@ -19,14 +19,15 @@ const WaterShader := preload("res://shaders/water.gdshader")
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
 	"skip": preload("res://audio/skip.wav"),
-	"good": preload("res://audio/good.wav"),
+	"near": preload("res://audio/near.wav"),
 	"perfect": preload("res://audio/perfect.wav"),
 	"sink": preload("res://audio/sink.wav"),
 	"click": preload("res://audio/click.wav"),
 }
 
 enum State { READY, FLYING, SINKING, RESULT }
-enum Grade { NONE, GOOD, PERFECT, DOOMED }
+## NEAR is a tap in the wider window: shown as EARLY (before touchdown) or LATE (after it)
+enum Grade { NONE, NEAR, PERFECT, DOOMED }
 
 const WATER_Y := 0.0
 ## The world is drawn 1.5x bigger than the 1080x1920 viewport: 720x1280 world units are visible.
@@ -39,7 +40,7 @@ const PX_PER_METER := 50.0
 
 ## Timing windows around touchdown, in seconds.
 const PERFECT_WINDOW := 0.045
-const GOOD_WINDOW := 0.12
+const NEAR_WINDOW := 0.12
 ## Taps earlier than this before touchdown are ignored (no penalty).
 const EARLY_GUARD := 0.3
 
@@ -57,18 +58,18 @@ const MIN_HOP_HEIGHT := 40.0
 ## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
 const LEVEL_EVERY := 10
 const MAX_LEVEL := 15
-## From this level on, the PERFECT and GOOD windows get a little tighter each level,
+## From this level on, the PERFECT and EARLY/LATE windows get a little tighter each level,
 ## reaching their minimum at MAX_LEVEL
 const TIGHTEN_FROM := 4
 const PERFECT_WINDOW_MIN := 0.036
-const GOOD_WINDOW_MIN := 0.1
+const NEAR_WINDOW_MIN := 0.1
 const PERFECT_STEP := 0.00075
-const GOOD_STEP := 0.0017
+const NEAR_STEP := 0.0017
 ## Stages: a named milestone every STAGE_EVERY skips, a goal to reach besides the score
 const STAGE_EVERY := 25
 const STAGES := ["POND", "CREEK", "RIVER", "RAPIDS", "FALLS", "STORM", "LEGEND"]
 const STAGE_COLOR := Color("#e76f51")
-## GOODs in a row drag the stone: forward speed multiplier by GOODs in a row
+## EARLY/LATE taps in a row drag the stone: forward speed multiplier by how many in a row
 const DRAG := [1.0, 0.88, 0.78, 0.68]
 ## Rhythm breaks: now and then one skip comes clearly longer or quicker.
 ## The ring shows it in violet from the moment the stone takes off.
@@ -101,21 +102,21 @@ const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
 const SAVE_PATH := "user://save.cfg"
 
-## Scoring: PERFECT is worth more than GOOD, and a PERFECT streak raises the multiplier.
+## Scoring: PERFECT is worth more than EARLY/LATE, and a PERFECT streak raises the multiplier.
 const POINTS_PERFECT := 3
-const POINTS_GOOD := 1
+const POINTS_NEAR := 1
 ## Extra points (times the multiplier) for a PERFECT that saves a heavy stone
 const CLUTCH_BONUS := 5
 ## PERFECT streak needed for x2, x3, x4 and x5
 const MULT_STEPS := [3, 6, 10, 15]
 const MULT_COLORS := [Color("#ffffff"), Color("#b9f6ca"), Color("#7ad7ff"), Color("#ffd166"), Color("#ff7ae0")]
-## GOOD risk, indexed by GOODs in a row: 2 = heavy, 3 = last chance, HEAVY_SINK = sinks
+## EARLY/LATE risk, indexed by how many in a row: 2 = heavy, 3 = last chance, HEAVY_SINK = sinks
 const HEAVY_SINK := 4
 const HEAVY_HEIGHT := [1.0, 1.0, 0.6, 0.4]
 const HEAVY_TIME := [1.0, 1.0, 0.92, 0.85]
 const HEAVY_TINT := [Color(1, 1, 1), Color(1, 1, 1), Color(0.72, 0.7, 0.82), Color(0.55, 0.5, 0.64)]
 ## Long flight: PERFECTs in a row (counted since the last flight) charge the energy bar.
-## The bar shows up at ENERGY_SHOW and launches the flight at ENERGY_FULL; a GOOD empties it.
+## The bar shows up at ENERGY_SHOW and launches the flight at ENERGY_FULL; an EARLY or LATE tap empties it.
 const ENERGY_SHOW := 6
 const ENERGY_FULL := 12
 const FLIGHT_TIME := 2.6
@@ -145,6 +146,8 @@ const TEXT_PANEL := Color("#4a3328")
 const GOLD := Color("#ffd166")
 const MINT := Color("#b9f6ca")
 const RED := Color("#ff8a80")
+const EARLY_COLOR := Color("#8fd3ff")
+const LATE_COLOR := Color("#ffb86b")
 
 ## Kept across scene reloads.
 static var theme_index := 0
@@ -153,7 +156,7 @@ static var throwable_index := 0
 static var screen := "title"
 static var sound_on := true
 ## Test helper (--demo): a scripted tour for a gameplay video. It walks the menu (every
-## throwable, every background), starts a run and plays it with planned PERFECTs, GOODs and a miss.
+## throwable, every background), starts a run and plays it with planned PERFECTs, EARLY and LATE taps and a miss.
 ## The step survives the scene reloads that changing a throwable or background causes.
 static var demo_step := 0
 
@@ -162,8 +165,9 @@ var thr: Dictionary
 var state: State = State.READY
 var paused := false
 var autoplay := false
-## Test helper: autoplay taps a little late so every skip is a GOOD
-var autoplay_good := false
+## Test helpers: autoplay taps a little early or a little late on every skip
+var autoplay_early := false
+var autoplay_late := false
 var assist := false
 ## Test helper: rhythm breaks and wind gusts come as often as their cooldowns allow, from LV1
 var rhythm_test := false
@@ -183,7 +187,7 @@ var shown_score := 0.0
 var best_score := 0
 var mult := 1
 var top_mult_run := 1
-var good_streak := 0
+var near_streak := 0
 var energy := 0
 var flying_long := false
 var breather_left := 0
@@ -207,6 +211,8 @@ var hop_speed := BASE_SPEED
 var in_contact := false
 var contact_t := 0.0
 var pending: Grade = Grade.NONE
+## True when the last graded tap came before touchdown (EARLY), false after it (LATE)
+var tap_early := false
 var fail_msg := ""
 
 var trauma := 0.0
@@ -310,8 +316,9 @@ func _ready() -> void:
 			throwable_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--screen="):
 			screen = a.get_slice("=", 1)
-	autoplay_good = "--autoplay-good" in args
-	autoplay = "--autoplay" in args or autoplay_good
+	autoplay_early = "--autoplay-early" in args
+	autoplay_late = "--autoplay-late" in args
+	autoplay = "--autoplay" in args or autoplay_early or autoplay_late
 	rhythm_test = "--rhythm-test" in args
 	demo = "--demo" in args
 	if demo:
@@ -1074,7 +1081,7 @@ func _build_howto() -> void:
 		["ui_howto_tap", "TAP to throw the stone."],
 		["ui_howto_ring", "TAP again right as it touches the water. Hit the gold ring for PERFECT."],
 		["ui_howto_streak", "PERFECT streaks raise your multiplier up to x5 and charge a long flight."],
-		["ui_icon_heavy", "GOODs make it heavy. Four GOODs in a row and it sinks!"],
+		["ui_icon_heavy", "EARLY or LATE taps make it heavy. Four in a row and it sinks!"],
 	]
 	var y := 215.0
 	for st in steps:
@@ -1329,15 +1336,19 @@ func _on_tap() -> void:
 	var grade := Grade.NONE
 	if absf(err) <= _perfect_window():
 		grade = Grade.PERFECT
-	elif absf(err) <= _good_window():
-		grade = Grade.GOOD
+	elif absf(err) <= _near_window():
+		grade = Grade.NEAR
 	if grade == Grade.NONE:
-		# Tapped too early: the stone is doomed and sinks when it lands
+		# Tapped far too early: the stone is doomed and belly-flops when it lands
 		pending = Grade.DOOMED
-		fail_msg = "TOO EARLY!"
-		_feedback("TOO EARLY!", RED, 64)
+		fail_msg = "SPLASH!"
+		# Instant feedback that the tap was wasted: the stone flushes red and wobbles
+		stone.modulate = Color(1.0, 0.62, 0.6)
+		stone.spin_speed = 8.0
+		_play("near", 0.6, -5.0)
 		Input.vibrate_handheld(30)
 		return
+	tap_early = err < 0.0
 	if in_contact:
 		in_contact = false
 		_skip(grade, contact_t)
@@ -1350,8 +1361,8 @@ func _update_flight(delta: float) -> void:
 		contact_t += delta
 		stone.position.x += hop_speed * 0.2 * delta
 		stone.position.y = minf(contact_t * 150.0, 16.0)
-		if contact_t > _good_window():
-			_sink("TOO LATE!")
+		if contact_t > _near_window():
+			_sink("SUNK!")
 	else:
 		hop_t += delta
 		var u := hop_t / hop_time
@@ -1359,7 +1370,7 @@ func _update_flight(delta: float) -> void:
 			var leftover := hop_t - hop_time
 			stone.position = Vector2(hop_to_x, WATER_Y)
 			match pending:
-				Grade.PERFECT, Grade.GOOD:
+				Grade.PERFECT, Grade.NEAR:
 					_skip(pending, leftover)
 				Grade.DOOMED:
 					_sink(fail_msg)
@@ -1401,8 +1412,8 @@ func _perfect_window() -> float:
 	return maxf(PERFECT_WINDOW_MIN, PERFECT_WINDOW - PERFECT_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
 
 
-func _good_window() -> float:
-	return maxf(GOOD_WINDOW_MIN, GOOD_WINDOW - GOOD_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
+func _near_window() -> float:
+	return maxf(NEAR_WINDOW_MIN, NEAR_WINDOW - NEAR_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
 
 
 ## Stage index (0 = POND) for a number of skips
@@ -1420,7 +1431,7 @@ func _mult_for(streak: int) -> int:
 
 func _skip(grade: Grade, leftover: float) -> void:
 	var perfect := grade == Grade.PERFECT
-	if not perfect and good_streak + 1 >= HEAVY_SINK:
+	if not perfect and near_streak + 1 >= HEAVY_SINK:
 		_sink("TOO HEAVY!")
 		return
 	var landed_flight := flying_long
@@ -1433,12 +1444,12 @@ func _skip(grade: Grade, leftover: float) -> void:
 		combo += 1
 		perfects += 1
 		best_combo_run = maxi(best_combo_run, combo)
-		clutch = good_streak >= 2
-		good_streak = 0
+		clutch = near_streak >= 2
+		near_streak = 0
 		energy += 1
 	else:
 		combo = 0
-		good_streak += 1
+		near_streak += 1
 		if energy >= ENERGY_SHOW:
 			_energy_lost()
 		energy = 0
@@ -1448,8 +1459,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 	var old_level := speed_level
 	speed_level = mini(MAX_LEVEL, 1 + skips / LEVEL_EVERY)
 	cue.perfect_window = _perfect_window()
-	# Points grow with the speed level: level 1 is PERFECT 3 / GOOD 1
-	var gained := (POINTS_PERFECT + speed_level - 1) * mult if perfect else POINTS_GOOD + speed_level - 1
+	# Points grow with the speed level: level 1 is PERFECT 3 / EARLY or LATE 1
+	var gained := (POINTS_PERFECT + speed_level - 1) * mult if perfect else POINTS_NEAR + speed_level - 1
 	if clutch:
 		gained += CLUTCH_BONUS * mult
 	if launch:
@@ -1461,15 +1472,15 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
 	# lower and quicker while the stone is heavy
 	hop_time = FLOOR_HOP + (START_HOP - FLOOR_HOP) * exp(-float(skips - 1) / RAMP_SKIPS)
-	hop_time *= float(HEAVY_TIME[good_streak])
+	hop_time *= float(HEAVY_TIME[near_streak])
 	var rf := _rhythm_events(launch)
 	hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
-	hop_speed *= float(DRAG[good_streak])
+	hop_speed *= float(DRAG[near_streak])
 	hop_height = maxf(MIN_HOP_HEIGHT, HEIGHT_K * hop_time * hop_time)
 	if perfect:
 		hop_height *= 1.3
-	hop_height *= float(HEAVY_HEIGHT[good_streak])
+	hop_height *= float(HEAVY_HEIGHT[near_streak])
 	if launch:
 		hop_time = FLIGHT_TIME
 		hop_height = FLIGHT_HEIGHT
@@ -1486,13 +1497,14 @@ func _skip(grade: Grade, leftover: float) -> void:
 	pending = Grade.NONE
 	in_contact = false
 	stone.position = at
-	stone.modulate = HEAVY_TINT[good_streak]
-	cue.danger = good_streak >= 2
+	stone.modulate = HEAVY_TINT[near_streak]
+	cue.danger = near_streak >= 2
 	cue.special = Color(BREAK_COLOR, 1.0) if rhythm_break != 0 else Color(0, 0, 0, 0)
 
 	# Juice
 	var strength := 1.0 if perfect else 0.6
-	_splash(at, strength)
+	# An EARLY tap splashes ahead of the stone, a LATE one behind it
+	_splash(at, strength, 0.0 if perfect else (1.0 if tap_early else -1.0))
 	_ripple(at, strength)
 	_squash()
 	_pop(score_label, 1.35)
@@ -1531,24 +1543,24 @@ func _skip(grade: Grade, leftover: float) -> void:
 			_pop(mult_badge, 1.25)
 	else:
 		_shake(0.15)
-		_play("good")
+		_play("near", 1.08 if tap_early else 0.92)
 		_play("skip", 0.95)
 		Input.vibrate_handheld(18)
-		_feedback("GOOD", MINT, 64)
+		_feedback("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, 64)
 		_feedback("+%d" % gained, Color.WHITE, 48, -150.0)
 		# Drag: a short hitch, the stone dips and the water grabs it
-		_start_slowmo(0.22 + 0.08 * good_streak, 0.55)
+		_start_slowmo(0.22 + 0.08 * near_streak, 0.55)
 		stone.rotation = 0.35
-		if good_streak >= 2:
+		if near_streak >= 2:
 			_bubbles(at)
 		if old_mult > 1:
 			_mult_lost(old_mult)
-		if good_streak == 2:
+		if near_streak == 2:
 			_feedback("HEAVY! Hit a PERFECT", RED, 50, 110.0)
 			_play("sink", 1.5, -8.0)
 			_shake(0.25)
 			Input.vibrate_handheld(50)
-		elif good_streak == 3:
+		elif near_streak == 3:
 			_feedback("LAST CHANCE!", RED, 62, 110.0)
 			_play("sink", 1.25, -5.0)
 			_shake(0.35)
@@ -1583,7 +1595,7 @@ func _rhythm_events(launch: bool) -> float:
 		if gust_left > 0:
 			_end_gust()
 		return 1.0
-	var calm := breather_left == 0 and good_streak < 2
+	var calm := breather_left == 0 and near_streak < 2
 	var test := 1.0 if rhythm_test else 0.0
 	# Late game (after LV10): events come more often
 	var late := maxi(0, speed_level - LATE_FROM)
@@ -1787,10 +1799,10 @@ func _sink(msg: String) -> void:
 	_start_slowmo(0.6, 0.35)
 	_play("sink")
 	Input.vibrate_handheld(80)
-	if msg != "" and msg != "TOO EARLY!":
+	if msg != "":
 		_feedback(msg, RED, 72)
 	combo = 0
-	good_streak = 0
+	near_streak = 0
 	cue.danger = false
 	cue.special = Color(0, 0, 0, 0)
 	rhythm_break = 0
@@ -1830,8 +1842,8 @@ func _process(delta: float) -> void:
 		_demo_tick(real_dt)
 	if autoplay and state == State.FLYING and pending == Grade.NONE:
 		# Taps on the frame closest to touchdown (also works right after touchdown)
-		var plan := _demo_grade() if demo else ("G" if autoplay_good else "P")
-		var lead := -0.08 if plan == "G" else delta * 0.5
+		var plan := _demo_grade() if demo else ("E" if autoplay_early else ("L" if autoplay_late else "P"))
+		var lead := 0.08 if plan == "E" else (-0.08 if plan == "L" else delta * 0.5)
 		if plan != "MISS" and _time_to_touchdown() <= lead:
 			_on_tap()
 	match state:
@@ -1902,13 +1914,15 @@ func _demo_tick(real_dt: float) -> void:
 			_throw()
 
 
-## The demo's planned grade for the next skip: P = PERFECT, G = GOOD, MISS = no tap
+## The demo's planned grade for the next skip: P = PERFECT, E = EARLY, L = LATE, MISS = no tap
 func _demo_grade() -> String:
 	var n := skips + 1
 	if n >= 44:
 		return "MISS"
-	if n in [3, 4, 23, 31, 37]:
-		return "G"
+	if n in [3, 23, 37]:
+		return "E"
+	if n in [4, 31]:
+		return "L"
 	return "P"
 
 
@@ -1983,9 +1997,9 @@ func _update_hud(real_dt: float) -> void:
 		if bt:
 			mult_badge_img.texture = bt
 	if heavy_icon:
-		heavy_icon.visible = state == State.FLYING and good_streak >= 2
+		heavy_icon.visible = state == State.FLYING and near_streak >= 2
 		if heavy_icon.visible:
-			heavy_icon.rotation = sin(ui_time * 14.0) * 0.12 * (good_streak - 1)
+			heavy_icon.rotation = sin(ui_time * 14.0) * 0.12 * (near_streak - 1)
 			heavy_icon.scale = Vector2.ONE * (1.0 + 0.08 * sin(ui_time * 9.0))
 	var frac := 1.0
 	if mult <= MULT_STEPS.size():
@@ -1997,8 +2011,8 @@ func _update_hud(real_dt: float) -> void:
 	mult_fill.color = MULT_COLORS[mini(mult, MULT_COLORS.size() - 1)]
 	var danger := 0.0
 	if state == State.FLYING:
-		danger = [0.0, 0.0, 0.4, 0.65][good_streak]
-	var pulse := 0.75 + 0.25 * sin(ui_time * (7.0 + 5.0 * good_streak))
+		danger = [0.0, 0.0, 0.4, 0.65][near_streak]
+	var pulse := 0.75 + 0.25 * sin(ui_time * (7.0 + 5.0 * near_streak))
 	_update_energy(real_dt)
 	danger_level = lerpf(danger_level, danger * pulse, minf(1.0, 8.0 * real_dt))
 	danger_mat.set_shader_parameter("intensity", danger_level)
@@ -2043,7 +2057,7 @@ func _update_time_scale(real_dt: float) -> void:
 	# Learning assist: for new players the first few landings slow down a little
 	if assist and state == State.FLYING and skips < 3 and pending == Grade.NONE:
 		var t := _time_to_touchdown()
-		if t > -GOOD_WINDOW and t < 0.35:
+		if t > -NEAR_WINDOW and t < 0.35:
 			ts = minf(ts, 0.55)
 	if hitstop_left > 0.0:
 		hitstop_left -= real_dt
@@ -2087,7 +2101,9 @@ func _ramp(c: Color) -> Gradient:
 	return g
 
 
-func _splash(at: Vector2, strength: float) -> void:
+## lean: 0 = under the stone, 1 = ahead of it (tapped EARLY), -1 = behind it (tapped LATE)
+func _splash(at: Vector2, strength: float, lean := 0.0) -> void:
+	at.x += lean * 46.0
 	var splash_col: Color = theme_cfg["splash"]
 	if splash_tex:
 		var spr := Sprite2D.new()
@@ -2105,7 +2121,7 @@ func _splash(at: Vector2, strength: float) -> void:
 	var drops := _particles(at, dot_tex)
 	drops.amount = int(10 + 16 * strength)
 	drops.lifetime = 0.7
-	drops.direction = Vector2(0.25, -1.0)
+	drops.direction = Vector2(0.25 + 0.7 * lean, -1.0)
 	drops.spread = 40.0
 	drops.initial_velocity_min = 160.0 * strength + 60.0
 	drops.initial_velocity_max = 380.0 * strength + 120.0
@@ -2255,7 +2271,7 @@ func _show_result() -> void:
 	if not demo:
 		_save()
 	ghost.finish(new_best and score > 0 and not demo)
-	var title := "Splash!"
+	var title := "Nice try!"
 	if new_best and score > 0:
 		title = "NEW BEST!"
 	elif old_best > 0 and score >= old_best * 0.85:
@@ -2305,7 +2321,7 @@ func _reset() -> void:
 	shown_score = 0.0
 	mult = 1
 	top_mult_run = 1
-	good_streak = 0
+	near_streak = 0
 	cue.danger = false
 	cue.special = Color(0, 0, 0, 0)
 	rhythm_break = 0
