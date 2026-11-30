@@ -1086,6 +1086,11 @@ func _show_screen(which: String) -> void:
 	hint_root.visible = which == "play"
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
+	if demo and demo_step > 1:
+		# Demo recording: a throwable or background change reloads the scene; show the menu
+		# fully at once so a slow first frame never lands in the video half faded in
+		ready_root.modulate.a = 1.0
+		return
 	ready_root.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(ready_root, "modulate:a", 1.0, 0.25)
