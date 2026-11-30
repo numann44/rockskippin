@@ -475,17 +475,15 @@ func _build_world() -> void:
 		wings.visible = false
 		world.add_child(wings)
 
-	# Ghost of the best run, drawn under the real stone
+	# Ghost of the best, drawn under the real stone; it looks like the best run's throwable
 	ghost = GhostScript.new()
 	world.add_child(ghost)
 	var gid: String = ghost.load_run()
-	if ghost.has_run:
-		var gcfg := thr
-		for t in Throwables.all():
-			if t["id"] == gid:
-				gcfg = t
-		ghost.setup(gcfg, Art.tex(gcfg["id"]), Art.tex(gcfg["id"] + "_spin"))
-		ghost.skipped.connect(_ghost_ripple)
+	var gcfg := thr
+	for t in Throwables.all():
+		if t["id"] == gid:
+			gcfg = t
+	ghost.setup(gcfg, Art.tex(gcfg["id"]), Art.tex(gcfg["id"] + "_spin"))
 
 	stone = StoneScript.new()
 	var tid: String = thr["id"]
@@ -1302,7 +1300,7 @@ func _throw() -> void:
 	in_contact = false
 	pending = Grade.NONE
 	stone.spin_speed = 26.0
-	ghost.start(stone.position, thr["id"])
+	ghost.start(thr["id"])
 	_play("throw")
 	_puff(stone.position)
 	_shake(0.12)
@@ -1425,7 +1423,6 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if not perfect and good_streak + 1 >= HEAVY_SINK:
 		_sink("TOO HEAVY!")
 		return
-	ghost.record_skip()
 	var landed_flight := flying_long
 	if landed_flight:
 		_end_flight()
@@ -1774,7 +1771,7 @@ func _mult_lost(old_mult: int) -> void:
 
 func _sink(msg: String) -> void:
 	state = State.SINKING
-	ghost.record_sink()
+	ghost.active = false
 	in_contact = false
 	pending = Grade.NONE
 	sink_timer = 1.4
@@ -1842,9 +1839,13 @@ func _process(delta: float) -> void:
 			_update_flight(delta)
 		State.SINKING:
 			_update_sink(delta)
-	if state == State.FLYING or state == State.SINKING:
-		ghost.record(delta, stone.position)
 	ghost.player_pos = stone.position
+	# The ghost only shows up when the best score is a few PERFECT skips away
+	if state == State.FLYING and best_score > 0 and score <= best_score:
+		var per := float((POINTS_PERFECT + speed_level - 1) * _mult_for(combo + 1))
+		ghost.skips_left = float(best_score - score + 1) / per
+	else:
+		ghost.skips_left = 99.0
 	_update_cue()
 	_update_camera(real_dt)
 	_update_hud(real_dt)
@@ -2132,22 +2133,6 @@ func _ripple(at: Vector2, strength: float) -> void:
 		tw.tween_property(spr, "scale", Vector2(end, end), 0.8).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
 		tw.tween_callback(spr.queue_free)
-
-
-## A faint ring where the ghost of the best run touches the liquid
-func _ghost_ripple(at: Vector2) -> void:
-	if ring_tex == null:
-		return
-	var spr := Sprite2D.new()
-	spr.texture = ring_tex
-	spr.position = at + Vector2(0, 3)
-	spr.scale = Vector2(0.05, 0.05)
-	spr.modulate = Color(ghost.TINT, 0.35)
-	world.add_child(spr)
-	var tw := create_tween()
-	tw.tween_property(spr, "scale", Vector2(0.3, 0.3), 0.7).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.7).set_ease(Tween.EASE_IN)
-	tw.tween_callback(spr.queue_free)
 
 
 func _sparkles(at: Vector2) -> void:

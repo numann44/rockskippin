@@ -37,7 +37,8 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   never start while the stone is heavy, during a RUSH, or during a long flight and its breather.
   After level 10 they come more often.
 - Under your best score the HUD counts the points still needed ("120 TO GO").
-- Ghost stone: your best run replays as a faint stone skipping beside you. Beat its score and you get
+- Ghost stone: when your best score is about 3 PERFECT skips away, a faint "BEST" stone appears just
+  ahead of you and gets closer as you close in. Beat the score and you get
   **PASSED YOUR BEST!**
 - One best score for the whole game.
 
