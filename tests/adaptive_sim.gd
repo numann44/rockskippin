@@ -170,7 +170,8 @@ func _make_player(r: RandomNumberGenerator) -> Dictionary:
 		"bias": float(BIAS[_pick(r, BIAS.keys())]),
 		"learning": _pick(r, LEARNING), "consistency": float(CONSISTENCY[_pick(r, CONSISTENCY.keys())]),
 		"pattern": _pick(r, PATTERN), "reaction": _pick(r, REACTION), "edge": _pick(r, EDGE),
-		"speed_sens": r.randf_range(0.2, 1.0), "event_weak": r.randf_range(1.0, 1.6), "choke": r.randf_range(1.0, 1.3),
+		"speed_sens": r.randf_range(0.2, 1.0), "choke": r.randf_range(1.0, 1.3),
+		"weak": {"break_long": r.randf_range(1.0, 1.6), "break_quick": r.randf_range(1.0, 1.8), "tailwind": r.randf_range(1.0, 1.6), "headwind": r.randf_range(1.0, 1.4), "rush": r.randf_range(1.0, 1.3)},
 	}
 	if p["edge"] == "expert":
 		p["sd_final"] = 10.0
@@ -346,7 +347,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		var sd := sd_run * (1.0 + float(p["speed_sens"]) * clampf((0.6 - hop) / 0.3, 0.0, 1.0))
 		sd *= 1.0 + 0.5 * (1.0 - float(lv["cue"]))
 		if event != "":
-			sd *= float(p["event_weak"])
+			sd *= float(p["weak"][event])
 		if best > 0 and score >= 0.8 * best and score <= best:
 			sd *= float(p["choke"])
 		# Concentration fades over a long run, and now and then attention lapses
@@ -407,7 +408,11 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 			hop *= 0.87
 			event = "rush"
 		elif rng.randf() < ev_chance:
-			event = _pick(rng, ["break_long", "break_quick", "tailwind", "headwind"])
+			var ew: Dictionary = ad.event_weights() if enabled else {"break_long": 1.0, "break_quick": 1.0, "tailwind": 1.0, "headwind": 1.0}
+			if rng.randf() < 0.5:
+				event = "break_quick" if rng.randf() < float(ew["break_quick"]) / (float(ew["break_quick"]) + float(ew["break_long"])) else "break_long"
+			else:
+				event = "tailwind" if rng.randf() < float(ew["tailwind"]) / (float(ew["tailwind"]) + float(ew["headwind"])) else "headwind"
 			hop *= {"break_long": 1.6, "break_quick": 0.62, "tailwind": 0.82, "headwind": 1.22}[event]
 		hop *= float(lv["speed"])
 		if enabled:

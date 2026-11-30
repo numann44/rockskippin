@@ -80,7 +80,8 @@ habits) and quietly shapes each run. It is never shown to the player. Every valu
    misses per record (3 to 8). The target is never easier than the player's own natural pace.
 3. **Only the difference is applied**: above the target the run gets harder near the record (capped by a
    pressure that drops with every near miss on that record, never reset by anything else); below it
-   nothing is added, and only a record overdue by more than 2.5x the target gets a little help. Maturity (runs, days played, best skips) scales the
+   nothing is added. The system never makes a run easier, except for a light warm-up in a brand-new
+   player's first runs (a help for long-overdue records exists but is off, `HELP_MAX = 0`). Maturity (runs, days played, best skips) scales the
    pressure, so brand-new players get almost none and a light warm-up instead.
 4. **Record pacing**: past the old best the run gets gradually harder along a soft slope. Its strength
    depends on how cheaply the record is falling (runs and near misses since the last one, records
@@ -88,8 +89,11 @@ habits) and quietly shapes each run. It is never shown to the player. Every valu
    one. A cheap record also raises the plateau value, so the next record needs more runs.
 5. **Levers**, eased over a few skips and each hard-capped: PERFECT window (solved from the player's own
    timing so the PERFECT chance moves by the intended share; ±10 ms at most, never under ±22 ms),
-   EARLY/LATE window (-8% / +12%), rhythm (up to 6% quicker / 6% slower), wind and rhythm breaks
-   (up to x1.25, only for players who handle them), cue lead time (up to 8% shorter).
+   EARLY/LATE window (-8% / +12%), rhythm (up to 6% quicker / 6% slower), cue lead time (up to 8%
+   shorter), and the visible rhythm events: wind and rhythm breaks up to x1.6 as likely (same
+   cooldowns and exclusions, never stacked), with the type (QUICK/LONG SKIP, tailwind/headwind)
+   leaning toward what this player survives less often but still fairly, and past the record toward
+   QUICK SKIP (up to 75% of breaks).
 
 All tuning constants are at the top of `adaptive.gd`; `ENABLED = false` turns it all off (for a
 leaderboard or daily challenge). Test runs (`--autoplay*`, `--demo`) leave it off unless

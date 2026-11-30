@@ -1769,12 +1769,19 @@ func _rhythm_events(launch: bool) -> float:
 			and randf() < maxf((BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM)) * ev, test):
 		break_cool = 0
 		rhythm_break = 1 if randf() < 0.5 else -1
+		if adaptive_on:
+			# Hidden: the adaptive system may lean the type toward this player's fair challenges
+			var w: Dictionary = adaptive.event_weights()
+			rhythm_break = -1 if randf() < float(w["break_quick"]) / (float(w["break_quick"]) + float(w["break_long"])) else 1
 		return BREAK_LONG if rhythm_break > 0 else BREAK_QUICK
 	return wave
 
 
 func _start_gust() -> void:
 	gust_dir = 1 if randf() < 0.5 else -1
+	if adaptive_on:
+		var w: Dictionary = adaptive.event_weights()
+		gust_dir = 1 if randf() < float(w["tailwind"]) / (float(w["tailwind"]) + float(w["headwind"])) else -1
 	if demo:
 		# The demo shows both: a headwind first, then a tailwind
 		gust_dir = -1 if demo_gusts % 2 == 0 else 1
