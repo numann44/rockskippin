@@ -29,6 +29,10 @@ var rng := RandomNumberGenerator.new()
 var Adaptive: GDScript = load("res://scripts/adaptive.gd")
 ## Pressure dropped to 0 without enough near misses (softening must never reset it)
 var reset_violations := 0
+## Mature runs (system on) that started with pressure / with help / with neither
+var runs_pressure := 0
+var runs_help := 0
+var runs_neutral := 0
 ## --trace=N prints the decisions for player N, run by run
 var trace := -1
 var trace_now := false
@@ -77,28 +81,30 @@ func _init() -> void:
 		_gain_hist(off["mgains"], mgains_off)
 		_gain_hist(on["mgains"], mgains_on)
 	print("players %d x runs %d, seed %d, %.1f s" % [players, runs, seed, (Time.get_ticks_msec() - t0) / 1000.0])
-	print("%-16s %4s | %-40s | %-40s | %s" % ["archetype", "n", "OFF: rec  first15  wait med/p90  >15", "ON:  rec  first15  wait med/p90  >15", "nm/rec  best on/off  peak win ms (-/+)  peak speed"])
+	print("%-16s %4s | %-46s | %-46s | %s" % ["archetype", "n", "OFF: rec  first15  wait med/p90  >15  >30", "ON:  rec  first15  wait med/p90  >15  >30", "nm/rec  best on/off  peak win ms (-/+)  peak speed"])
 	var keys := rows.keys()
 	keys.sort()
 	for k in keys:
 		var r: Dictionary = rows[k]
 		var a := _agg(r["off"])
 		var b := _agg(r["on"])
-		print("%-16s %4d | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% | %6.2f %11.2f %8.1f/%+.1f %8.1f%%" % [
-			k, r["n"], a["records"], a["early"], a["wait_med"], a["wait_p90"], a["over15"] * 100.0,
-			b["records"], b["early"], b["wait_med"], b["wait_p90"], b["over15"] * 100.0,
+		print("%-16s %4d | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% %4.0f%% | %8.1f %7.1f %7.0f/%-4.0f %5.0f%% %4.0f%% | %6.2f %11.2f %8.1f/%+.1f %8.1f%%" % [
+			k, r["n"], a["records"], a["early"], a["wait_med"], a["wait_p90"], a["over15"] * 100.0, a["over30"] * 100.0,
+			b["records"], b["early"], b["wait_med"], b["wait_p90"], b["over15"] * 100.0, b["over30"] * 100.0,
 			b["nm"], b["best"] / maxf(1.0, a["best"]), b["peak_win"], b["peak_help"], b["peak_speed"] * 100.0])
 	print("pressure reset to 0 without enough near misses: %d times" % reset_violations)
-	print("record gains off: <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % gains_off)
-	print("record gains on:  <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % gains_on)
-	print("mature record gains off: <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_off)
-	print("mature record gains on:  <5%% %d, 5-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_on)
+	var tot := maxf(1.0, runs_pressure + runs_help + runs_neutral)
+	print("mature runs (on): pressure %.0f%%, help %.0f%%, neither %.0f%%" % [runs_pressure / tot * 100.0, runs_help / tot * 100.0, runs_neutral / tot * 100.0])
+	print("record gains off: <3%% %d, 3-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % gains_off)
+	print("record gains on:  <3%% %d, 3-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % gains_on)
+	print("mature record gains off: <3%% %d, 3-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_off)
+	print("mature record gains on:  <3%% %d, 3-15%% %d, 15-30%% %d, 30-60%% %d, 60%%+ %d" % mgains_on)
 	quit()
 
 
 func _gain_hist(gains: Array, h: Array) -> void:
 	for g in gains:
-		var i := 0 if g < 0.05 else (1 if g < 0.15 else (2 if g < 0.3 else (3 if g < 0.6 else 4)))
+		var i := 0 if g < 0.03 else (1 if g < 0.15 else (2 if g < 0.3 else (3 if g < 0.6 else 4)))
 		h[i] += 1
 
 
@@ -114,6 +120,7 @@ func _agg(list: Array) -> Dictionary:
 	var out := {"wait_med": float(waits[waits.size() / 2]) if waits.size() > 0 else 0.0,
 		"wait_p90": float(waits[int(waits.size() * 0.9)]) if waits.size() > 0 else 0.0,
 		"over15": float(over) / maxf(1.0, waits.size()),
+		"over30": float(waits.filter(func(w): return w > 30).size()) / maxf(1.0, waits.size()),
 		"records": 0.0, "early": 0.0, "rpr": 0.0, "stuck": 0.0, "nm": 0.0, "stuck15": 0.0, "best": 0.0, "peak_win": 0.0, "peak_help": 0.0, "peak_speed": 0.0}
 	var rpr_n := 0
 	for r in list:
@@ -191,6 +198,13 @@ func _play(p: Dictionary, runs: int, seed: int, enabled: bool) -> Dictionary:
 			sd *= 0.55
 		ad.begin_run(rng, now, enabled)
 		var mature: bool = ad.maturity() >= 0.5
+		if enabled and mature:
+			if float(ad.pre_cap) > 0.01:
+				runs_pressure += 1
+			elif float(ad.pre_cap) < -0.01:
+				runs_help += 1
+			else:
+				runs_neutral += 1
 		if trace_now:
 			print("run %d sd %.1f  %s" % [run_i, sd, ad.debug_line()])
 		var res := _run(p, ad, sd, enabled)

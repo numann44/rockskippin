@@ -10,16 +10,17 @@ extends RefCounted
 ##    player beats their record on the next run with no help or pressure.
 ## 2. Target pace: the plateau confidence (0 = still improving fast ... 1 = hard plateau, a continuous
 ##    value learned from record gains and pace) sets how many runs a record should take, so a per-run
-##    target chance p_target, and how many near misses it should take (about 2 to 6, a real number).
+##    target chance p_target (6 runs for new players up to 15 for mature, plateaued ones), and how many
+##    near misses it should take (3 to 8, a real number).
 ##    The near-miss pressure P (drops with each near miss on this record) caps the intensity.
 ## 3. Only the difference is applied: intensity = min(P, ln(p_nat / p_target) / EFFECT), never below 0.
 ##    A player already under the target pace gets no pressure. It is scaled by maturity (new players get
 ##    a light version), a per-run jitter, a choke relief (players who tense up near the record get
 ##    less) and a closeness ramp from a random 72-82% of the best score to 97% of it.
-## 4. Past the old best, record pacing grows with the margin along a smooth slope (about a third
-##    at +10%, full at +25%), so records grow in moderate steps. New players' first runs get a forgiving warm-up.
-##    When the natural chance is under the target pace the same difference turns into help
-##    (negative intensity), capped by how overdue the record is, so nobody stays stuck for long.
+## 4. Past the old best, record pacing grows with the margin along a smooth slope (half at +4%,
+##    full at +8%), so records grow in small steps. New players' first runs get a forgiving warm-up.
+##    When the natural chance is under the target pace, a little help (negative intensity) is given,
+##    but only once the record is overdue by more than 2.5x the target pace.
 ## 5. Intensity is turned into lever amounts calibrated to the player's own timing error and split
 ##    by where this player is fairly challenged (rhythm vs window, events only if they handle them),
 ##    every lever hard-capped, and eased by at most EASE_PER_SKIP per skip.
@@ -59,12 +60,14 @@ const WARM_MAX := 0.5  # intensity at maturity 0 (negative = easier), fades with
 # ------------------------------------------------------------------ record pressure
 ## Everything below blends with the plateau confidence c (0..1), no steps:
 ## pressure right after a record, intended near misses per record, intended runs per record
-const BASE_LO := 0.35
-const BASE_HI := 0.95
-const ATTEMPTS_LO := 1.5
-const ATTEMPTS_HI := 5.0
-const RUNS_LO := 2.5
-const RUNS_HI := 8.0
+const BASE_LO := 0.5
+const BASE_HI := 1.0
+const ATTEMPTS_LO := 3.0
+const ATTEMPTS_HI := 8.0
+const RUNS_LO := 6.0
+const RUNS_HI := 15.0
+## Strictness = maturity * (STRICT_BASE + (1 - STRICT_BASE) * plateau): sets the runs and near misses per record
+const STRICT_BASE := 0.5
 ## On a record, c moves by PLATEAU_RATE * (PLATEAU_GAIN - gain) / PLATEAU_GAIN (clamped to ±1 before
 ## the rate), scaled by maturity: a small gain raises it, a big gain lowers it
 const PLATEAU_GAIN := 0.12
@@ -74,7 +77,7 @@ const RECORDS_PER_DAY := 3  # from this many records in one day each further one
 const BUSY_DAY_RATE := 0.06  # ... by this
 const AWAY_PLATEAU := 0.15  # back after a break: c down by this
 ## Intensity 1 cuts the chance of beating the record by about e^EFFECT (fitted in the simulation)
-const EFFECT := 2.0
+const EFFECT := 0.5
 ## Natural chance estimate: minimum log-score spread and runs needed
 const P_NAT_MIN_SD := 0.12
 const P_NAT_MIN_RUNS := 5
@@ -97,22 +100,22 @@ const CHOKE_RELIEF := 0.5  # share of pressure removed for a player whose spread
 ## Help (negative intensity) when the natural chance is under the target pace. Its cap grows with
 ## how overdue the record is (runs since it beyond the intended runs) and with near misses beyond the
 ## intended number
-const HELP_MAX := 1.0
-const HELP_START := 0.3  # help starts after this share of the intended runs without a record ...
-const HELP_OVERDUE := 0.5  # ... and reaches HELP_MAX after this many further "intended runs"
-const ASSIST_AFTER := 1  # near misses beyond the intended number before they add to the help cap
+const HELP_MAX := 0.25
+const HELP_START := 2.5  # help starts only after 2.5x the intended runs without a record ...
+const HELP_OVERDUE := 1.0  # ... and reaches HELP_MAX after this many further "intended runs"
+const ASSIST_AFTER := 1  # (kept for the profile) near misses beyond the intended number
 const ASSIST_STEP := 0.35
 const HELP_BASE := 0.6  # share of the help given from the start of the run (the rest ramps up near the record)
 
 # ------------------------------------------------------------------ record pacing (past the old best)
 const PACE_START := 0.0  # margin over the old best (share) where pacing starts ...
-const PACE_FULL := 0.25  # ... and where it is at full strength
+const PACE_FULL := 0.08  # ... and where it is at full strength
 const PACE_MAX := 1.0
 const PACE_MIN_BEST := 30  # only once the best score is worth protecting
 
 # ------------------------------------------------------------------ levers (all hard-capped)
 const EASE_PER_SKIP := 0.25  # intensity change per skip, so every lever eases in and out
-const PERFECT_DROP := 0.3  # intensity 1 cuts the player's own PERFECT chance by up to this share
+const PERFECT_DROP := 0.4  # intensity 1 cuts the player's own PERFECT chance by up to this share
 const PERFECT_GAIN := 0.5  # intensity -1 raises it by up to this share
 const WINDOW_NARROW_MAX := 0.010  # seconds
 const WINDOW_WIDEN_MAX := 0.010
@@ -345,8 +348,18 @@ func p_natural() -> float:
 	return 1.0 - _phi((log(float(best) + 1.0) - mu) / sd)
 
 
+## How strict the target pace is (0..1): new players near 0, mature plateaued players near 1
+func strictness() -> float:
+	return maturity() * (STRICT_BASE + (1.0 - STRICT_BASE) * float(d["plateau"]))
+
+
+## Intended runs per record
+func target_runs() -> float:
+	return lerpf(RUNS_LO, RUNS_HI, strictness())
+
+
 func attempts() -> float:
-	return lerpf(ATTEMPTS_LO, ATTEMPTS_HI, float(d["plateau"]))
+	return lerpf(ATTEMPTS_LO, ATTEMPTS_HI, strictness())
 
 
 func base_pressure() -> float:
@@ -355,13 +368,13 @@ func base_pressure() -> float:
 
 ## How much help (0..HELP_MAX) the player may get on this record
 func help_cap() -> float:
-	var runs := lerpf(RUNS_LO, RUNS_HI, float(d["plateau"]))
+	var runs := target_runs()
 	var overdue := clampf((float(d["runs_since_record"]) - runs * HELP_START) / (runs * HELP_OVERDUE), 0.0, 1.0)
-	return clampf(HELP_MAX * overdue + float(d["assist"]), 0.0, HELP_MAX)
+	return HELP_MAX * overdue
 
 
 func p_target() -> float:
-	return 1.0 / lerpf(RUNS_LO, RUNS_HI, float(d["plateau"]))
+	return 1.0 / target_runs()
 
 
 # ================================================================= session hooks

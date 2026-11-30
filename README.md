@@ -76,13 +76,14 @@ habits) and quietly shapes each run. It is never shown to the player. Every valu
 1. **Natural chance**: a log-normal fit of the recent scores gives the chance of beating the record on
    the next run with no intervention.
 2. **Target pace**: a plateau confidence (0 to 1, learned from record gains, how cheaply records came and
-   records per day) sets the intended runs per record (2.5 to 8) and near misses per record (1.5 to 5).
+   records per day) and maturity set the intended runs per record (6 for new players up to 15) and near
+   misses per record (3 to 8). The target is never easier than the player's own natural pace.
 3. **Only the difference is applied**: above the target the run gets harder near the record (capped by a
-   pressure that drops with every near miss on that record, never reset by anything else); below it the
-   run gets a little help once the record is overdue. Maturity (runs, days played, best skips) scales the
+   pressure that drops with every near miss on that record, never reset by anything else); below it
+   nothing is added, and only a record overdue by more than 2.5x the target gets a little help. Maturity (runs, days played, best skips) scales the
    pressure, so brand-new players get almost none and a light warm-up instead.
-4. **Record pacing**: past the old best the run gets gradually harder (a soft slope that is full at +25%), so
-   records grow in moderate steps.
+4. **Record pacing**: past the old best the run gets gradually harder (a soft slope that is full at +8%), so
+   records grow in small steps.
 5. **Levers**, eased over a few skips and each hard-capped: PERFECT window (solved from the player's own
    timing so the PERFECT chance moves by the intended share; ±10 ms at most, never under ±22 ms),
    EARLY/LATE window (-8% / +12%), rhythm (up to 6% quicker / 6% slower), wind and rhythm breaks
