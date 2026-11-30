@@ -122,3 +122,16 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 - `shaders/water.gdshader`: the animated liquid
 - `audio/`: sound effects (synthesized for this game)
 - `art/`: all images, see `art/README.md`
+
+## Android build
+
+`export_presets.cfg` holds an "Android" preset (package `com.rockskippin.game`, portrait, arm64-v8a, no Gradle build).
+Export with Godot 4.7.2 and its export templates installed:
+
+```
+godot --headless --path . --export-release Android build/rockskippin.apk
+```
+
+The preset has `package/signed=false`. Sign the APK with your own debug or release keystore
+(for example `apksigner sign --ks <keystore> build/rockskippin.apk`) before installing it on a device.
+Never commit keystores; `build/` is ignored.

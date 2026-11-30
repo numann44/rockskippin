@@ -16,6 +16,7 @@ const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
+const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
@@ -181,6 +182,10 @@ var autoplay := false
 var autoplay_early := false
 var autoplay_late := false
 var assist := false
+## True once the player has finished their first game ever (saved). The slow-motion assist only runs before that.
+var first_game_done := false
+## Hidden per-device input latency compensation (scripts/latency.gd)
+var latency: RefCounted = LatencyScript.new()
 ## Test helper: rhythm breaks and wind gusts come as often as their cooldowns allow, from LV1
 var rhythm_test := false
 var demo := false
@@ -362,7 +367,8 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, not sound_on)
 	if autoplay:
 		screen = "play"
-	assist = best_skips < 5 and not autoplay and not demo
+	# New-player assist: only in the very first game after install
+	assist = not first_game_done and not autoplay and not demo
 	if demo and demo_step < _demo_plan().size():
 		demo_wait = float(_demo_plan()[demo_step][0])
 	_load_textures()
@@ -1196,6 +1202,9 @@ func _load_save() -> void:
 		best_combo = _save_best(cf, "combo")
 		best_score = _save_best(cf, "score")
 		sound_on = bool(cf.get_value("settings", "sound", true))
+		# Saves from before this flag existed already have a played game behind them
+		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
+	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
 		adaptive.load_from(cf, best_score, best_skips)
@@ -1220,7 +1229,9 @@ func _save() -> void:
 	cf.set_value("record", "combo", best_combo)
 	cf.set_value("record", "score", best_score)
 	cf.set_value("settings", "sound", sound_on)
+	cf.set_value("progress", "first_game_done", first_game_done)
 	adaptive.save_to(cf)
+	latency.save_to(cf)
 	cf.save(SAVE_PATH)
 
 
@@ -1408,10 +1419,22 @@ func _assist_active() -> bool:
 	return assist and state == State.FLYING and skips < 3
 
 
+## Device latency compensation for this tap, in real seconds. Off for test runs and
+## while the new-player assist judges taps in game time.
+func _latency_offset() -> float:
+	if demo or autoplay or _assist_active():
+		return 0.0
+	return float(latency.offset)
+
+
 func _on_tap(sub_frame := true) -> void:
 	if state != State.FLYING or pending != Grade.NONE:
 		return
-	var err := _tap_error(sub_frame)
+	var raw := _tap_error(sub_frame)
+	# Shift (never widen) by the learned device latency
+	var err := raw - _latency_offset()
+	if not (demo or autoplay or _assist_active()):
+		latency.add_tap(raw)
 	if err < -EARLY_GUARD:
 		return  # far from the water: ignore stray taps
 	var grade := Grade.NONE
@@ -1445,9 +1468,9 @@ func _update_flight(delta: float) -> void:
 		contact_real += delta / _judge_scale()
 		stone.position.x += hop_speed * 0.2 * delta
 		stone.position.y = minf(contact_t * 150.0, 16.0)
-		if contact_real > _near_window():
+		if contact_real - _latency_offset() > _near_window():
 			if adaptive_on:
-				adaptive.record_tap(contact_real, 0, cur_base_hop, cur_event, score)
+				adaptive.record_tap(contact_real - _latency_offset(), 0, cur_base_hop, cur_event, score)
 			_sink("SUNK!")
 	else:
 		hop_t += delta
@@ -2427,6 +2450,9 @@ func _show_result() -> void:
 		if adaptive_debug:
 			print("[adaptive] run ended: score %d skips %d %s" % [score, skips, fail_msg])
 	if not test_run:
+		latency.end_run()
+		first_game_done = true
+		assist = false
 		_save()
 	ghost.finish(new_best and score > 0 and not test_run)
 	var title := "Nice try!"
