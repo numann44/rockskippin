@@ -154,6 +154,7 @@ var rhythm_test := false
 var demo := false
 var demo_wait := 0.0
 var demo_gusts := 0
+var demo_end_t := 0.0
 
 var skips := 0
 var combo := 0
@@ -1803,9 +1804,12 @@ func _demo_plan() -> Array:
 func _demo_tick(real_dt: float) -> void:
 	var plan := _demo_plan()
 	if demo_step >= plan.size():
-		# The run is playing; once the result has shown for a while, end the video
-		if state == State.RESULT and _now() > result_ready_at + 3.0:
-			get_tree().quit()
+		# The run is playing; once the result has shown for a while, end the video.
+		# Counted in game frames (not wall-clock time) so it matches a recorded movie.
+		if state == State.RESULT:
+			demo_end_t += real_dt
+			if demo_end_t > 4.0:
+				get_tree().quit()
 		return
 	# Each step waits its own time, counted from the last step (or the scene reload it caused)
 	demo_wait -= real_dt
@@ -2207,13 +2211,16 @@ func _show_result() -> void:
 	elif top_mult_run >= 3:
 		title = "Nice run!"
 	result_title.text = title
-	result_score.text = "0"
+	result_score.text = str(score) if demo else "0"
 	result_stats.text = "%d skips     %d m     x%d top" % [skips, meters, top_mult_run]
 	result_best.text = "Best: %d     Best streak: %d" % [best_score, best_combo]
 	# Count the score up, then celebrate a new record
 	var count := create_tween()
 	count.tween_interval(0.3)
-	count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(score), clampf(0.3 + score * 0.004, 0.4, 1.4))
+	if not demo:
+		count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(score), clampf(0.3 + score * 0.004, 0.4, 1.4))
+	# Make sure the final number always lands, even if a frame of the count is skipped
+	count.tween_callback(func(): result_score.text = str(score))
 	if new_best and score > 0:
 		result_title.pivot_offset = result_title.size / 2.0
 		count.tween_callback(func():
