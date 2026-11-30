@@ -2195,8 +2195,10 @@ func _show_result() -> void:
 		best_score = score
 	best_skips = maxi(best_skips, skips)
 	best_combo = maxi(best_combo, best_combo_run)
-	_save()
-	ghost.finish(new_best and score > 0)
+	# A demo run never touches the player's real record or ghost
+	if not demo:
+		_save()
+	ghost.finish(new_best and score > 0 and not demo)
 	var title := "Splash!"
 	if new_best and score > 0:
 		title = "NEW BEST!"

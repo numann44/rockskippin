@@ -47,9 +47,9 @@ skins only: they all play the same and share one best score.
 
 Test helpers (after `--` on the command line): `--autoplay` plays perfectly by itself, `--autoplay-good` hits only GOODs,
 `--theme=N` and `--throwable=N` pick the background and throwable, `--screen=title|menu|play` opens a screen
-directly, `--howto` opens the how-to-play card `--rhythm-test` makes rhythm breaks and wind gusts
+directly, `--howto` opens the how-to-play card, `--rhythm-test` makes rhythm breaks and wind gusts
 come as often as their cooldowns allow, and `--demo` plays a scripted tour (menu, every throwable and
-background, then a run with PERFECTs, GOODs, a flight, gusts, breaks and a miss) for gameplay videos.
+background, then a run with PERFECTs, GOODs, a flight, gusts, breaks and a miss) for gameplay videos (it never saves a record).
 
 ## Project layout
 
