@@ -84,7 +84,13 @@ func _process(_delta: float) -> bool:
 			print("saved ", p[0], " at skip ", skips)
 			pending.erase(p)
 	# After the in-run moments, stop tapping so the stone sinks, then capture the result screen
-	if shots.has("rush") and shots.has("fly_risk") and not rush and pending.is_empty() and not shots.has("result"):
+	# A heavy stone: two EARLY taps in a row once the rest is captured
+	if shots.has("rush_escaped") and shots.has("fly_risk") and not rush and pending.is_empty() and not shots.has("heavy"):
+		main.set("autoplay_early", true)
+		if int(main.get("near_streak")) >= 2:
+			main.set("autoplay_early", false)
+			_want("heavy", 12)
+	if shots.has("heavy") and not rush and pending.is_empty() and not shots.has("result"):
 		main.set("autoplay", false)
 		# A low best so the result card shows the NEW BEST ribbon (test runs never save)
 		main.set("best_score", 1)

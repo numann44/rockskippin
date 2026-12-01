@@ -79,13 +79,14 @@ func _draw() -> void:
 	var text := word if word != "" else ("TAILWIND" if dir > 0 else "HEADWIND")
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if font else 0.0
 	var iw_area := 96.0
-	var gap_iw := 10.0
+	if icon:
+		iw_area = PILL.y * 0.86 * icon.get_width() / float(icon.get_height())
+	var gap_iw := 12.0
 	var total_w := iw_area + gap_iw + tw
 	var x0 := (PILL.x - total_w) / 2.0
 	if icon:
 		var ih := PILL.y * 0.86
-		var iw := minf(iw_area * 1.3, ih * icon.get_width() / float(icon.get_height()))
-		var r := Rect2(x0 + (iw_area - iw) / 2.0, (PILL.y - ih) / 2.0 + oy, iw, ih)
+		var r := Rect2(x0, (PILL.y - ih) / 2.0 + oy, iw_area, ih)
 		if dir < 0 and icon_flip:
 			r = Rect2(r.position.x + r.size.x, r.position.y, -r.size.x, r.size.y)
 		draw_texture_rect(icon, r, false, c if icon_tint else Color.WHITE)
