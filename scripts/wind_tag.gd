@@ -18,7 +18,7 @@ var font: Font
 ## Optional overrides (the RUSH tag reuses this look): the word and the color
 var word := ""
 var tint := Color(0, 0, 0, 0)
-## Optional art: ui_wind_tag (a blank white pill, tinted per wind)
+## Optional backing art drawn behind the tag (the FLY gauge's frame, pack 7); no pill by default
 var bg: Texture2D
 ## Optional icon drawn instead of the chevrons (the FLY gauge's wings)
 var icon: Texture2D
@@ -26,6 +26,10 @@ var icon: Texture2D
 var dot_full: Texture2D
 var dot_empty: Texture2D
 var dot_risk: Texture2D
+## Tint the icon / dot art with the tag color (white tintable art) and mirror the icon for headwind
+var icon_tint := false
+var icon_flip := false
+var dot_tint := false
 ## Dots blink red (FLY gauge at risk)
 var risk := false
 ## Whole tag pulses (FLY gauge full: the next PERFECT takes off)
@@ -66,51 +70,50 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var c := color()
-	var r := PILL.y / 2.0
-	var rect := Rect2(Vector2.ZERO, PILL)
-	# Pill: dark rim, colored body (same look as the multiplier badge)
+	# No box: an icon (or sliding chevrons) and the word as free lettering, like the PERFECT grade.
+	# Optional art (pack 7) only adds icons and dot tokens; the words always come from the game font.
+	var oy := 0.0
 	if bg:
-		draw_texture_rect(bg, rect, false, c)
-	else:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = c
-		sb.set_corner_radius_all(int(r))
-		sb.set_border_width_all(6)
-		sb.border_color = TEXT_DARK
-		sb.anti_aliasing = true
-		draw_style_box(sb, rect)
-	# The art pill has a puffy top, so its body sits a little lower
-	var oy := PILL.y * 0.07 if bg else 0.0
+		draw_texture_rect(bg, Rect2(Vector2.ZERO, PILL), false)
+	var fs := 52
+	var text := word if word != "" else ("TAILWIND" if dir > 0 else "HEADWIND")
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if font else 0.0
+	var iw_area := 96.0
+	var gap_iw := 10.0
+	var total_w := iw_area + gap_iw + tw
+	var x0 := (PILL.x - total_w) / 2.0
 	if icon:
-		var ih := PILL.y * 0.78
-		var iw := ih * icon.get_width() / float(icon.get_height())
-		draw_texture_rect(icon, Rect2(18.0 + (110.0 - iw) / 2.0, (PILL.y - ih) / 2.0 + oy, iw, ih), false)
+		var ih := PILL.y * 0.86
+		var iw := minf(iw_area * 1.3, ih * icon.get_width() / float(icon.get_height()))
+		var r := Rect2(x0 + (iw_area - iw) / 2.0, (PILL.y - ih) / 2.0 + oy, iw, ih)
+		if dir < 0 and icon_flip:
+			r = Rect2(r.position.x + r.size.x, r.position.y, -r.size.x, r.size.y)
+		draw_texture_rect(icon, r, false, c if icon_tint else Color.WHITE)
 	else:
-		# Chevrons on the left, sliding the way the wind blows
+		# Chevrons sliding the way the wind blows, tinted with a dark outline
 		var d := 1.0 if dir > 0 else -1.0
-		var area := Rect2(18, 0, 110, PILL.y)
+		var area := Rect2(x0, 0, iw_area, PILL.y)
 		var slide := fposmod(_t * 1.8, 1.0)
 		for i in 3:
 			var u := (float(i) + slide) / 3.0
 			var cx := area.position.x + area.size.x * (0.5 + d * (u - 0.5) * 0.8)
 			var a := sin(u * PI)
 			var pts := PackedVector2Array([
-				Vector2(cx - d * 11.0, PILL.y * 0.28 + oy),
-				Vector2(cx + d * 11.0, PILL.y * 0.5 + oy),
-				Vector2(cx - d * 11.0, PILL.y * 0.72 + oy)])
-			draw_polyline(pts, Color(TEXT_DARK, a), 9.0, true)
+				Vector2(cx - d * 11.0, PILL.y * 0.28),
+				Vector2(cx + d * 11.0, PILL.y * 0.5),
+				Vector2(cx - d * 11.0, PILL.y * 0.72)])
+			draw_polyline(pts, Color(TEXT_DARK, a), 17.0, true)
+			draw_polyline(pts, Color(c, a), 8.0, true)
 	if font:
-		var text := word if word != "" else ("TAILWIND" if dir > 0 else "HEADWIND")
-		var fs := 44
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var x := 128.0 + (PILL.x - 128.0 - 22.0 - w) / 2.0
-		draw_string(font, Vector2(x, PILL.y / 2.0 + fs * 0.36 + oy), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT_DARK)
+		var pos := Vector2(x0 + iw_area + gap_iw, PILL.y / 2.0 + fs * 0.36 + oy)
+		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 14, TEXT_DARK)
+		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 	# Dots: one per skip. Filled = still counts, hollow = used up (or not earned yet)
 	var gap := 34.0
-	var x0 := PILL.x / 2.0 - gap * (total - 1) / 2.0
+	var dx0 := PILL.x / 2.0 - gap * (total - 1) / 2.0
 	var blink := 0.5 + 0.5 * sin(_t * 14.0)
 	for i in total:
-		var p := Vector2(x0 + gap * i, PILL.y + 24.0)
+		var p := Vector2(dx0 + gap * i, PILL.y + 20.0)
 		var k := 1.0 + (0.6 * _pop_t / 0.3 if i == _pop_i else 0.0)
 		var on := i < left
 		var tex := dot_full if on else dot_empty
@@ -118,7 +121,7 @@ func _draw() -> void:
 			tex = dot_risk
 		if tex:
 			var ds := 30.0 * k
-			draw_texture_rect(tex, Rect2(p - Vector2(ds, ds) / 2.0, Vector2(ds, ds)), false)
+			draw_texture_rect(tex, Rect2(p - Vector2(ds, ds) / 2.0, Vector2(ds, ds)), false, c if dot_tint and not (risk and on and dot_risk) else Color.WHITE)
 			continue
 		draw_circle(p, 12.0 * k, TEXT_DARK)
 		if on:

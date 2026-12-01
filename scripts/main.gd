@@ -41,7 +41,10 @@ const VIEW_W := 720.0
 const CAM_Y := -173.0
 ## Where the water line sits on screen (share of the screen height, from the top). Lower = less
 ## empty water under the stone. The camera height follows the screen's aspect ratio.
-const WATER_SCREEN := 0.72
+## Water line height on screen (0 = top, 1 = bottom); test runs can override it
+var water_screen := 0.64
+## FLY gauge height above the water line (px)
+var fly_above := 720.0
 const START_POS := Vector2(70, -150)
 const PX_PER_METER := 50.0
 
@@ -391,6 +394,10 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--layout="):
 			cue_layout = a.get_slice("=", 1)
+		elif a.begins_with("--water="):
+			water_screen = float(a.get_slice("=", 1))
+		elif a.begins_with("--fly="):
+			fly_above = float(a.get_slice("=", 1))
 	demo = "--demo" in args
 	if demo:
 		rhythm_test = true
@@ -611,6 +618,14 @@ func _anchor(c: Control, anchors: Vector4, offsets: Vector4) -> void:
 	c.offset_bottom = offsets.w
 
 
+func _first_tex(names: Array) -> Texture2D:
+	for n in names:
+		var t := Art.tex(n)
+		if t:
+			return t
+	return null
+
+
 func _label(font_size: int, color: Color, outline := true) -> Label:
 	var l := Label.new()
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -740,19 +755,17 @@ func _build_hud() -> void:
 	best_label.pivot_offset = Vector2(300, 26)
 	hud_root.add_child(best_label)
 
-	# Flight meter: an arc of pips riding on the stone, where the eyes already are
+	# FLY gauge: wings, the word and one dot per PERFECT, at its own fixed spot above the stone
 	fly_meter = WindTagScript.new()
 	fly_meter.total = ENERGY_FULL - ENERGY_SHOW
 	fly_meter.font = load("res://art/fonts/LilitaOne-Regular.ttf")
 	fly_meter.tint = ENERGY_COLOR
 	fly_meter.word = "FLY"
-	fly_meter.bg = Art.tex("ui_fly_tag")
-	if fly_meter.bg == null:
-		fly_meter.bg = Art.tex("ui_wind_tag")
-	fly_meter.icon = Art.tex("ui_fly_badge")
-	fly_meter.dot_empty = Art.tex("ui_fly_pip_empty")
-	fly_meter.dot_full = Art.tex("ui_fly_pip_full")
-	fly_meter.dot_risk = Art.tex("ui_fly_pip_risk")
+	fly_meter.bg = Art.tex("ui_fly_gauge")
+	fly_meter.icon = Art.tex("ui_fly_wings") if Art.tex("ui_fly_wings") else Art.tex("ui_fly_badge")
+	fly_meter.dot_empty = _first_tex(["ui_fly_feather_empty", "ui_fly_pip_empty"])
+	fly_meter.dot_full = _first_tex(["ui_fly_feather_full", "ui_fly_pip_full"])
+	fly_meter.dot_risk = _first_tex(["ui_fly_feather_risk", "ui_fly_pip_risk"])
 	fly_meter.visible = false
 	hud_root.add_child(fly_meter)
 
@@ -760,7 +773,12 @@ func _build_hud() -> void:
 	gust_root = WindTagScript.new()
 	gust_root.font = load("res://art/fonts/LilitaOne-Regular.ttf")
 	gust_root.total = GUST_HOPS
-	gust_root.bg = Art.tex("ui_wind_tag")
+	gust_root.icon = Art.tex("ui_wind_gust")
+	gust_root.icon_tint = true
+	gust_root.icon_flip = true
+	gust_root.dot_full = Art.tex("ui_dot_full")
+	gust_root.dot_empty = Art.tex("ui_dot_empty")
+	gust_root.dot_tint = true
 	gust_root.visible = false
 	hud_root.add_child(gust_root)
 	# RUSH tag: same lane (a RUSH and a gust never overlap); pips = RUSH skips left
@@ -769,7 +787,11 @@ func _build_hud() -> void:
 	rush_tag.total = RushScript.MAX_HOPS
 	rush_tag.word = "RUSH x2"
 	rush_tag.tint = RUSH_COLOR
-	rush_tag.bg = Art.tex("ui_rush_tag")
+	rush_tag.icon = Art.tex("ui_rush_icon")
+	rush_tag.icon_tint = true
+	rush_tag.dot_full = Art.tex("ui_dot_full")
+	rush_tag.dot_empty = Art.tex("ui_dot_empty")
+	rush_tag.dot_tint = true
 	rush_tag.visible = false
 	hud_root.add_child(rush_tag)
 
@@ -1816,7 +1838,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 			return
 		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, "+%d" % gained, MULT_COLORS[mult - 1])
 		if clutch:
-			_event("NICE SAVE!", MINT, PRIO_CLUTCH)
+			_event("SAVED!", MINT, PRIO_CLUTCH)
 			_start_slowmo(0.5, 0.4)
 		if mult > old_mult:
 			_pop(mult_badge, 1.8)
@@ -1843,7 +1865,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		if old_mult > 1:
 			_mult_lost(old_mult)
 		if near_streak == 2:
-			_event("HEAVY: HIT PERFECT", RED, PRIO_HEAVY)
+			_event("HEAVY!", RED, PRIO_HEAVY)
 			_play("sink", 1.5, -8.0)
 			_shake(0.25)
 			Input.vibrate_handheld(50)
@@ -1853,7 +1875,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 			_shake(0.35)
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
-		_event("LONG SKIP" if rhythm_break > 0 else "QUICK SKIP", BREAK_COLOR, PRIO_RHYTHM)
+		_event("LONG!" if rhythm_break > 0 else "QUICK!", BREAK_COLOR, PRIO_RHYTHM)
 	if speed_level > old_level:
 		_event("SPEED UP!", Color("#ff9f1c"), PRIO_INFO)
 		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
@@ -1906,13 +1928,13 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 		"escaped":
 			var bonus: int = RushScript.ESCAPE_BONUS * mult
 			score += bonus
-			_event("RUSH CLEAR! +%d" % bonus, MINT, PRIO_CLUTCH)
+			_event("RUSH CLEAR!", MINT, PRIO_CLUTCH, "+%d" % bonus)
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
 			_rush_escaped_fx()
 			_hide_rush_tag()
 		"over":
-			_event("RUSH END", Color.WHITE, PRIO_RHYTHM)
+			# The dots running out already say it: no message
 			_hide_rush_tag()
 	if rush.busy():
 		# No gusts or breaks around a RUSH
@@ -2005,7 +2027,7 @@ func _start_flight(gained: int) -> void:
 	flight_fx_t = 0.0
 	stone.spin_speed = 45.0
 	trail.width = 26.0
-	_grade("LIFTOFF!", ENERGY_COLOR, "+%d BONUS" % gained, GOLD, 100)
+	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % gained, GOLD, 100)
 	_pop(mult_badge, 1.5)
 	_burst(ENERGY_COLOR)
 	_start_slowmo(0.8, 0.3)
@@ -2262,10 +2284,10 @@ func _update_cue() -> void:
 	buoys.view_center_x = cam.position.x
 
 
-## Camera height that puts the water line at WATER_SCREEN of the screen height
+## Camera height that puts the water line at water_screen of the screen height
 func _cam_base_y() -> float:
 	var h := get_viewport().get_visible_rect().size.y
-	return -(WATER_SCREEN - 0.5) * h / BASE_ZOOM
+	return -(water_screen - 0.5) * h / BASE_ZOOM
 
 
 func _update_camera(real_dt: float) -> void:
@@ -2614,14 +2636,23 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	tw.tween_callback(box.queue_free)
 
 
-## A short event callout (wind, rhythm break, RUSH, HEAVY...): one colored chip in the water just
-## under the landing spot, where the eyes already are. Only one at a time; a less important event
-## does not push out a more important one that just appeared.
-func _event(text: String, color: Color, prio: int) -> void:
+## A short event callout (HEAVY!, QUICK!, SAVED!...): one or two words of free lettering in the same
+## style as the PERFECT grade (no box), just under the water line. Only one at a time; a less
+## important event does not push out a more important one that just appeared.
+func _event(text: String, color: Color, prio: int, points := "") -> void:
 	if is_instance_valid(event_chip) and event_prio > prio and ui_time - event_born < 0.6:
 		return
 	_clear_event()
-	var chip := _chip(text, color, 48)
+	var chip := VBoxContainer.new()
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_theme_constant_override("separation", -12)
+	var l := _label(60, color)
+	l.text = text
+	chip.add_child(l)
+	if points != "":
+		var pl := _label(40, Color.WHITE)
+		pl.text = points
+		chip.add_child(pl)
 	chip.modulate.a = 0.0
 	hud_root.add_child(chip)
 	event_chip = chip
@@ -2662,9 +2693,9 @@ func _place_cues() -> void:
 	match cue_layout:
 		"D":
 			# Less water: tags hug the water line, the FLY gauge has a fixed home high in the sky
-			chip_pos = Vector2(screen.x / 2.0, water_y + 70.0)
-			tag_pos = Vector2(screen.x / 2.0, water_y + 165.0)
-			fly_pos = Vector2(screen.x / 2.0, water_y - 900.0)
+			chip_pos = Vector2(screen.x / 2.0, water_y + 60.0)
+			tag_pos = Vector2(screen.x / 2.0, water_y + 175.0)
+			fly_pos = Vector2(screen.x / 2.0, water_y - fly_above)
 		"B":
 			# Everything centered on the screen, tags in the sky to the right
 			chip_pos = Vector2(screen.x / 2.0, water_y + 95.0)
