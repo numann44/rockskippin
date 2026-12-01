@@ -14,14 +14,15 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
 
 ### Scoring
 
-- A PERFECT streak raises the multiplier: x2 at 3 in a row, x3 at 6, x4 at 10 and x5 at 15.
+- A PERFECT streak raises the combo (COMBO x2...): x2 at 3 in a row, x3 at 6, x4 at 10 and x5 at 15.
 - EARLY/LATE risk: two in a row make the stone **heavy** (lower, quicker skips), three is the
   **last chance**, and a fourth sinks it. Only a PERFECT makes it light again, and that
-  **clutch save** is worth 5 bonus points times the multiplier.
-- Long flight: after 6 PERFECTs in a row a FLY meter (an arc of pips) appears on the stone; 6 more
-  PERFECTs fill it and launch a long flight (bonus points, the camera pulls back). Land it with a tap,
+  **NICE SAVE!** is worth 5 bonus points times the combo.
+- Long flight: after 6 PERFECTs in a row a FLY gauge (wings + one dot per PERFECT, the same dot
+  language as the wind/RUSH tags) appears at a fixed spot high in the sky, away from the stone; 6 more
+  PERFECTs fill it (it pulses and reads READY!) and launch a long flight (bonus points, the camera pulls back). Land it with a tap,
   then the next few skips have a slower breather rhythm. One EARLY or LATE tap only puts the meter at
-  risk (its pips blink red, the charge stays); a PERFECT saves it, a second slip empties it.
+  risk (it turns red and reads AT RISK, the charge stays); a PERFECT saves it, a second slip empties it.
 - Speed: the rhythm gets quicker from 0.82 s per skip down to a 0.30 s floor, reached at skip 90
   (about 0.62 s at skip 20, 0.46 s at 40, 0.36 s at 60). Skips never get lower than 40 px, so the arc stays readable.
 - PERFECT window: it starts at ±40 ms and every 3 PERFECTs in a row narrow it by 1 ms, down to ±26 ms.
@@ -36,9 +37,9 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   feed the hidden adaptive system's statistics.
 - **RUSH** (scripts/rush.gd): a short burst of quicker skips worth **double points**. The first one
   comes no earlier than skip 30, then every 16-24 skips (12-18 from level 10 to 15). One skip before
-  it the speed streaks turn orange; then a RUSH tag (pips = skips left) shows under the stone. It is
+  it the speed streaks turn orange; then a RUSH tag (dots = skips left) shows in the water just below the stone. It is
   10-20% quicker (harder ones get more common later in the run), lasts at most 6 skips and ends at once
-  after 3 PERFECTs in a row inside it (**ESCAPED!**, +8 x multiplier). Two breather skips follow
+  after 3 PERFECTs in a row inside it (**RUSH CLEAR!**, +8 x combo). Two breather skips follow
   (+10%, +5%). It never starts while the stone is heavy, during a gust, a long flight or its breather.
 - Drag: each EARLY/LATE tap in a row also slows the stone down (shorter skips) until a PERFECT.
 - Rhythm breaks: from level 3, now and then a single skip comes clearly longer or quicker. The ring
@@ -49,12 +50,14 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   never start while the stone is heavy, during a RUSH, or during a long flight and its breather.
   After level 10 they come more often.
 - Cues where you look: the grade (PERFECT / EARLY / LATE and the points) pops above the stone, one
-  at a time. Events (QUICK/LONG SKIP, RUSH, HEAVY, LAST CHANCE, multiplier...) show as one colored
-  chip in the water under the landing spot; a less important one never pushes out a fresh, more
-  important one. The top of the screen keeps only the score, the multiplier and one BEST line, which
+  at a time. Events (QUICK/LONG SKIP, HEAVY, LAST CHANCE, NICE SAVE!, RUSH CLEAR!...) show as one
+  colored chip just under the water line; the wind/RUSH tag sits right below it and the FLY gauge has
+  its own home high in the sky, so the area around the stone stays clean for the hit feedback; a less important one never pushes out a fresh, more
+  important one. The top of the screen keeps only the score, the COMBO pill and one BEST line, which
   switches to the points still needed ("120 TO GO") when the record is close.
-- Distance buoys float on a calm strip of water below the stone's lane, small and faded; a gold
-  "BEST" buoy marks your longest distance.
+- Distance buoys float on the stone's water line, small and faded with a quiet "25 m" label; a gold
+  "BEST" buoy on the same line marks your longest distance.
+- Framing: the water line sits at 72% of the screen height, so the water below the stone is shallow.
 - Game over card: just the score and the skip count (with your stone as the icon), plus a NEW BEST
   ribbon when you set one.
 - Ghost stone: when your best score is about 3 PERFECT skips away, a faint "BEST" stone appears just
@@ -129,7 +132,7 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 - `scripts/themes.gd`: the 8 background themes (look only)
 - `scripts/throwables.gd`: the 12 throwables (look only)
 - `scripts/stone.gd`, `cue.gd`, `buoys.gd`: the stone, the timing ring, distance buoys
-- `scripts/wind_tag.gd`, `fly_meter.gd`, `wind.gd`: the wind tag, the FLY meter, wind streaks
+- `scripts/wind_tag.gd`, `wind.gd`, `rush.gd`: the timed tag (wind, RUSH, FLY gauge), wind streaks, RUSH rules
 - `tests/capture_cues.gd`: saves screenshots of the in-run cues and the game over card
 - `scripts/adaptive.gd`: hidden adaptive record system (player profile and director)
 - `tests/adaptive_sim.gd`: simulation that tunes and checks it
