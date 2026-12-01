@@ -3,11 +3,11 @@
 All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders are only for tidiness.
 
 - `throwables/`: `<id>.png` side view (512x512), `<id>_spin.png` 8-frame spin strip (4096x512), `<id>_top.png` top view.
-  Pack 8 (optional, each replaces a code-driven pose): `<id>_squash`, `<id>_stretch`, `<id>_happy` (512x512) and
-  `<id>_sink` (2048x512, 4 frames, water line at 55% height), plus particle sheets (512x128, 4 cells): `fx_crumbs`,
+  Pack 8 (optional, each replaces a code-driven pose): `<id>_squash`, `<id>_stretch`, `<id>_happy` (512x512), plus particle sheets (512x128, 4 cells): `fx_crumbs`,
   `fx_pizza_bits`, `fx_hearts`, `fx_syrup`, `fx_notes`, `fx_rock_bits`, `fx_frisbee_air`, `fx_duck_bubbles`,
   `fx_crystal_glints`, `fx_gold_glints`, `fx_pebble_drops`, `fx_classic_drops`, `fx_sink_bubbles`, `fx_heart_ring`,
-  and `fx_ripple_thin` (512x512). White sheets (air, droplets, bubbles) are tinted in code.
+  and `fx_ripple_thin` (512x512). White sheets (air, droplets, bubbles) are tinted in code. Sinking is code-driven
+  (the object goes into the real water, `shaders/underwater.gdshader`); the pack's `<id>_sink` strips are not used.
 - `backgrounds/`: per theme `bg_<theme>_sky` (1080x1920), `_far` (1080x800), `_mid` (1080x600), `_liquid` (1080x700 tile),
   plus `palettes.json` (liquid and splash colors, copied into `scripts/themes.gd`) and `parallax-layout.json`
 - `obstacles/`: obstacles, pickups and targets (buoys are used as distance markers; the rest is for later)

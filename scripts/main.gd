@@ -1544,6 +1544,8 @@ func _throw() -> void:
 	ghost.start(thr["id"])
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
+	stone.water_color = theme_cfg["liquid"]
+	trail.modulate.a = 1.0
 	stone.on_throw()
 	_play_thr("throw")
 	_puff(stone.position, float(feel["puff"]))
@@ -2159,6 +2161,11 @@ func _sink(msg: String) -> void:
 	stone.spin_speed = 2.0
 	stone.airborne = false
 	stone.on_sink()
+	# The light streak behind the stone would hang in the air as a straight diagonal line where
+	# it went under: fade it out at once
+	var trail_tw := create_tween()
+	trail_tw.tween_property(trail, "modulate:a", 0.0, 0.1)
+	trail_tw.tween_callback(trail.clear_points)
 	var at := Vector2(stone.position.x, WATER_Y)
 	_splash(at, 1.4 * float(feel["splash"]) * float(feel["sink_splash"]), 0.0, float(feel["drops"]))
 	_ripple(at, 1.3 * float(feel["ripple"]), int(feel["rings"]) + 1, bool(feel["thin"]))
