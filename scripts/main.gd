@@ -1543,6 +1543,7 @@ func _throw() -> void:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
 	stone.idle = false
+	stone.water_tint = theme_cfg["foam"]
 	stone.on_throw()
 	_play_thr("throw")
 	_puff(stone.position, float(feel["puff"]))

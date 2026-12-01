@@ -96,6 +96,8 @@ static func burst(parent: Node, at: Vector2, sheet: Texture2D, fallback: Texture
 			p.initial_velocity_min = 40.0
 			p.initial_velocity_max = 110.0
 			p.gravity = Vector2(0, -140)
+			p.scale_amount_min *= 0.55
+			p.scale_amount_max *= 0.6
 			p.angular_velocity_min = 0.0
 			p.angular_velocity_max = 0.0
 		"surface":

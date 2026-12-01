@@ -43,6 +43,8 @@ var fx_tex: Dictionary = {}
 ## Fallback particle shapes, set by the game
 var dot_tex: Texture2D
 var sparkle_tex: Texture2D
+## The water's foam color (set by the game): white bubble and droplet art is tinted with it
+var water_tint := Color(0.9, 0.97, 1.0)
 ## Particles are only made when this is set (the ghost never makes any)
 var fx_parent: Node
 
@@ -150,6 +152,8 @@ func on_skip(perfect: bool, heavy: int) -> void:
 	_dv = Vector2.ZERO
 	_squash_t = 0.1
 	_stretch_t = 0.0
+	# Land flat: a tumbling throwable straightens up for the contact and PERFECT pose
+	_tumble = 0.0
 	_happy_t = 0.42 if perfect else 0.0
 	if perfect:
 		_glow = 1.0
@@ -189,7 +193,7 @@ func on_sink() -> void:
 		"heart":
 			_fx("fx_hearts", at, Color("#ffc2d6"), 4, "float")
 		"glow", "golden":
-			_fx(String(feel["skip_fx"]), at + Vector2(0, -10), feel["perfect_col"], 8, "perfect")
+			_fx(String(feel["skip_fx"]), at + Vector2(0, -10), feel["perfect_col"], 4 if tex_sink else 8, "perfect")
 
 
 # ----------------------------------------------------------------- per frame
@@ -417,6 +421,9 @@ func _sink_fx(at_time: float, sheet: String, color: Color, n: int, mode := "bubb
 	_sink_fx_done |= bit
 	if not fx_tex.has(sheet):
 		fx_tex[sheet] = Art.tex(sheet)
+	# Sink art frames already show the bits and bubbles: the code adds fewer on top
+	if tex_sink:
+		n = maxi(1, n / 2)
 	_fx(sheet, Vector2(position.x, WATER_Y), color, n, mode)
 
 
@@ -427,7 +434,10 @@ func _fx(sheet: String, at: Vector2, color: Color, n: int, mode: String) -> void
 	var fb := sparkle_tex if (bool(feel["sparkly"]) and sparkle_tex) else dot_tex
 	if sheet in ["fx_hearts", "fx_notes"] and sparkle_tex:
 		fb = sparkle_tex
-	StoneFx.burst(fx_parent, at, tex, fb, color, n, mode, sheet in StoneFx.WHITE_SHEETS)
+	var white := sheet in StoneFx.WHITE_SHEETS
+	if white and tex and color.s < 0.1:
+		color = Color(water_tint.lightened(0.35), color.a)
+	StoneFx.burst(fx_parent, at, tex, fb, color, n, mode, white)
 
 
 ## The heart stone's PERFECT: a small heart outline that pops open (art: fx_heart_ring)
