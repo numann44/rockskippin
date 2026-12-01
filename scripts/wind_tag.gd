@@ -87,9 +87,13 @@ func _draw() -> void:
 	if icon:
 		var ih := PILL.y * 0.86
 		var r := Rect2(x0, (PILL.y - ih) / 2.0 + oy, iw_area, ih)
-		if dir < 0 and icon_flip:
-			r = Rect2(r.position.x + r.size.x, r.position.y, -r.size.x, r.size.y)
+		var flip := dir < 0 and icon_flip
+		if flip:
+			# Mirror around the icon's own center (headwind blows left)
+			draw_set_transform(Vector2(2.0 * r.position.x + r.size.x, 0.0), 0.0, Vector2(-1.0, 1.0))
 		draw_texture_rect(icon, r, false, c if icon_tint else Color.WHITE)
+		if flip:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		# Chevrons sliding the way the wind blows, tinted with a dark outline
 		var d := 1.0 if dir > 0 else -1.0
@@ -110,7 +114,8 @@ func _draw() -> void:
 		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 14, TEXT_DARK)
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 	# Dots: one per skip. Filled = still counts, hollow = used up (or not earned yet)
-	var gap := 34.0
+	# Art tokens are a little bigger than the drawn dots, so they get more room
+	var gap := 44.0 if (dot_full or dot_empty) else 34.0
 	var dx0 := PILL.x / 2.0 - gap * (total - 1) / 2.0
 	var blink := 0.5 + 0.5 * sin(_t * 14.0)
 	for i in total:
@@ -121,7 +126,7 @@ func _draw() -> void:
 		if risk and on and dot_risk:
 			tex = dot_risk
 		if tex:
-			var ds := 30.0 * k
+			var ds := 38.0 * k
 			draw_texture_rect(tex, Rect2(p - Vector2(ds, ds) / 2.0, Vector2(ds, ds)), false, c if dot_tint and not (risk and on and dot_risk) else Color.WHITE)
 			continue
 		draw_circle(p, 12.0 * k, TEXT_DARK)

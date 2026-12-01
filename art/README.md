@@ -14,6 +14,9 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   (`ui_wind_badge`, no longer used). Pack 6 (cues): `ui_event_chip` 400x96, `ui_wind_tag` and `ui_rush_tag` 720x192 (white, tinted
   in code), `fx_rush_streaks` 1024x256, `ui_rush_escaped` 480x240, `ui_fly_pip_empty/full/risk` 96x96, `ui_fly_badge` 208x160, `buoy_record` 256x256 (falls back to
   `target_bullseye_buoy`), `ui_ribbon_new_best` 1120x340. Missing files fall back to shapes drawn in code.
+  Pack 7 (boxless cues): `ui_fly_wings` 256x192, `ui_fly_feather_empty/full/risk` 96x96 (FLY gauge, used instead of the pips),
+  `ui_wind_gust` and `ui_rush_icon` 192x160 (white, tinted in code; the gust is mirrored for headwind), `ui_dot_full/empty`
+  96x96 (white pebble dots, tinted). Pack 6's `ui_wind_tag`, `ui_rush_tag` and `ui_event_chip` pills are no longer drawn in run.
 - `fonts/`: Lilita One by Juan Montoreano (SIL Open Font License 1.1, see `LilitaOne-OFL.txt`), the game's UI font
 
 To replace a picture, drop a new PNG with the same name; Godot re-imports it automatically.
