@@ -18,10 +18,10 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
 - EARLY/LATE risk: two in a row make the stone **heavy** (lower, quicker skips), three is the
   **last chance**, and a fourth sinks it. Only a PERFECT makes it light again, and that
   **clutch save** is worth 5 bonus points times the multiplier.
-- Long flight: after 6 PERFECTs in a row an energy bar appears; 6 more PERFECTs in a row fill it
-  and launch a long flight (bonus points, the camera pulls back). Land it with a tap, then the next
-  few skips have a slower breather rhythm. An EARLY or LATE tap empties the bar, and each flight needs a fresh
-  streak of 12.
+- Long flight: after 6 PERFECTs in a row a FLY meter (an arc of pips) appears on the stone; 6 more
+  PERFECTs fill it and launch a long flight (bonus points, the camera pulls back). Land it with a tap,
+  then the next few skips have a slower breather rhythm. One EARLY or LATE tap only puts the meter at
+  risk (its pips blink red, the charge stays); a PERFECT saves it, a second slip empties it.
 - Speed: the rhythm gets quicker from 0.82 s per skip down to a 0.30 s floor, reached at skip 90
   (about 0.62 s at skip 20, 0.46 s at 40, 0.36 s at 60). Skips never get lower than 40 px, so the arc stays readable.
 - PERFECT window: it starts at ±40 ms and every 3 PERFECTs in a row narrow it by 1 ms, down to ±26 ms.
@@ -32,18 +32,27 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   for each ms below ±40 (up to +35% at ±26 ms), rounded.
 - Speed levels: every 10 skips the level goes up (up to 15). Points per skip grow with the level, and
   from level 4 to 15 the EARLY/LATE window tightens a little each level (±120 to ±100 ms).
-- Stages: every 25 skips you reach a new stage (POND, CREEK, RIVER, RAPIDS, FALLS, STORM, LEGEND),
-  shown during the run and on the result card.
+- Stages: every 25 skips is a new stage (POND, CREEK, ...). They are no longer shown; they only
+  feed the hidden adaptive system's statistics.
 - Wave tempo: from level 3 the last four skips of each level are a **RUSH** (quicker), followed by two
   breather skips at the start of the next level.
 - Drag: each EARLY/LATE tap in a row also slows the stone down (shorter skips) until a PERFECT.
 - Rhythm breaks: from level 3, now and then a single skip comes clearly longer or quicker. The ring
   turns violet the moment the stone takes off, so you can read it but not memorize it.
 - Wind gusts: from level 2, now and then a tailwind (quicker rhythm) or headwind (slower) blows for
-  5 skips, shown by an arrow in the top-right corner. Breaks and gusts are rare, never overlap, and
+  5 skips, shown by a tag in the water right under the stone (chevrons, the word and one pip per
+  skip left) and tinted streaks blowing across the stone's path. Breaks and gusts are rare, never overlap, and
   never start while the stone is heavy, during a RUSH, or during a long flight and its breather.
   After level 10 they come more often.
-- Under your best score the HUD counts the points still needed ("120 TO GO").
+- Cues where you look: the grade (PERFECT / EARLY / LATE and the points) pops above the stone, one
+  at a time. Events (QUICK/LONG SKIP, RUSH, HEAVY, LAST CHANCE, multiplier...) show as one colored
+  chip in the water under the landing spot; a less important one never pushes out a fresh, more
+  important one. The top of the screen keeps only the score, the multiplier and one BEST line, which
+  switches to the points still needed ("120 TO GO") when the record is close.
+- Distance buoys float on a calm strip of water below the stone's lane, small and faded; a gold
+  "BEST" buoy marks your longest distance.
+- Game over card: just the score and the skip count (with your stone as the icon), plus a NEW BEST
+  ribbon when you set one.
 - Ghost stone: when your best score is about 3 PERFECT skips away, a faint "BEST" stone appears just
   ahead of you and gets closer as you close in. Beat the score and you get
   **PASSED YOUR BEST!**
@@ -116,6 +125,8 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 - `scripts/themes.gd`: the 8 background themes (look only)
 - `scripts/throwables.gd`: the 12 throwables (look only)
 - `scripts/stone.gd`, `cue.gd`, `buoys.gd`: the stone, the timing ring, distance buoys
+- `scripts/wind_tag.gd`, `fly_meter.gd`, `wind.gd`: the wind tag, the FLY meter, wind streaks
+- `tests/capture_cues.gd`: saves screenshots of the in-run cues and the game over card
 - `scripts/adaptive.gd`: hidden adaptive record system (player profile and director)
 - `tests/adaptive_sim.gd`: simulation that tunes and checks it
 - `scripts/art.gd`: finds art in `art/` by file name

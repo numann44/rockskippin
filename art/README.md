@@ -11,7 +11,9 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   the flight pack (`ui_energy_frame` 720x110 with a 600x56 window, `ui_energy_fill` 600x56 stripe, `ui_energy_full_glow`,
   `fx_wind_streaks`, `fx_flight_trail`, `ui_flight_wings`), the menu pack (`splash_key_art`, `ui_button_play_wide`,
   `ui_ribbon`, `ui_card_stone`, `ui_button_sound_on/off`, `ui_button_help`, `ui_howto_tap/ring/streak`) and the wind pack
-  (`ui_wind_badge` 560x300; the arrows on it are drawn in code). Missing files fall back to shapes drawn in code.
+  (`ui_wind_badge`, no longer used). Pack 6 (cues): `ui_event_chip` 400x96 and `ui_wind_tag` 720x192 (white, tinted
+  in code), `ui_fly_pip_empty/full/risk` 96x96, `ui_fly_badge` 208x160, `buoy_record` 256x256 (falls back to
+  `target_bullseye_buoy`), `ui_ribbon_new_best` 1120x340. Missing files fall back to shapes drawn in code.
 - `fonts/`: Lilita One by Juan Montoreano (SIL Open Font License 1.1, see `LilitaOne-OFL.txt`), the game's UI font
 
 To replace a picture, drop a new PNG with the same name; Godot re-imports it automatically.

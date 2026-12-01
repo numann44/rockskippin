@@ -331,6 +331,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var best_combo := 0
 	var near_streak := 0
 	var energy := 0
+	var energy_risk := false
 	var win := Main.PERFECT_WINDOW
 	var tc := 0
 	var hop := Main.FIRST_HOP_TIME
@@ -372,10 +373,16 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 			clutch = near_streak >= 2
 			near_streak = 0
 			energy += 1
+			energy_risk = false
 		else:
 			combo = 0
 			near_streak += 1
-			energy = 0
+			# Same grace as the game: the first slip with the flight meter showing only puts it at risk
+			if energy >= Main.ENERGY_SHOW and not energy_risk:
+				energy_risk = true
+			else:
+				energy = 0
+				energy_risk = false
 		var mult := 1
 		for st in Main.MULT_STEPS:
 			if combo >= int(st):

@@ -14,6 +14,8 @@ const StoneScript := preload("res://scripts/stone.gd")
 const CueScript := preload("res://scripts/cue.gd")
 const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
+const WindTagScript := preload("res://scripts/wind_tag.gd")
+const FlyMeterScript := preload("res://scripts/fly_meter.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
@@ -105,6 +107,16 @@ const GUST_RAMP := [0.5, 1.0, 1.0, 1.0, 0.5]
 const WAVE_FROM := 3
 const WAVE := {6: 0.9, 7: 0.85, 8: 0.85, 9: 0.9, 0: 1.1, 1: 1.05}
 const RUSH_COLOR := Color("#ff9f1c")
+## Event callout priorities: a newer event only replaces a fresh one of higher priority
+const PRIO_INFO := 1
+const PRIO_ENERGY := 2
+const PRIO_LOST := 3
+const PRIO_MULT := 4
+const PRIO_RHYTHM := 5
+const PRIO_CLUTCH := 6
+const PRIO_BEST := 7
+const PRIO_HEAVY := 8
+const PRIO_LAST := 9
 ## After LV10 rhythm breaks and gusts come more often (cooldowns shrink, chances grow)
 const LATE_FROM := 10
 const BASE_SPEED := 620.0
@@ -125,8 +137,9 @@ const HEAVY_SINK := 4
 const HEAVY_HEIGHT := [1.0, 1.0, 0.6, 0.4]
 const HEAVY_TIME := [1.0, 1.0, 0.92, 0.85]
 const HEAVY_TINT := [Color(1, 1, 1), Color(1, 1, 1), Color(0.72, 0.7, 0.82), Color(0.55, 0.5, 0.64)]
-## Long flight: PERFECTs in a row (counted since the last flight) charge the energy bar.
-## The bar shows up at ENERGY_SHOW and launches the flight at ENERGY_FULL; an EARLY or LATE tap empties it.
+## Long flight: PERFECTs in a row (counted since the last flight) charge the flight meter.
+## The flight meter on the stone shows up at ENERGY_SHOW and launches the flight at ENERGY_FULL.
+## The first EARLY or LATE tap only puts it at risk (a PERFECT saves it); a second one empties it.
 const ENERGY_SHOW := 6
 const ENERGY_FULL := 12
 const FLIGHT_TIME := 2.6
@@ -208,6 +221,8 @@ var best_combo := 0
 var score := 0
 var shown_score := 0.0
 var best_score := 0
+## Longest distance ever reached, in meters (the record buoy stands there)
+var best_meters := 0
 var mult := 1
 var top_mult_run := 1
 var near_streak := 0
@@ -292,25 +307,21 @@ var mult_style: StyleBoxFlat
 var mult_label: Label
 var mult_bar: Control
 var mult_fill: ColorRect
+## One small line under the multiplier: BEST n, then n TO GO when the record is close
 var best_label: Label
-var best_crown: TextureRect
-var togo_label: Label
 var danger_rect: ColorRect
 var danger_mat: ShaderMaterial
 var danger_level := 0.0
-var energy_root: Control
-var energy_fill_clip: Control
-var energy_fill: Control
-var energy_glow: TextureRect
-var energy_label: Label
+## Flight meter riding on the stone (scripts/fly_meter.gd)
+var fly_meter: Node2D
 var energy_shown := false
+## True after one slip while the flight meter shows: the next slip empties it, a PERFECT saves it
+var energy_risk := false
 var wind: Control
+## Wind gust tag in the water under the stone (scripts/wind_tag.gd)
 var gust_root: Control
-var gust_arrow: Control
-var gust_label: Label
 var wings: Sprite2D
 var flight_trail: Sprite2D
-var dist_label: Label
 var pause_btn: Control
 var ready_root: Control
 var title_root: Control
@@ -336,11 +347,19 @@ var theme_prev: Control
 var theme_next: Control
 var result_root: Control
 var result_panel: Control
-var result_title: Label
-var result_stats: Label
-var result_stage: Label
-var result_best: Label
+var result_ribbon: Control
 var result_score: Label
+var result_skips: Label
+var result_stone: TextureRect
+## In-run callouts. Grades (PERFECT / EARLY / LATE and their points) pop above the stone,
+## events (wind, rhythm breaks, RUSH, HEAVY...) show as one colored chip in the water under the
+## landing spot. Only one of each shows at a time: a new one replaces the old, unless the old
+## one is more important and still fresh.
+var grade_node: Control
+var event_chip: Control
+var event_prio := -1
+var event_born := 0.0
+var event_anchor := Vector2.ZERO
 var btn_home: Control
 var btn_retry: Control
 var pause_root: Control
@@ -507,8 +526,14 @@ func _build_world() -> void:
 
 	buoys = BuoysScript.new()
 	buoys.tex = Art.tex("obstacle_buoy")
+	buoys.record_tex = Art.tex("buoy_record")
+	if buoys.record_tex == null:
+		buoys.record_tex = Art.tex("target_bullseye_buoy")
+	buoys.font = load("res://art/fonts/LilitaOne-Regular.ttf")
+	buoys.water_color = theme_cfg["liquid"]
 	buoys.start_x = START_POS.x
 	buoys.px_per_meter = PX_PER_METER
+	buoys.z_index = 2
 	world.add_child(buoys)
 
 	water = _make_water()
@@ -700,126 +725,31 @@ func _build_hud() -> void:
 	mult_fill.size = Vector2(0, 10)
 	mult_bar.add_child(mult_fill)
 
-	dist_label = _label(40, Color.WHITE)
-	_anchor(dist_label, Vector4(0.5, 0, 0.5, 0), Vector4(-400, 445, 400, 500))
-	hud_root.add_child(dist_label)
-
-	# Energy bar (optional art: ui_energy_frame 720x110 with a 600x56 window,
-	# ui_energy_fill 600x56 stripe, ui_energy_full_glow 800x200)
-	energy_root = Control.new()
-	energy_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(energy_root, Vector4(0.5, 0, 0.5, 0), Vector4(-360, 505, 360, 615))
-	energy_root.pivot_offset = Vector2(360, 55)
-	energy_root.visible = false
-	hud_root.add_child(energy_root)
-	var glow_tex := Art.tex("ui_energy_full_glow")
-	if glow_tex:
-		energy_glow = _image(glow_tex)
-		energy_glow.position = Vector2(-40, -45)
-		energy_glow.size = Vector2(800, 200)
-		energy_glow.modulate = Color(ENERGY_COLOR, 0.0)
-		energy_root.add_child(energy_glow)
-	var frame_tex := Art.tex("ui_energy_frame")
-	if frame_tex:
-		var fr := _image(frame_tex)
-		fr.stretch_mode = TextureRect.STRETCH_SCALE
-		fr.position = Vector2.ZERO
-		fr.size = Vector2(720, 110)
-		energy_root.add_child(fr)
-	else:
-		var fb := Panel.new()
-		fb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var fsb := StyleBoxFlat.new()
-		fsb.bg_color = Color(TEXT_DARK, 0.6)
-		fsb.set_corner_radius_all(40)
-		fsb.set_border_width_all(7)
-		fsb.border_color = TEXT_DARK
-		fb.add_theme_stylebox_override("panel", fsb)
-		fb.position = Vector2(48, 15)
-		fb.size = Vector2(624, 80)
-		energy_root.add_child(fb)
-	energy_fill_clip = Control.new()
-	energy_fill_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	energy_fill_clip.clip_contents = true
-	energy_fill_clip.position = Vector2(60, 27)
-	energy_fill_clip.size = Vector2(0, 56)
-	energy_root.add_child(energy_fill_clip)
-	var fill_tex := Art.tex("ui_energy_fill")
-	if fill_tex:
-		var ft := TextureRect.new()
-		ft.texture = fill_tex
-		ft.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ft.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ft.stretch_mode = TextureRect.STRETCH_TILE
-		ft.size = Vector2(1200, 56)
-		energy_fill = ft
-	else:
-		var fp := Panel.new()
-		fp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var psb := StyleBoxFlat.new()
-		psb.bg_color = ENERGY_COLOR
-		psb.set_corner_radius_all(28)
-		fp.add_theme_stylebox_override("panel", psb)
-		fp.size = Vector2(600, 56)
-		energy_fill = fp
-	energy_fill_clip.add_child(energy_fill)
-	energy_label = _label(36, Color.WHITE)
-	energy_label.text = "ENERGY"
-	energy_label.position = Vector2(60, 27)
-	energy_label.size = Vector2(600, 56)
-	energy_root.add_child(energy_label)
-
-	# Best score, top left (optional art: ui_icon_crown)
-	var best_x := 45.0
-	var crown_tex := Art.tex("ui_icon_crown")
-	if crown_tex:
-		best_crown = _image(crown_tex)
-		_anchor(best_crown, Vector4(0, 0, 0, 0), Vector4(40, 90, 130, 180))
-		hud_root.add_child(best_crown)
-		best_x = 140.0
-	best_label = _label(40, GOLD)
-	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_anchor(best_label, Vector4(0, 0, 0, 0), Vector4(best_x, 80, best_x + 360.0, 200))
-	best_label.pivot_offset = Vector2(100, 60)
+	# Best score as one small line under the multiplier (no corner info)
+	best_label = _label(38, GOLD)
+	_anchor(best_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 440, 300, 492))
+	best_label.pivot_offset = Vector2(300, 26)
 	hud_root.add_child(best_label)
-	# Points still needed to beat the best, under it
-	togo_label = _label(38, MINT)
-	togo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_anchor(togo_label, Vector4(0, 0, 0, 0), Vector4(best_x, 196, best_x + 420.0, 250))
-	hud_root.add_child(togo_label)
 
-	# Wind gust indicator, top right under the pause button
-	gust_root = Control.new()
-	gust_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(gust_root, Vector4(1, 0, 1, 0), Vector4(-310, 225, -30, 375))
-	gust_root.pivot_offset = Vector2(140, 75)
+	# Flight meter: an arc of pips riding on the stone, where the eyes already are
+	fly_meter = FlyMeterScript.new()
+	fly_meter.total = ENERGY_FULL - ENERGY_SHOW
+	fly_meter.font = load("res://art/fonts/LilitaOne-Regular.ttf")
+	fly_meter.pip_empty = Art.tex("ui_fly_pip_empty")
+	fly_meter.pip_full = Art.tex("ui_fly_pip_full")
+	fly_meter.pip_risk = Art.tex("ui_fly_pip_risk")
+	fly_meter.badge = Art.tex("ui_fly_badge")
+	fly_meter.z_index = 5
+	fly_meter.visible = false
+	world.add_child(fly_meter)
+
+	# Wind gust tag: lives in the water under the stone (positioned every frame in _update_hud)
+	gust_root = WindTagScript.new()
+	gust_root.font = load("res://art/fonts/LilitaOne-Regular.ttf")
+	gust_root.total = GUST_HOPS
+	gust_root.bg = Art.tex("ui_wind_tag")
 	gust_root.visible = false
 	hud_root.add_child(gust_root)
-	gust_arrow = Control.new()
-	gust_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gust_arrow.position = Vector2(40, 26)
-	gust_arrow.size = Vector2(200, 54)
-	gust_arrow.draw.connect(_draw_gust_arrow)
-	# Backing badge (optional art: ui_wind_badge), else a soft dark pill
-	var badge_tex := Art.tex("ui_wind_badge")
-	var pill: Control
-	if badge_tex:
-		pill = _image(badge_tex)
-	else:
-		pill = Panel.new()
-		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ps := StyleBoxFlat.new()
-		ps.bg_color = Color(TEXT_DARK, 0.42)
-		ps.set_corner_radius_all(40)
-		pill.add_theme_stylebox_override("panel", ps)
-	pill.position = Vector2.ZERO
-	pill.size = Vector2(280, 150)
-	gust_root.add_child(pill)
-	gust_root.add_child(gust_arrow)
-	gust_label = _label(40, Color.WHITE)
-	gust_label.position = Vector2(0, 80)
-	gust_label.size = Vector2(280, 56)
-	gust_root.add_child(gust_label)
 
 	# Heavy warning icon under the HUD (optional art: ui_icon_heavy)
 	var heavy_tex := Art.tex("ui_icon_heavy")
@@ -872,16 +802,27 @@ func _build_hud() -> void:
 	_anchor(box, Vector4(0, 0, 1, 1), Vector4(60, 60, -60, -150))
 	result_panel.add_child(box)
 
-	result_title = _label(92, TEXT_PANEL, false)
-	box.add_child(result_title)
-	result_score = _label(200, TEXT_PANEL, false)
+	# Just the two numbers that matter: score and skips
+	var cap := _label(44, Color(TEXT_PANEL, 0.6), false)
+	cap.text = "SCORE"
+	box.add_child(cap)
+	result_score = _label(220, TEXT_PANEL, false)
 	box.add_child(result_score)
-	result_stage = _label(46, STAGE_COLOR, false)
-	box.add_child(result_stage)
-	result_stats = _label(54, TEXT_PANEL, false)
-	box.add_child(result_stats)
-	result_best = _label(38, Color(TEXT_PANEL, 0.75), false)
-	box.add_child(result_best)
+	var skip_row := HBoxContainer.new()
+	skip_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	skip_row.add_theme_constant_override("separation", 22)
+	skip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(skip_row)
+	# The stone that was thrown, as the icon for the skip count
+	result_stone = _image(null)
+	result_stone.custom_minimum_size = Vector2(96, 72)
+	skip_row.add_child(result_stone)
+	result_skips = _label(72, TEXT_PANEL, false)
+	skip_row.add_child(result_skips)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 40)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(gap)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 28)
@@ -891,6 +832,23 @@ func _build_hud() -> void:
 	btn_retry = _button("ui_button_retry", "RETRY", 200)
 	row.add_child(btn_home)
 	row.add_child(btn_retry)
+
+	# NEW BEST ribbon over the panel's top edge (optional art: ui_ribbon_new_best, a blank
+	# 1120x340 ribbon; the game writes the words on it)
+	var ribbon_tex := Art.tex("ui_ribbon_new_best")
+	if ribbon_tex:
+		result_ribbon = _image(ribbon_tex)
+		var rl := _label(64, TEXT_DARK, false)
+		rl.text = "NEW BEST!"
+		rl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		result_ribbon.add_child(rl)
+	else:
+		result_ribbon = _chip("NEW BEST!", GOLD, 64)
+	result_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(result_ribbon, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-280, -580, 280, -440))
+	result_ribbon.pivot_offset = Vector2(280, 70)
+	result_ribbon.rotation = -0.05
+	result_root.add_child(result_ribbon)
 
 	# --- pause screen
 	pause_root = _full(Control.new())
@@ -1143,7 +1101,7 @@ func _build_howto() -> void:
 	var steps := [
 		["ui_howto_tap", "TAP to throw the stone."],
 		["ui_howto_ring", "TAP again right as it touches the water. Hit the gold ring for PERFECT."],
-		["ui_howto_streak", "PERFECT streaks raise your multiplier up to x5 and charge a long flight."],
+		["ui_howto_streak", "PERFECT streaks raise your multiplier up to x5 and fill the FLY meter for a long flight."],
 		["ui_icon_heavy", "EARLY or LATE taps make it heavy. Four in a row and it sinks!"],
 	]
 	var y := 215.0
@@ -1282,6 +1240,7 @@ func _load_save() -> void:
 		best_skips = _save_best(cf, "best")
 		best_combo = _save_best(cf, "combo")
 		best_score = _save_best(cf, "score")
+		best_meters = int(cf.get_value("record", "meters", 0))
 		sound_on = bool(cf.get_value("settings", "sound", true))
 		# Saves from before this flag existed already have a played game behind them
 		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
@@ -1309,6 +1268,7 @@ func _save() -> void:
 	cf.set_value("record", "skips", best_skips)
 	cf.set_value("record", "combo", best_combo)
 	cf.set_value("record", "score", best_score)
+	cf.set_value("record", "meters", best_meters)
 	cf.set_value("settings", "sound", sound_on)
 	cf.set_value("progress", "first_game_done", first_game_done)
 	adaptive.save_to(cf)
@@ -1412,6 +1372,7 @@ func _press(c: Control) -> void:
 func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
 	theme_cfg = Themes.all()[theme_index]
+	buoys.water_color = theme_cfg["liquid"]
 	if theme_tween:
 		theme_tween.kill()
 	for n in theme_trash:
@@ -1729,12 +1690,17 @@ func _skip(grade: Grade, leftover: float) -> void:
 		clutch = near_streak >= 2
 		near_streak = 0
 		energy += 1
+		energy_risk = false
 	else:
 		combo = 0
 		near_streak += 1
-		if energy >= ENERGY_SHOW:
+		if energy >= ENERGY_SHOW and not energy_risk:
+			# One slip only puts the flight meter at risk; it keeps its charge
+			energy_risk = true
+			_event("FLY AT RISK", RED, PRIO_MULT)
+		else:
 			_energy_lost()
-		energy = 0
+			energy = 0
 	mult = _mult_for(combo)
 	top_mult_run = maxi(top_mult_run, mult)
 	var launch := perfect and energy >= ENERGY_FULL
@@ -1817,24 +1783,19 @@ func _skip(grade: Grade, leftover: float) -> void:
 		if launch:
 			_start_flight(gained)
 			return
-		_feedback("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, 84)
-		_feedback("+%d" % gained, MULT_COLORS[mult - 1], 56, -150.0)
-		if energy == ENERGY_SHOW:
-			_feedback("ENERGY!", ENERGY_COLOR, 58, 200.0)
-		var up := 110.0
+		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, "+%d" % gained, MULT_COLORS[mult - 1])
 		if clutch:
-			_feedback("CLUTCH SAVE!", MINT, 58, up)
-			up += 90.0
+			_event("CLUTCH SAVE!", MINT, PRIO_CLUTCH)
 			_start_slowmo(0.5, 0.4)
 		if mult > old_mult:
-			_feedback("MULTIPLIER x%d!" % mult, MULT_COLORS[mult - 1], 62, up)
+			_event("x%d MULTIPLIER" % mult, MULT_COLORS[mult - 1], PRIO_MULT)
 			_pop(mult_badge, 1.8)
 			_burst(MULT_COLORS[mult - 1])
 			_start_slowmo(0.7, 0.35)
 			_play("perfect", 1.45, -2.0)
 			flash_alpha = 0.3
 		elif mult == MULT_STEPS.size() + 1 and combo % 5 == 0:
-			_feedback("%d IN A ROW!" % combo, Color.WHITE, 60, up)
+			_event("%d IN A ROW!" % combo, Color.WHITE, PRIO_INFO)
 			_start_slowmo(0.7, 0.35)
 		else:
 			_pop(mult_badge, 1.25)
@@ -1843,8 +1804,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_play("near", 1.08 if tap_early else 0.92)
 		_play("skip", 0.95)
 		Input.vibrate_handheld(18)
-		_feedback("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, 64)
-		_feedback("+%d" % gained, Color.WHITE, 48, -150.0)
+		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
 		# Drag: a short hitch, the stone dips and the water grabs it
 		_start_slowmo(0.22 + 0.08 * near_streak, 0.55)
 		stone.rotation = 0.35
@@ -1853,29 +1813,22 @@ func _skip(grade: Grade, leftover: float) -> void:
 		if old_mult > 1:
 			_mult_lost(old_mult)
 		if near_streak == 2:
-			_feedback("HEAVY! Hit a PERFECT", RED, 50, 110.0)
+			_event("HEAVY: HIT PERFECT", RED, PRIO_HEAVY)
 			_play("sink", 1.5, -8.0)
 			_shake(0.25)
 			Input.vibrate_handheld(50)
 		elif near_streak == 3:
-			_feedback("LAST CHANCE!", RED, 62, 110.0)
+			_event("LAST CHANCE!", RED, PRIO_LAST)
 			_play("sink", 1.25, -5.0)
 			_shake(0.35)
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
-		_feedback_at("LONG SKIP" if rhythm_break > 0 else "QUICK SKIP", BREAK_COLOR, 50, Vector2(hop_to_x, WATER_Y - 70.0))
-	var stage := _stage_for(skips)
-	if stage > _stage_for(skips - 1):
-		_feedback("STAGE %d: %s" % [stage + 1, STAGES[stage]], STAGE_COLOR, 70, 330.0)
-		_pop(dist_label, 1.6)
-		_play("perfect", 0.75, -2.0)
-		_burst(STAGE_COLOR)
-	elif speed_level > old_level:
-		_feedback("SPEED UP!  LV %d" % speed_level, Color("#ff9f1c"), 60, 330.0)
-		_pop(dist_label, 1.5)
+		_event("LONG SKIP" if rhythm_break > 0 else "QUICK SKIP", BREAK_COLOR, PRIO_RHYTHM)
+	if speed_level > old_level:
+		_event("SPEED UP", Color("#ff9f1c"), PRIO_INFO)
 		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
 	if not was_best and best_score > 0 and score > best_score:
-		_feedback("PASSED YOUR BEST!", GOLD, 58, 220.0)
+		_event("PASSED YOUR BEST!", GOLD, PRIO_BEST)
 		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
@@ -1910,7 +1863,7 @@ func _rhythm_events(launch: bool) -> float:
 		wave = float(WAVE.get(skips % LEVEL_EVERY, 1.0))
 		rushing = wave < 1.0
 	if rushing and not was_rushing:
-		_feedback_at("RUSH!", RUSH_COLOR, 62, Vector2(stone.position.x + 180.0, WATER_Y - 60.0))
+		_event("RUSH!", RUSH_COLOR, PRIO_RHYTHM)
 		_play("throw", 1.6, -4.0)
 	if rushing:
 		# No gusts or breaks on top of a rush
@@ -1950,8 +1903,8 @@ func _start_gust() -> void:
 	gust_cool = 0
 	var tail := gust_dir > 0
 	_play("throw", 0.6 if tail else 0.5, -6.0)
-	gust_label.text = "TAILWIND" if tail else "HEADWIND"
-	gust_label.add_theme_color_override("font_color", Color("#b9f6ca") if tail else Color("#ffd166"))
+	gust_root.dir = gust_dir
+	gust_root.left = GUST_HOPS
 	gust_root.visible = true
 	gust_root.modulate.a = 1.0
 	gust_root.scale = Vector2(0.4, 0.4)
@@ -1970,24 +1923,6 @@ func _end_gust() -> void:
 		tw.tween_callback(func(): gust_root.visible = false)
 
 
-## Three chevrons sliding the way the wind blows (right = tailwind, left = headwind)
-func _draw_gust_arrow() -> void:
-	var w := gust_arrow.size.x
-	var h := gust_arrow.size.y
-	var dir := 1.0 if gust_dir >= 0 else -1.0
-	var slide := fposmod(ui_time * 1.6, 1.0)
-	for i in 3:
-		var u := (float(i) + slide) / 3.0
-		var cx := w * 0.5 + dir * (u - 0.5) * w * 0.55
-		var a := sin(u * PI)
-		var tip := Vector2(cx + dir * 14.0, h * 0.5)
-		var pts := PackedVector2Array([Vector2(cx - dir * 12.0, h * 0.14), tip, Vector2(cx - dir * 12.0, h * 0.86)])
-		gust_arrow.draw_polyline(pts, Color(TEXT_DARK, a), 18.0, true)
-		# Colored so they stand out on the pale badge: green for a tailwind, orange for a headwind
-		var col := Color("#4cc38a") if dir > 0.0 else Color("#f2a541")
-		gust_arrow.draw_polyline(pts, Color(col, a), 10.0, true)
-
-
 func _start_flight(gained: int) -> void:
 	flying_long = true
 	energy = 0
@@ -1995,8 +1930,7 @@ func _start_flight(gained: int) -> void:
 	flight_fx_t = 0.0
 	stone.spin_speed = 45.0
 	trail.width = 26.0
-	_feedback("LIFTOFF!", ENERGY_COLOR, 110, 60.0)
-	_feedback("+%d FLIGHT BONUS" % gained, GOLD, 56, -150.0)
+	_grade("LIFTOFF!", ENERGY_COLOR, "+%d BONUS" % gained, GOLD, 100)
 	_pop(mult_badge, 1.5)
 	_burst(ENERGY_COLOR)
 	_start_slowmo(0.8, 0.3)
@@ -2007,15 +1941,14 @@ func _start_flight(gained: int) -> void:
 	_play("perfect", 1.6, -4.0)
 	_play("throw", 0.7)
 	Input.vibrate_handheld(90)
-	if energy_glow:
-		energy_glow.modulate = Color(ENERGY_COLOR, 1.0)
+	energy_risk = false
 	var tw := create_tween()
-	tw.tween_property(energy_root, "scale", Vector2(1.25, 1.25), 0.12)
-	tw.tween_property(energy_root, "modulate:a", 0.0, 0.3)
+	tw.tween_property(fly_meter, "scale", Vector2(1.5, 1.5), 0.12)
+	tw.tween_property(fly_meter, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func():
-		energy_root.visible = false
-		energy_root.scale = Vector2.ONE
-		energy_root.modulate.a = 1.0
+		fly_meter.visible = false
+		fly_meter.scale = Vector2.ONE
+		fly_meter.modulate.a = 1.0
 		energy_shown = false)
 
 
@@ -2028,43 +1961,38 @@ func _end_flight() -> void:
 
 
 func _energy_lost() -> void:
+	energy_risk = false
 	if not energy_shown:
 		return
 	energy_shown = false
-	_feedback("ENERGY LOST", RED, 44, 200.0)
+	_event("FLY LOST", RED, PRIO_ENERGY)
 	var tw := create_tween()
-	tw.tween_property(energy_root, "rotation", 0.12, 0.06)
-	tw.tween_property(energy_root, "rotation", -0.12, 0.08)
-	tw.tween_property(energy_root, "rotation", 0.0, 0.06)
-	tw.tween_property(energy_root, "modulate:a", 0.0, 0.3)
+	tw.tween_property(fly_meter, "rotation", 0.2, 0.06)
+	tw.tween_property(fly_meter, "rotation", -0.2, 0.08)
+	tw.tween_property(fly_meter, "rotation", 0.0, 0.06)
+	tw.tween_property(fly_meter, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func():
-		energy_root.visible = false
-		energy_root.modulate.a = 1.0)
+		fly_meter.visible = false
+		fly_meter.modulate.a = 1.0)
 
 
-func _update_energy(real_dt: float) -> void:
+func _update_energy(_real_dt: float) -> void:
 	var want := state == State.FLYING and not flying_long and energy >= ENERGY_SHOW
 	if want and not energy_shown:
 		energy_shown = true
-		energy_root.visible = true
-		energy_root.modulate.a = 1.0
-		energy_root.rotation = 0.0
-		energy_root.scale = Vector2(0.3, 0.3)
-		energy_fill_clip.size.x = 0.0
+		fly_meter.visible = true
+		fly_meter.modulate.a = 1.0
+		fly_meter.rotation = 0.0
+		fly_meter.scale = Vector2(0.3, 0.3)
 		var tw := create_tween()
-		tw.tween_property(energy_root, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(fly_meter, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if fly_meter.visible:
+		fly_meter.position = stone.position
 	if not energy_shown:
 		return
-	var frac := clampf(float(energy - ENERGY_SHOW) / float(ENERGY_FULL - ENERGY_SHOW), 0.0, 1.0)
-	energy_fill_clip.size.x = lerpf(energy_fill_clip.size.x, 600.0 * frac, minf(1.0, 10.0 * real_dt))
-	if energy_fill is TextureRect:
-		energy_fill.position.x = -fposmod(ui_time * 120.0, 600.0)
-	var almost := energy >= ENERGY_FULL - 1
-	var pulse := 0.5 + 0.5 * sin(ui_time * (14.0 if almost else 5.0))
-	energy_fill.modulate = Color.WHITE.lerp(Color(1.4, 1.4, 1.4), pulse * (0.6 if almost else 0.2))
-	energy_label.text = "ONE MORE PERFECT!" if almost else "ENERGY"
-	if energy_glow:
-		energy_glow.modulate = Color(ENERGY_COLOR, pulse * 0.8 if almost else 0.0)
+	# Every pip lit = the next PERFECT launches the flight
+	fly_meter.filled = clampi(energy - ENERGY_SHOW + 1, 0, ENERGY_FULL - ENERGY_SHOW)
+	fly_meter.risk = energy_risk
 
 
 func _burst(color: Color) -> void:
@@ -2080,7 +2008,7 @@ func _burst(color: Color) -> void:
 
 
 func _mult_lost(old_mult: int) -> void:
-	_feedback("x%d LOST" % old_mult, RED, 46, -60.0)
+	_event("x%d LOST" % old_mult, RED, PRIO_LOST)
 	mult_badge.modulate = RED
 	mult_badge.rotation = 0.2
 	var tw := create_tween()
@@ -2108,7 +2036,8 @@ func _sink(msg: String) -> void:
 	_play("sink")
 	Input.vibrate_handheld(80)
 	if msg != "":
-		_feedback(msg, RED, 72)
+		_grade(msg, RED)
+	_clear_event()
 	combo = 0
 	near_streak = 0
 	cue.danger = false
@@ -2119,7 +2048,8 @@ func _sink(msg: String) -> void:
 		_end_gust()
 	energy = 0
 	energy_shown = false
-	energy_root.visible = false
+	energy_risk = false
+	fly_meter.visible = false
 	if flying_long:
 		_end_flight()
 	if flight_trail:
@@ -2269,11 +2199,14 @@ func _update_camera(real_dt: float) -> void:
 		# Long flight, or a RUSH: streaks fly past the way the stone travels
 		wind.intensity = maxf(ease_k, rush_vis * 0.4)
 		wind.direction = 1.0 + rush_vis * 0.8
+		wind.band_center = -1.0
+		wind.tint = Color.WHITE
 	else:
-		wind.intensity = gust_vis * 0.55
+		# Gust: tinted streaks blow right across the stone's path
+		wind.intensity = gust_vis * 0.75
 		wind.direction = -1.6 if gust_dir > 0 else 1.6
-	if gust_root.visible:
-		gust_arrow.queue_redraw()
+		wind.band_center = (get_viewport().get_canvas_transform() * Vector2(stone.position.x, WATER_Y)).y - 170.0
+		wind.tint = gust_root.color()
 	zoom_punch = move_toward(zoom_punch, 0.0, real_dt * 0.25)
 	var z := lerpf(BASE_ZOOM, FLIGHT_ZOOM, ease_k) * (1.0 + zoom_punch)
 	cam.zoom = Vector2(z, z)
@@ -2288,19 +2221,20 @@ func _update_hud(real_dt: float) -> void:
 	if absf(shown_score - score) < 0.5:
 		shown_score = score
 	score_label.text = str(int(round(shown_score)))
-	dist_label.text = "%s     LV %d     %d skips" % [STAGES[_stage_for(skips)], speed_level, skips]
-	dist_label.visible = score_label.visible
 	var in_run := state != State.READY
-	best_label.visible = score_label.visible
-	if best_crown:
-		best_crown.visible = best_label.visible
-	if score > best_score and best_score > 0:
-		best_label.text = "NEW BEST!"
-	else:
-		best_label.text = "BEST\n%d" % maxi(best_score, score)
+	best_label.visible = score_label.visible and best_score > 0
 	var to_go := best_score - score
-	togo_label.visible = best_label.visible and in_run and state != State.RESULT and best_score > 0 and to_go >= 0
-	togo_label.text = "%d TO GO" % (to_go + 1)
+	if score > best_score:
+		best_label.text = "NEW BEST!"
+		best_label.add_theme_color_override("font_color", GOLD)
+	elif in_run and to_go < maxi(10, best_score / 4):
+		# Close to the record: show what is left instead
+		best_label.text = "%d TO GO" % (to_go + 1)
+		best_label.add_theme_color_override("font_color", MINT)
+	else:
+		best_label.text = "BEST %d" % best_score
+		best_label.add_theme_color_override("font_color", GOLD)
+	_place_cues()
 	mult_badge.visible = in_run and state != State.RESULT
 	mult_bar.visible = mult_badge.visible
 	mult_label.text = "x%d" % mult
@@ -2525,43 +2459,114 @@ func _pop(c: Control, amount: float) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## Big feedback text that pops above the landing spot (screen space, never cut off).
-func _feedback(text: String, color: Color, font_size: int, extra_up := 0.0) -> void:
+## A rounded colored chip with dark text and a dark rim (same look as the multiplier badge)
+func _chip(text: String, color: Color, font_size: int) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Optional art: ui_event_chip, a blank white 400x96 pill (48 px round ends), tinted per event
+	var chip_tex := Art.tex("ui_event_chip")
+	var sb: StyleBox
+	if chip_tex:
+		var st := StyleBoxTexture.new()
+		st.texture = chip_tex
+		st.texture_margin_left = 48.0
+		st.texture_margin_right = 48.0
+		st.modulate_color = color
+		sb = st
+	else:
+		var sf := StyleBoxFlat.new()
+		sf.bg_color = color
+		sf.set_corner_radius_all(int(font_size * 0.9))
+		sf.set_border_width_all(6)
+		sf.border_color = TEXT_DARK
+		sb = sf
+	sb.content_margin_left = font_size * 0.6
+	sb.content_margin_right = font_size * 0.6
+	sb.content_margin_top = 4.0
+	sb.content_margin_bottom = 2.0
+	pc.add_theme_stylebox_override("panel", sb)
+	var l := _label(font_size, TEXT_DARK, false)
+	l.text = text
+	pc.add_child(l)
+	return pc
+
+
+## The grade of a skip (PERFECT / EARLY / LATE...) with its points under it, popping above the
+## stone. A new grade replaces the one before, so they never stack up.
+func _grade(text: String, color: Color, points := "", points_color := Color.WHITE, font_size := 76) -> void:
+	if is_instance_valid(grade_node):
+		grade_node.queue_free()
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", -14)
 	var l := _label(font_size, color)
 	l.text = text
+	box.add_child(l)
+	if points != "":
+		var pl := _label(48, points_color)
+		pl.text = points
+		box.add_child(pl)
 	var w := 900.0
-	var h := 140.0
+	var h := 200.0
 	var screen := get_viewport().get_visible_rect().size
 	var sp := get_viewport().get_canvas_transform() * stone.position
-	l.size = Vector2(w, h)
-	l.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 300.0 - extra_up, 480.0, screen.y - 300.0))
-	l.pivot_offset = Vector2(w / 2.0, h / 2.0)
-	l.scale = Vector2(0.4, 0.4)
-	_feedback_anim(l)
+	box.size = Vector2(w, h)
+	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 480.0, screen.y - 300.0))
+	box.pivot_offset = Vector2(w / 2.0, h / 2.0)
+	box.scale = Vector2(0.4, 0.4)
+	hud_root.add_child(box)
+	grade_node = box
+	var tw := box.create_tween()
+	tw.tween_property(box, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(box, "position:y", box.position.y - 70.0, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(box, "modulate:a", 0.0, 0.3).set_delay(0.25)
+	tw.tween_callback(box.queue_free)
 
 
-## A short callout above a spot in the world (for example where the stone will land)
-func _feedback_at(text: String, color: Color, font_size: int, world_pos: Vector2) -> void:
-	var l := _label(font_size, color)
-	l.text = text
-	var w := 600.0
-	var h := 100.0
+## A short event callout (wind, rhythm break, RUSH, HEAVY...): one colored chip in the water just
+## under the landing spot, where the eyes already are. Only one at a time; a less important event
+## does not push out a more important one that just appeared.
+func _event(text: String, color: Color, prio: int) -> void:
+	if is_instance_valid(event_chip) and event_prio > prio and ui_time - event_born < 0.6:
+		return
+	_clear_event()
+	var chip := _chip(text, color, 56)
+	chip.modulate.a = 0.0
+	hud_root.add_child(chip)
+	event_chip = chip
+	event_prio = prio
+	event_born = ui_time
+	event_anchor = Vector2(hop_to_x, WATER_Y)
+	chip.scale = Vector2(0.4, 0.4)
+	var tw := chip.create_tween()
+	tw.tween_property(chip, "modulate:a", 1.0, 0.08)
+	tw.parallel().tween_property(chip, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.75)
+	tw.tween_property(chip, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(chip.queue_free)
+
+
+func _clear_event() -> void:
+	if is_instance_valid(event_chip):
+		event_chip.queue_free()
+	event_chip = null
+	event_prio = -1
+
+
+## Keeps the event chip under its landing spot and the wind tag under the stone as the camera moves
+func _place_cues() -> void:
 	var screen := get_viewport().get_visible_rect().size
-	var sp := get_viewport().get_canvas_transform() * world_pos
-	l.size = Vector2(w, h)
-	l.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - h, 700.0, screen.y - 300.0))
-	l.pivot_offset = Vector2(w / 2.0, h / 2.0)
-	l.scale = Vector2(0.4, 0.4)
-	_feedback_anim(l)
-
-
-func _feedback_anim(l: Label) -> void:
-	hud_root.add_child(l)
-	var tw := create_tween()
-	tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "position:y", l.position.y - 90.0, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.45).set_delay(0.2)
-	tw.tween_callback(l.queue_free)
+	var ct := get_viewport().get_canvas_transform()
+	if is_instance_valid(event_chip):
+		var sp := ct * event_anchor
+		var sz := event_chip.get_combined_minimum_size()
+		event_chip.size = sz
+		event_chip.pivot_offset = sz / 2.0
+		event_chip.position = Vector2(clampf(sp.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), sp.y + 96.0)
+	if gust_root.visible:
+		gust_root.left = gust_left + (1 if state == State.FLYING and gust_left > 0 else 0)
+		var sp2 := ct * Vector2(stone.position.x, WATER_Y)
+		gust_root.position = Vector2(clampf(sp2.x - gust_root.size.x / 2.0, 24.0, screen.x - gust_root.size.x - 24.0), sp2.y + 210.0)
 
 
 # ================================================================= result / reset
@@ -2573,12 +2578,13 @@ func _show_result() -> void:
 	hitstop_left = 0.0
 	pause_btn.visible = false
 	result_ready_at = _now() + 0.6
-	var meters := int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER)
 	var old_best := best_score
 	var new_best := score > best_score
 	if new_best:
 		best_score = score
 	best_skips = maxi(best_skips, skips)
+	if not (demo or autoplay):
+		best_meters = maxi(best_meters, int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER))
 	best_combo = maxi(best_combo, best_combo_run)
 	# Test runs (demo, autoplay) never touch the player's real record or ghost
 	var test_run := demo or autoplay
@@ -2592,22 +2598,13 @@ func _show_result() -> void:
 		assist = false
 		_save()
 	ghost.finish(new_best and score > 0 and not test_run)
-	var title := "Nice try!"
-	if new_best and score > 0:
-		title = "NEW BEST!"
-	elif old_best > 0 and score >= old_best * 0.85:
-		title = "So close!"
-	elif top_mult_run >= 3:
-		title = "Nice run!"
-	result_title.text = title
+	result_skips.text = "%d SKIPS" % skips if skips != 1 else "1 SKIP"
+	result_stone.texture = Art.tex(thr["id"])
+	result_ribbon.visible = new_best and score > 0
 	result_score.text = str(score) if demo else "0"
-	result_stats.text = "%d skips     %d m     x%d top" % [skips, meters, top_mult_run]
-	var st := _stage_for(skips)
-	var best_st := _stage_for(best_skips)
-	result_stage.text = "STAGE %d: %s" % [st + 1, STAGES[st]]
-	if best_st > st:
-		result_stage.text += "     (best: %s)" % STAGES[best_st]
-	result_best.text = "Best: %d     Best streak: %d" % [best_score, best_combo]
+	# The run's HUD hides behind the panel so the numbers show only once
+	score_label.visible = false
+	_clear_event()
 	# Count the score up, then celebrate a new record
 	var count := create_tween()
 	count.tween_interval(0.3)
@@ -2616,11 +2613,11 @@ func _show_result() -> void:
 	# Make sure the final number always lands, even if a frame of the count is skipped
 	count.tween_callback(func(): result_score.text = str(score))
 	if new_best and score > 0:
-		result_title.pivot_offset = result_title.size / 2.0
+		result_ribbon.scale = Vector2.ZERO
 		count.tween_callback(func():
 			_play("perfect", 1.1)
-			result_title.scale = Vector2(1.4, 1.4))
-		count.tween_property(result_title, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			result_ribbon.scale = Vector2(1.4, 1.4))
+		count.tween_property(result_ribbon, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	result_root.visible = true
 	result_panel.scale = Vector2(0.6, 0.6)
 	result_root.modulate.a = 0.0
@@ -2655,12 +2652,16 @@ func _reset() -> void:
 	rushing = false
 	rush_vis = 0.0
 	gust_root.visible = false
+	_clear_event()
+	if is_instance_valid(grade_node):
+		grade_node.queue_free()
 	energy = 0
 	breather_left = 0
 	flight_k = 0.0
 	flying_long = false
 	energy_shown = false
-	energy_root.visible = false
+	energy_risk = false
+	fly_meter.visible = false
 	trail.width = 12.0
 	if wings:
 		wings.visible = false
@@ -2684,6 +2685,7 @@ func _reset() -> void:
 	ready_root.visible = true
 	howto_root.visible = false
 	speed_level = 1
+	buoys.record_m = best_meters
 	perfect_win = PERFECT_WINDOW
 	tighten_count = 0
 	contact_real = 0.0
