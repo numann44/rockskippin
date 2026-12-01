@@ -22,8 +22,10 @@ const QUICK_CANVAS := Vector2(640, 720)
 const QUICK_BOTTOM := 480.0
 const ROPE_SIZE := Vector2(640, 256)
 ## World size: canvas pixels to world units
-const LONG_SCALE := 0.36
-const QUICK_SCALE := 0.40
+const LONG_SCALE := 0.42
+const QUICK_SCALE := 0.55
+## QUICK art is lifted so its lowest point sits this high above the water (world units)
+const QUICK_GAP := 92.0
 
 ## kind: "long" or "quick"; hang: true when it hangs from a rope/branch (QUICK only)
 const ALL := {

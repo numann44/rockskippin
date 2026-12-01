@@ -63,7 +63,9 @@ func clear_height() -> float:
 	if kind != "long":
 		return 0.0
 	if tex:
-		return (Obstacles.LONG_WATERLINE - Obstacles.LONG_TOP) * Obstacles.LONG_SCALE
+		# The art's real highest point (idle or reaction frame), never above the LONG_TOP limit
+		var top := maxf(Obstacles.LONG_TOP, minf(_art_top(tex), _art_top(react_tex) if react_tex else 9999.0))
+		return (Obstacles.LONG_WATERLINE - top) * Obstacles.LONG_SCALE
 	if fb_tex and fb_box.size() == 4:
 		var s := _fb_scale()
 		return (_fb_waterline() - float(fb_box[1])) * s
@@ -72,7 +74,7 @@ func clear_height() -> float:
 
 ## Free space under it above the water (world units): a QUICK hop must stay below this
 func gap_height() -> float:
-	return (Obstacles.QUICK_CANVAS.y - Obstacles.QUICK_BOTTOM) * Obstacles.QUICK_SCALE
+	return Obstacles.QUICK_GAP
 
 
 ## Half its width (world units), for keeping it clear of the landing ring
@@ -80,6 +82,42 @@ func half_width() -> float:
 	if kind == "long":
 		return 0.45 * Obstacles.LONG_CANVAS.x * Obstacles.LONG_SCALE
 	return 0.32 * Obstacles.QUICK_CANVAS.x * Obstacles.QUICK_SCALE
+
+
+static var _rects := {}
+
+
+## Opaque area of a texture (pixels), measured once
+static func _used(t: Texture2D) -> Rect2:
+	var key := t.resource_path
+	if not _rects.has(key):
+		var img := t.get_image()
+		if img == null:
+			_rects[key] = Rect2(0, Obstacles.LONG_TOP, 1, Obstacles.QUICK_BOTTOM - Obstacles.LONG_TOP)
+		else:
+			if img.is_compressed():
+				img.decompress()
+			_rects[key] = Rect2(img.get_used_rect())
+	return _rects[key]
+
+
+static func _art_top(t: Texture2D) -> float:
+	return _used(t).position.y
+
+
+## Lowest opaque row of a QUICK obstacle (idle or reaction frame), at most the QUICK_BOTTOM limit
+func _art_bottom() -> float:
+	if tex == null:
+		return Obstacles.QUICK_BOTTOM
+	var b := _used(tex).end.y
+	if react_tex:
+		b = maxf(b, _used(react_tex).end.y)
+	return minf(b, Obstacles.QUICK_BOTTOM)
+
+
+## How far the QUICK canvas' bottom edge sits above the water, so the art's lowest point is at QUICK_GAP
+func _lift() -> float:
+	return Obstacles.QUICK_GAP - (Obstacles.QUICK_CANVAS.y - _art_bottom()) * Obstacles.QUICK_SCALE
 
 
 func _fb_scale() -> float:
@@ -171,7 +209,7 @@ func _draw_hang(face: Texture2D, col: Color, e: float, squash: float) -> void:
 	var s := Obstacles.QUICK_SCALE
 	var drop := -(1.0 - e) * (1.0 - e) * 140.0
 	var canvas_h := Obstacles.QUICK_CANVAS.y * s
-	var attach := Vector2(0, -canvas_h + drop)
+	var attach := Vector2(0, -canvas_h - _lift() + drop)
 	var ang := sin(_t * 1.3 + _phase) * 0.035 + _ang * 0.25
 	# The rope repeats up to the top of the screen (it does not swing; only the object does)
 	if rope_tex:
@@ -189,7 +227,7 @@ func _draw_hang(face: Texture2D, col: Color, e: float, squash: float) -> void:
 		draw_texture_rect(face, Rect2(-w / 2.0, 0, w, canvas_h), false, col)
 	else:
 		# Plain line down to a round body; its bottom stays above the gap
-		var body_bottom := canvas_h - gap_height()
+		var body_bottom := canvas_h - (Obstacles.QUICK_CANVAS.y - Obstacles.QUICK_BOTTOM) * s
 		var c := Vector2(0, body_bottom - 36.0)
 		draw_line(Vector2.ZERO, c, Color(OUTLINE, col.a), 3.0, true)
 		draw_circle(c, 33.0, Color(OUTLINE, col.a))
@@ -202,14 +240,14 @@ func _draw_hover(face: Texture2D, col: Color, e: float, pop: float, squash: floa
 	var s := Obstacles.QUICK_SCALE
 	var bob := Vector2(sin(_t * 1.3 + _phase) * 4.0, sin(_t * 2.4 + _phase) * 5.0 + _off)
 	var canvas_h := Obstacles.QUICK_CANVAS.y * s
-	var mid := Vector2(0, -canvas_h * 0.5) + bob
+	var mid := Vector2(0, -canvas_h * 0.5 - _lift()) + bob
 	draw_set_transform(mid, _ang * 0.1, Vector2(pop, pop * squash))
 	if face:
 		var w := Obstacles.QUICK_CANVAS.x * s
 		draw_texture_rect(face, Rect2(-w / 2.0, -canvas_h * 0.5, w, canvas_h), false, col)
 	else:
 		# Three plain round flyers above the gap
-		var low := canvas_h * 0.5 - gap_height()
+		var low := canvas_h * 0.5 - (Obstacles.QUICK_CANVAS.y - Obstacles.QUICK_BOTTOM) * s
 		for p in [Vector2(-52, low - 22), Vector2(0, low - 64), Vector2(54, low - 30)]:
 			var q: Vector2 = p + Vector2(0, sin(_t * 5.0 + p.x) * 3.0)
 			draw_circle(q, 19.0, Color(OUTLINE, col.a))
