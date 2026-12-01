@@ -17,6 +17,8 @@ const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const RushScript := preload("res://scripts/rush.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
+const Obstacles := preload("res://scripts/obstacles.gd")
+const ObstacleScript := preload("res://scripts/obstacle.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
@@ -24,8 +26,6 @@ const WaterShader := preload("res://shaders/water.gdshader")
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
 const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink"}
-## PERFECT streak climbs a major pentatonic scale (semitones), so the rhythm is audible
-const COMBO_STEPS := [0, 2, 4, 7, 9, 12]
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
 	"skip": preload("res://audio/skip.wav"),
@@ -96,14 +96,28 @@ const STAGE_COLOR := Color("#e76f51")
 ## EARLY/LATE taps in a row drag the stone: forward speed multiplier by how many in a row
 const DRAG := [1.0, 0.88, 0.78, 0.68]
 ## Rhythm breaks: now and then one skip comes clearly longer or quicker.
-## The ring shows it in violet from the moment the stone takes off.
+## The break is decided one skip ahead: an obstacle shows up in the world (on the water for LONG,
+## overhead for QUICK, see scripts/obstacles.gd), then the ring turns violet from takeoff.
 const BREAK_FROM := 3
 const BREAK_COOLDOWN := 6
 const BREAK_CHANCE := 0.1
 const BREAK_CHANCE_STEP := 0.015
 const BREAK_LONG := 1.6
+## QUICK skip time: BREAK_QUICK of the normal skip at the slow start, easing to BREAK_QUICK_FAST at
+## top tempo, never shorter than QUICK_FLOOR seconds and always at most QUICK_RATIO_MAX of the
+## normal skip (so it is clearly quicker). Once the rhythm is so fast that both cannot hold, QUICK
+## skips stop and rhythm breaks are LONG (QUICK fades out from QUICK_FADE_FROM).
 const BREAK_QUICK := 0.62
+const BREAK_QUICK_FAST := 0.80
+const QUICK_FLOOR := 0.30
+const QUICK_RATIO_MAX := 0.82
+const QUICK_FADE_FROM := 0.46
+## Floor for other quicker hops (RUSH, tailwind)
 const QUICK_MIN := 0.26
+## Arc clearance around obstacles (presentation only): a LONG arc peaks this far above the obstacle,
+## a QUICK arc stays this far under the overhead one
+const LONG_CLEAR := 42.0
+const QUICK_CLEAR := 30.0
 const BREAK_COLOR := Color("#c792ff")
 ## Wind gusts: a few skips of tailwind (quicker rhythm) or headwind (slower), shown by an arrow
 const GUST_FROM := 2
@@ -211,6 +225,8 @@ var first_game_done := false
 var latency: RefCounted = LatencyScript.new()
 ## Test helper: rhythm breaks and wind gusts come as often as their cooldowns allow, from LV1
 var rhythm_test := false
+## Test helper (preview captures): the next calm skip schedules this break (1 LONG, -1 QUICK)
+var force_break := 0
 var demo := false
 var demo_wait := 0.0
 var demo_gusts := 0
@@ -253,6 +269,14 @@ var breather_left := 0
 var flight_k := 0.0
 var flight_fx_t := 0.0
 var rhythm_break := 0  # 1 = long skip, -1 = quick skip (this hop only)
+## A break decided for the NEXT hop (its obstacle is already in the world)
+var pending_break := 0
+## The obstacle of the pending or current break (null when none)
+var break_obstacle: Node2D = null
+## Obstacles still in the world (freed once far behind the camera)
+var obstacles: Array = []
+## Shuffle bags per break kind, so a map's obstacles take turns
+var obstacle_bags := {"long": [], "quick": []}
 var break_cool := 0
 var gust_left := 0
 var gust_dir := 0  # 1 = tailwind, -1 = headwind
@@ -338,6 +362,9 @@ var cue_layout := "D"
 var energy_shown := false
 ## True after one slip while the flight meter shows: the next slip empties it, a PERFECT saves it
 var energy_risk := false
+## True once this FLY bar has used its one forgiven slip (a second slip in the same bar empties it,
+## even after a PERFECT took it out of risk). Cleared when the bar empties or launches.
+var energy_saved := false
 var wind: Control
 ## Wind gust tag in the water under the stone (scripts/wind_tag.gd)
 var gust_root: Control
@@ -1732,6 +1759,33 @@ static func base_hop_time(n: int) -> float:
 	return FLOOR_HOP + (START_HOP - FLOOR_HOP) * (1.0 - p) * (1.0 - p)
 
 
+## The note (semitones) of the PERFECT sound for this PERFECT streak: the throwable's melody rises
+## one note every "climb" PERFECTs; past its last note it plays a turn around the top notes
+static func perfect_note(f: Dictionary, streak: int) -> float:
+	var notes: Array = f["melody"]
+	var i := maxi(0, streak - 1) / maxi(1, int(f["climb"]))
+	var top := notes.size() - 1
+	if i <= top:
+		return float(notes[i])
+	var turn := [top - 2, top, top - 1, top - 3, top - 1, top]
+	return float(notes[clampi(turn[(i - top - 1) % turn.size()], 0, top)])
+
+
+## Time of a QUICK skip, for a skip that would normally take hop seconds (base = the rhythm's
+## base skip time, which sets the tempo)
+static func quick_hop_time(hop: float, base: float) -> float:
+	var k := clampf((START_HOP - base) / (START_HOP - FLOOR_HOP), 0.0, 1.0)
+	var t := hop * lerpf(BREAK_QUICK, BREAK_QUICK_FAST, k)
+	return maxf(t, minf(QUICK_FLOOR, hop * QUICK_RATIO_MAX))
+
+
+## Share of rhythm breaks that are QUICK at this tempo (base skip time): half of them while the
+## rhythm is slow, fading to none once a fair QUICK skip no longer fits
+static func quick_share(base: float) -> float:
+	var cutoff := QUICK_FLOOR / QUICK_RATIO_MAX
+	return 0.5 * clampf((base - cutoff) / (QUICK_FADE_FROM - cutoff), 0.0, 1.0)
+
+
 func _near_window() -> float:
 	var w := maxf(NEAR_WINDOW_MIN, NEAR_WINDOW - NEAR_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
 	if adaptive_on and state == State.FLYING:
@@ -1774,9 +1828,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 	else:
 		combo = 0
 		near_streak += 1
-		if energy >= ENERGY_SHOW and not energy_risk:
-			# One slip only puts the flight meter at risk; it keeps its charge
+		if energy >= ENERGY_SHOW and not energy_saved:
+			# The bar's one forgiven slip: it only goes at risk and keeps its charge
 			energy_risk = true
+			energy_saved = true
 			pass  # the FLY gauge itself turns red and says AT RISK
 		else:
 			_energy_lost()
@@ -1811,13 +1866,23 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if adaptive_on:
 		hop_time *= float(adaptive.levers["speed"])
 	var rf := _rhythm_events(launch, perfect)
-	hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
+	if rhythm_break < 0:
+		hop_time = quick_hop_time(hop_time, cur_base_hop)
+	else:
+		hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
 	hop_speed *= float(DRAG[near_streak])
 	hop_height = maxf(MIN_HOP_HEIGHT, HEIGHT_K * hop_time * hop_time)
 	if perfect:
 		hop_height *= 1.3
 	hop_height *= float(HEAVY_HEIGHT[near_streak])
+	# Presentation only: the arc clears the obstacle (high over a LONG one, flat under a QUICK one)
+	if rhythm_break != 0 and is_instance_valid(break_obstacle):
+		var arc := maxf(0.5, float(feel["arc"]))
+		if rhythm_break > 0:
+			hop_height = maxf(hop_height, (break_obstacle.clear_height() + LONG_CLEAR) / arc)
+		else:
+			hop_height = minf(hop_height, (break_obstacle.gap_height() - QUICK_CLEAR) / arc)
 	cur_event = ""
 	if landed_flight:
 		cur_event = "after_flight"
@@ -1839,6 +1904,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		breather_left -= 1
 	hop_from = at
 	hop_to_x = at.x + hop_speed * hop_time
+	_place_break_obstacle()
 	hop_t = clampf(leftover, 0.0, 0.05)
 	pending = Grade.NONE
 	in_contact = false
@@ -1860,8 +1926,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		zoom_punch = 0.05
 		flash_alpha = 0.18
 		_shake(0.28 * float(feel["shake"]))
-		var step: int = COMBO_STEPS[clampi(combo - 1, 0, COMBO_STEPS.size() - 1)]
-		_play_thr("perfect", pow(2.0, step / 12.0))
+		_play_thr("perfect", pow(2.0, perfect_note(feel, combo) / 12.0))
 		Input.vibrate_handheld(35)
 		if launch:
 			_start_flight(gained)
@@ -1930,6 +1995,9 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			_end_gust()
 		rush.abort(speed_level, rush_lever)
 		rushing = false
+		# A long flight sails right over a pending obstacle: no break
+		pending_break = 0
+		break_obstacle = null
 		return 1.0
 	var calm := breather_left == 0 and near_streak < 2
 	var test := 1.0 if rhythm_test else 0.0
@@ -1943,6 +2011,11 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 	var break_cooldown := maxi(4, BREAK_COOLDOWN - late / 2)
 	# RUSH: warning hop (orange streaks), up to 6 quicker skips worth double, then a short breather
 	var r: Dictionary = rush.step(perfect, near_streak < 2, gust_left > 0 or breather_left > 0, skips, speed_level, rush_lever)
+	if pending_break != 0 and String(r["event"]) == "warn":
+		# The break promised by the obstacle comes first; the RUSH warning waits one skip
+		rush.warn = false
+		rush.gap = 1
+		r = {"factor": 1.0, "event": ""}
 	rushing = rush.active
 	match String(r["event"]):
 		"start":
@@ -1966,9 +2039,20 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 		"over":
 			# The dots running out already say it: no message
 			_hide_rush_tag()
+	if pending_break != 0:
+		# The break that was shown one skip ago (its obstacle is on screen now)
+		rhythm_break = pending_break
+		pending_break = 0
+		break_cool = 0
+		return BREAK_LONG if rhythm_break > 0 else 1.0
 	if rush.busy():
 		# No gusts or breaks around a RUSH
 		return float(r["factor"])
+	if force_break != 0 and calm and gust_left == 0:
+		pending_break = force_break
+		force_break = 0
+		_spawn_break_obstacle(pending_break)
+		return 1.0
 	if gust_left == 0 and calm and (speed_level >= GUST_FROM or rhythm_test) and gust_cool >= gust_cooldown \
 			and break_cool >= 2 and randf() < maxf(gust_chance, test):
 		_start_gust()
@@ -1982,13 +2066,107 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 	if calm and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= break_cooldown \
 			and randf() < maxf((BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM)) * ev, test):
 		break_cool = 0
-		rhythm_break = 1 if randf() < 0.5 else -1
+		# QUICK gets rarer as the tempo rises (and stops once it would be too fast to be fair)
+		var qs := quick_share(base_hop_time(skips + 1))
+		var wq := 1.0
+		var wl := 1.0
 		if adaptive_on:
 			# Hidden: the adaptive system may lean the type toward this player's fair challenges
 			var w: Dictionary = adaptive.event_weights()
-			rhythm_break = -1 if randf() < float(w["break_quick"]) / (float(w["break_quick"]) + float(w["break_long"])) else 1
-		return BREAK_LONG if rhythm_break > 0 else BREAK_QUICK
+			wq = float(w["break_quick"])
+			wl = float(w["break_long"])
+		var pq := wq * qs / maxf(0.0001, wq * qs + wl * (1.0 - qs))
+		# Decided now for the NEXT hop: its obstacle shows up one skip ahead
+		pending_break = -1 if randf() < pq else 1
+		_spawn_break_obstacle(pending_break)
 	return 1.0
+
+
+## Puts the obstacle for a break that comes on the NEXT hop into the world (one skip ahead).
+## kind: 1 = LONG (on the water), -1 = QUICK (overhead). Its spot is set by _place_break_obstacle.
+func _spawn_break_obstacle(kind: int) -> void:
+	var k := "long" if kind > 0 else "quick"
+	var bag: Array = obstacle_bags[k]
+	var ids: Array = Obstacles.for_theme(String(theme_cfg["id"]), k)
+	# Take turns through the map's obstacles (shuffled), never the same one twice in a row
+	bag = bag.filter(func(i): return i in ids)
+	if bag.is_empty():
+		var last: String = obstacle_bags.get("last_" + k, "")
+		bag = ids.duplicate()
+		for i in range(bag.size() - 1, 0, -1):
+			var j := fx_rng.randi_range(0, i)
+			var tmp = bag[i]
+			bag[i] = bag[j]
+			bag[j] = tmp
+		if bag.size() > 1 and bag[0] == last:
+			bag.append(bag.pop_front())
+	var id: String = bag.pop_front()
+	obstacle_bags[k] = bag
+	obstacle_bags["last_" + k] = id
+	var o := ObstacleScript.new()
+	o.position = Vector2(stone.position.x + VIEW_W, WATER_Y)
+	o.setup(id, fx_rng.randf() * TAU)
+	o.stone = stone
+	o.reacted.connect(_on_obstacle_reacted)
+	world.add_child(o)
+	# Behind the stone and its trail, above the water
+	world.move_child(o, water.get_index() + 1)
+	obstacles.append(o)
+	break_obstacle = o
+
+
+## Keeps the break obstacle at the middle of its hop. One skip ahead the hop is predicted (a clean
+## skip); when the break hop starts, the spot is exact and the obstacle glides there.
+func _place_break_obstacle() -> void:
+	if not is_instance_valid(break_obstacle):
+		return
+	var x := 0.0
+	if pending_break != 0:
+		var n := skips + 1
+		var t := base_hop_time(n)
+		if adaptive_on:
+			t *= float(adaptive.levers["speed"])
+		var base := t
+		t = t * BREAK_LONG if pending_break > 0 else quick_hop_time(t, base)
+		var speed := minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * n))
+		x = hop_to_x + speed * t * 0.5
+	elif rhythm_break != 0:
+		x = (hop_from.x + hop_to_x) * 0.5
+		# Done with it: the next break gets its own
+		break_obstacle.target_x = x
+		break_obstacle = null
+		return
+	else:
+		break_obstacle = null
+		return
+	break_obstacle.target_x = x
+	if not break_obstacle.placed:
+		break_obstacle.placed = true
+		break_obstacle.position.x = x
+
+
+func _on_obstacle_reacted(o: Node2D) -> void:
+	if o.kind == "long":
+		_ripple(Vector2(o.position.x, WATER_Y), 0.7, 2, true)
+
+
+## Ropes reach the top of the screen; obstacles far behind the camera are freed
+func _update_obstacles() -> void:
+	buoys.avoid = obstacles.filter(func(o): return is_instance_valid(o)).map(func(o): return o.target_x)
+	if obstacles.is_empty():
+		return
+	var h := get_viewport().get_visible_rect().size.y
+	var top := cam.position.y - h * 0.5 / cam.zoom.y - 40.0
+	for o in obstacles.duplicate():
+		if not is_instance_valid(o):
+			obstacles.erase(o)
+		elif o.position.x < cam.position.x - VIEW_W:
+			obstacles.erase(o)
+			if o == break_obstacle:
+				break_obstacle = null
+			o.queue_free()
+		else:
+			o.top_y = top
 
 
 ## Optional art ui_rush_escaped: a small burst over the stone when a RUSH is escaped
@@ -2070,6 +2248,7 @@ func _start_flight(gained: int) -> void:
 	_play("throw", 0.7)
 	Input.vibrate_handheld(90)
 	energy_risk = false
+	energy_saved = false
 	var tw := create_tween()
 	tw.tween_property(fly_meter, "scale", Vector2(1.5, 1.5), 0.12)
 	tw.tween_property(fly_meter, "modulate:a", 0.0, 0.3)
@@ -2091,6 +2270,7 @@ func _end_flight() -> void:
 
 func _energy_lost() -> void:
 	energy_risk = false
+	energy_saved = false
 	if not energy_shown:
 		return
 	energy_shown = false
@@ -2182,6 +2362,8 @@ func _sink(msg: String) -> void:
 	cue.danger = false
 	cue.special = Color(0, 0, 0, 0)
 	rhythm_break = 0
+	pending_break = 0
+	break_obstacle = null
 	rushing = false
 	rush.abort(speed_level, 0.0)
 	_hide_rush_tag()
@@ -2190,6 +2372,7 @@ func _sink(msg: String) -> void:
 	energy = 0
 	energy_shown = false
 	energy_risk = false
+	energy_saved = false
 	fly_meter.visible = false
 	if flying_long:
 		_end_flight()
@@ -2239,6 +2422,7 @@ func _process(delta: float) -> void:
 		ghost.skips_left = 99.0
 	_update_cue()
 	_update_camera(real_dt)
+	_update_obstacles()
 	_update_hud(real_dt)
 
 
@@ -2332,6 +2516,10 @@ func _update_camera(real_dt: float) -> void:
 	var target_x := START_POS.x + VIEW_W * 0.25
 	if state != State.READY:
 		target_x = maxf(target_x, stone.position.x + VIEW_W * 0.15)
+		# Look a little further ahead while an obstacle is coming, so it is on screen a skip early
+		if is_instance_valid(break_obstacle) and pending_break != 0:
+			var want: float = break_obstacle.target_x + break_obstacle.half_width() - VIEW_W * 0.5 + 30.0
+			target_x = clampf(want, target_x, stone.position.x + VIEW_W * 0.27)
 	cam.position.x = lerpf(cam.position.x, target_x, minf(1.0, 10.0 * real_dt))
 	# Long flight: pull back to show the scenery, come back in before the landing tap
 	var fk := 1.0 if flying_long and _time_to_touchdown() > 0.75 else 0.0
@@ -2860,6 +3048,12 @@ func _reset() -> void:
 	cue.danger = false
 	cue.special = Color(0, 0, 0, 0)
 	rhythm_break = 0
+	pending_break = 0
+	break_obstacle = null
+	for o in obstacles:
+		if is_instance_valid(o):
+			o.queue_free()
+	obstacles.clear()
 	break_cool = BREAK_COOLDOWN
 	gust_left = 0
 	gust_dir = 0
@@ -2881,6 +3075,7 @@ func _reset() -> void:
 	flying_long = false
 	energy_shown = false
 	energy_risk = false
+	energy_saved = false
 	fly_meter.visible = false
 	trail.width = 12.0
 	if wings:

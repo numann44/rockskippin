@@ -16,6 +16,9 @@ var water_color := Color("#4f9ea6")
 ## Record distance in meters (0 = no record yet)
 var record_m := 0
 var font: Font
+## World x of obstacles: no buoy is drawn this close to one, so they never overlap
+var avoid: Array = []
+const AVOID_DIST := 170.0
 var _time := 0.0
 
 
@@ -36,6 +39,8 @@ func _draw() -> void:
 		if record_m > 0 and absi(m - record_m) * px_per_meter < 120.0:
 			continue
 		var x := start_x + i * spacing
+		if _blocked(x):
+			continue
 		var bob := sin(_time * 2.0 + i) * 3.0
 		var s := 56.0
 		if tex:
@@ -45,7 +50,7 @@ func _draw() -> void:
 		draw_string(f, Vector2(x - 40, lane_y - 52.0 + bob), "%d m" % m, HORIZONTAL_ALIGNMENT_CENTER, 80, 17, Color(1, 1, 1, 0.5))
 	if record_m > 0:
 		var rx := start_x + record_m * px_per_meter
-		if absf(rx - view_center_x) < 900.0:
+		if absf(rx - view_center_x) < 900.0 and not _blocked(rx):
 			var bob := sin(_time * 2.4) * 3.0
 			var s := 62.0
 			var t := record_tex if record_tex else tex
@@ -54,3 +59,10 @@ func _draw() -> void:
 			else:
 				draw_circle(Vector2(rx, lane_y + bob - 10.0), 14.0, Color("#ffd166"))
 			draw_string(f, Vector2(rx - 50, lane_y - 58.0 + bob), "BEST", HORIZONTAL_ALIGNMENT_CENTER, 100, 20, Color("#ffd166"))
+
+
+func _blocked(x: float) -> bool:
+	for a in avoid:
+		if absf(x - float(a)) < AVOID_DIST:
+			return true
+	return false

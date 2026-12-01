@@ -333,6 +333,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var near_streak := 0
 	var energy := 0
 	var energy_risk := false
+	var energy_saved := false
 	# Same RUSH rules as the game
 	var rush = RushScript.new()
 	rush.rng.seed = rng.randi()
@@ -382,12 +383,14 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		else:
 			combo = 0
 			near_streak += 1
-			# Same grace as the game: the first slip with the flight meter showing only puts it at risk
-			if energy >= Main.ENERGY_SHOW and not energy_risk:
+			# Same grace as the game: one forgiven slip per bar (only puts it at risk), the next one empties it
+			if energy >= Main.ENERGY_SHOW and not energy_saved:
 				energy_risk = true
+				energy_saved = true
 			else:
 				energy = 0
 				energy_risk = false
+				energy_saved = false
 		var mult := 1
 		for st in Main.MULT_STEPS:
 			if combo >= int(st):
@@ -403,6 +406,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 			if energy >= Main.ENERGY_FULL:
 				gained += Main.FLIGHT_BONUS * mult
 				energy = 0
+				energy_saved = false
 			tc += 1
 			if tc >= Main.PERFECT_TIGHTEN_EVERY:
 				tc = 0
@@ -430,10 +434,17 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		elif rng.randf() < ev_chance:
 			var ew: Dictionary = ad.event_weights() if enabled else {"break_long": 1.0, "break_quick": 1.0, "tailwind": 1.0, "headwind": 1.0}
 			if rng.randf() < 0.5:
-				event = "break_quick" if rng.randf() < float(ew["break_quick"]) / (float(ew["break_quick"]) + float(ew["break_long"])) else "break_long"
+				# Same split as the game: QUICK gets rarer with tempo and stops at top tempo
+				var qs := Main.quick_share(base_hop)
+				var wq := float(ew["break_quick"]) * qs
+				var wl := float(ew["break_long"]) * (1.0 - qs)
+				event = "break_quick" if rng.randf() < wq / maxf(0.0001, wq + wl) else "break_long"
 			else:
 				event = "tailwind" if rng.randf() < float(ew["tailwind"]) / (float(ew["tailwind"]) + float(ew["headwind"])) else "headwind"
-			hop *= {"break_long": 1.6, "break_quick": 0.62, "tailwind": 0.82, "headwind": 1.22}[event]
+			if event == "break_quick":
+				hop = Main.quick_hop_time(hop, base_hop)
+			else:
+				hop *= {"break_long": Main.BREAK_LONG, "tailwind": Main.GUST_TAIL, "headwind": Main.GUST_HEAD}[event]
 		hop *= float(lv["speed"])
 		if enabled:
 			ad.step(score, win)

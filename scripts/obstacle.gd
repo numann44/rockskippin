@@ -1,0 +1,259 @@
+extends Node2D
+## One LONG or QUICK obstacle in the world (see scripts/obstacles.gd). The node sits on the water
+## line at the middle of the break hop. It idles (bob, sway or hover), reacts once as the stone
+## passes (swaps to its _react frame and gets a springy nudge) and is freed by main.gd once it is
+## far behind the camera. It never touches gameplay.
+
+const Obstacles := preload("res://scripts/obstacles.gd")
+const Art := preload("res://scripts/art.gd")
+const OUTLINE := Color("#2b2235")
+## Plain placeholder colors (until the pack 9 art arrives)
+const PH_FILL := Color("#b9b0c6")
+const PH_SHADE := Color("#988fa8")
+
+signal reacted(obstacle: Node2D)
+
+var id := ""
+var kind := "long"
+var hang := false
+## QUICK draw scale (some small critters are drawn a bit bigger, see obstacles.gd "scale")
+var qscale := 0.4
+var tex: Texture2D
+var react_tex: Texture2D
+var rope_tex: Texture2D
+## Older obstacle art used for LONG until pack 9 arrives, with its alpha box
+var fb_tex: Texture2D
+var fb_box: Array = []
+## The stone (to react when it passes) and the world y of the top of the screen (ropes reach it)
+var stone: Node2D
+var top_y := -900.0
+## Where it should sit; it glides there when main.gd corrects the spot
+var target_x := 0.0
+var reacted_once := false
+## False until main.gd first sets its spot (then it jumps there instead of gliding)
+var placed := false
+
+var _t := 0.0
+var _intro := 0.0
+var _react_t := 0.0
+## Springs: angle (rad) and vertical offset (px)
+var _ang := 0.0
+var _ang_v := 0.0
+var _off := 0.0
+var _off_v := 0.0
+var _phase := 0.0
+
+
+func setup(obstacle_id: String, phase: float) -> void:
+	id = obstacle_id
+	var cfg: Dictionary = Obstacles.ALL[id]
+	kind = cfg["kind"]
+	hang = bool(cfg.get("hang", false))
+	qscale = Obstacles.QUICK_SCALE * float(cfg.get("scale", 1.0))
+	tex = Art.tex(id)
+	react_tex = Art.tex(id + "_react")
+	rope_tex = Art.tex(id + "_rope") if hang else null
+	if kind == "long" and tex == null:
+		var fb := String(cfg.get("fallback", ""))
+		fb_tex = Art.tex(fb) if fb != "" else null
+		fb_box = Obstacles.FALLBACK_BOX.get(fb, [])
+	_phase = phase
+	target_x = position.x
+
+
+## Height of its highest point above the water (world units): a LONG arc must clear it
+func clear_height() -> float:
+	if kind != "long":
+		return 0.0
+	if tex:
+		# The art's real highest point (idle or reaction frame), never above the LONG_TOP limit
+		var top := maxf(Obstacles.LONG_TOP, minf(_art_top(tex), _art_top(react_tex) if react_tex else 9999.0))
+		return (Obstacles.LONG_WATERLINE - top) * Obstacles.LONG_SCALE
+	if fb_tex and fb_box.size() == 4:
+		var s := _fb_scale()
+		return (_fb_waterline() - float(fb_box[1])) * s
+	return 70.0
+
+
+## Free space under it above the water (world units): a QUICK hop must stay below this
+func gap_height() -> float:
+	return Obstacles.QUICK_GAP
+
+
+## Half its width (world units), for keeping it clear of the landing ring
+func half_width() -> float:
+	if kind == "long":
+		return 0.45 * Obstacles.LONG_CANVAS.x * Obstacles.LONG_SCALE
+	return 0.32 * Obstacles.QUICK_CANVAS.x * qscale
+
+
+static var _rects := {}
+
+
+## Opaque area of a texture (pixels), measured once
+static func _used(t: Texture2D) -> Rect2:
+	var key := t.resource_path
+	if not _rects.has(key):
+		var img := t.get_image()
+		if img == null:
+			_rects[key] = Rect2(0, Obstacles.LONG_TOP, 1, Obstacles.QUICK_BOTTOM - Obstacles.LONG_TOP)
+		else:
+			if img.is_compressed():
+				img.decompress()
+			_rects[key] = Rect2(img.get_used_rect())
+	return _rects[key]
+
+
+static func _art_top(t: Texture2D) -> float:
+	return _used(t).position.y
+
+
+## Lowest opaque row of a QUICK obstacle (idle or reaction frame), at most the QUICK_BOTTOM limit
+func _art_bottom() -> float:
+	if tex == null:
+		return Obstacles.QUICK_BOTTOM
+	var b := _used(tex).end.y
+	if react_tex:
+		b = maxf(b, _used(react_tex).end.y)
+	return minf(b, Obstacles.QUICK_BOTTOM)
+
+
+## How far the QUICK canvas' bottom edge sits above the water, so the art's lowest point is at QUICK_GAP
+func _lift() -> float:
+	return Obstacles.QUICK_GAP - (Obstacles.QUICK_CANVAS.y - _art_bottom()) * qscale
+
+
+func _fb_scale() -> float:
+	var w := float(fb_box[2]) - float(fb_box[0])
+	var h := _fb_waterline() - float(fb_box[1])
+	return minf(230.0 / w, 125.0 / h)
+
+
+## The older art has no waterline: cut its bottom 12% off as if it sits in the water
+func _fb_waterline() -> float:
+	return float(fb_box[3]) - 0.12 * (float(fb_box[3]) - float(fb_box[1]))
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_intro = minf(1.0, _intro + delta / 0.45)
+	position.x = lerpf(position.x, target_x, minf(1.0, 8.0 * delta))
+	if _react_t > 0.0:
+		_react_t -= delta
+	if not reacted_once and stone and stone.position.x > position.x - half_width() * 0.6:
+		react()
+	# Springs back to rest
+	_ang_v += (-70.0 * _ang - 5.0 * _ang_v) * delta
+	_ang += _ang_v * delta
+	_off_v += (-90.0 * _off - 9.0 * _off_v) * delta
+	_off += _off_v * delta
+	queue_redraw()
+
+
+func react() -> void:
+	reacted_once = true
+	_react_t = 0.85
+	if kind == "long":
+		_off_v += 70.0
+		_ang_v += 0.9
+	elif hang:
+		_ang_v -= 1.6
+	else:
+		_off_v -= 260.0
+	reacted.emit(self)
+
+
+func _draw() -> void:
+	var e := _intro
+	var pop := 1.0 + 0.6 * (1.0 - e) * (1.0 - e)
+	var a := clampf(e * 2.0, 0.0, 1.0)
+	var col := Color(1, 1, 1, a)
+	var face := react_tex if _react_t > 0.0 and react_tex else tex
+	# Placeholders show the reaction as a small squash
+	var squash := 1.0 - 0.12 * clampf(_react_t / 0.85, 0.0, 1.0) if face == tex and _react_t > 0.0 else 1.0
+	if kind == "long":
+		_draw_long(face, col, e, squash)
+	elif hang:
+		_draw_hang(face, col, e, squash)
+	else:
+		_draw_hover(face, col, e, pop, squash)
+
+
+func _draw_long(face: Texture2D, col: Color, e: float, squash: float) -> void:
+	# Rises out of the water as it appears, then bobs and rocks gently
+	var rise := (1.0 - e) * (1.0 - e) * 60.0
+	var bob := sin(_t * 1.7 + _phase) * 2.5 + _off + rise
+	var rot := sin(_t * 1.1 + _phase) * 0.025 + _ang * 0.05
+	draw_set_transform(Vector2(0, bob), rot, Vector2(1.0 / squash, squash))
+	if face:
+		var s := Obstacles.LONG_SCALE
+		var src := Rect2(0, 0, Obstacles.LONG_CANVAS.x, Obstacles.LONG_WATERLINE)
+		var dst := Rect2(-src.size.x * s / 2.0, -src.size.y * s + 3.0, src.size.x * s, src.size.y * s)
+		draw_texture_rect_region(face, dst, src, col)
+	elif fb_tex and fb_box.size() == 4:
+		var s := _fb_scale()
+		var wl := _fb_waterline()
+		var src := Rect2(0, 0, float(fb_tex.get_width()), wl)
+		var cx := (float(fb_box[0]) + float(fb_box[2])) / 2.0
+		var dst := Rect2(-cx * s, -wl * s + 3.0, src.size.x * s, wl * s)
+		draw_texture_rect_region(fb_tex, dst, src, col)
+	else:
+		# Plain hump
+		var pts := PackedVector2Array()
+		for i in 17:
+			var u := float(i) / 16.0
+			pts.append(Vector2(lerpf(-90.0, 90.0, u), -sin(u * PI) * 64.0))
+		draw_colored_polygon(pts, Color(PH_FILL, col.a))
+		draw_polyline(pts, Color(OUTLINE, col.a), 5.0, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_hang(face: Texture2D, col: Color, e: float, squash: float) -> void:
+	var s := qscale
+	var drop := -(1.0 - e) * (1.0 - e) * 140.0
+	var canvas_h := Obstacles.QUICK_CANVAS.y * s
+	var attach := Vector2(0, -canvas_h - _lift() + drop)
+	var ang := sin(_t * 1.3 + _phase) * 0.035 + _ang * 0.25
+	# The rope repeats up to the top of the screen (it does not swing; only the object does)
+	if rope_tex:
+		var rw := Obstacles.ROPE_SIZE.x * s
+		var rh := Obstacles.ROPE_SIZE.y * s
+		var y := attach.y - rh
+		while y + rh > top_y:
+			draw_texture_rect(rope_tex, Rect2(-rw / 2.0, y, rw, rh), false, col)
+			y -= rh
+	elif face == null:
+		draw_line(Vector2(0, top_y), attach, Color(OUTLINE, col.a), 3.0, true)
+	draw_set_transform(attach, ang, Vector2(1.0, squash))
+	if face:
+		var w := Obstacles.QUICK_CANVAS.x * s
+		draw_texture_rect(face, Rect2(-w / 2.0, 0, w, canvas_h), false, col)
+	else:
+		# Plain line down to a round body; its bottom stays above the gap
+		var body_bottom := canvas_h - (Obstacles.QUICK_CANVAS.y - Obstacles.QUICK_BOTTOM) * s
+		var c := Vector2(0, body_bottom - 36.0)
+		draw_line(Vector2.ZERO, c, Color(OUTLINE, col.a), 3.0, true)
+		draw_circle(c, 33.0, Color(OUTLINE, col.a))
+		draw_circle(c, 29.0, Color(PH_FILL, col.a))
+		draw_circle(c + Vector2(8, 9), 15.0, Color(PH_SHADE, col.a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_hover(face: Texture2D, col: Color, e: float, pop: float, squash: float) -> void:
+	var s := qscale
+	var bob := Vector2(sin(_t * 1.3 + _phase) * 4.0, sin(_t * 2.4 + _phase) * 5.0 + _off)
+	var canvas_h := Obstacles.QUICK_CANVAS.y * s
+	var mid := Vector2(0, -canvas_h * 0.5 - _lift()) + bob
+	draw_set_transform(mid, _ang * 0.1, Vector2(pop, pop * squash))
+	if face:
+		var w := Obstacles.QUICK_CANVAS.x * s
+		draw_texture_rect(face, Rect2(-w / 2.0, -canvas_h * 0.5, w, canvas_h), false, col)
+	else:
+		# Three plain round flyers above the gap
+		var low := canvas_h * 0.5 - (Obstacles.QUICK_CANVAS.y - Obstacles.QUICK_BOTTOM) * s
+		for p in [Vector2(-52, low - 22), Vector2(0, low - 64), Vector2(54, low - 30)]:
+			var q: Vector2 = p + Vector2(0, sin(_t * 5.0 + p.x) * 3.0)
+			draw_circle(q, 19.0, Color(OUTLINE, col.a))
+			draw_circle(q, 15.0, Color(PH_FILL, col.a))
+			draw_circle(q + Vector2(-8, -15), 9.0, Color(Color.WHITE, 0.55 * col.a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
