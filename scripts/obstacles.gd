@@ -27,7 +27,8 @@ const QUICK_SCALE := 0.55
 ## QUICK art is lifted so its lowest point sits this high above the water (world units)
 const QUICK_GAP := 92.0
 
-## kind: "long" or "quick"; hang: true when it hangs from a rope/branch (QUICK only)
+## kind: "long" or "quick"; hang: true when it hangs from a rope/branch (QUICK only);
+## scale: QUICK only, draws a small critter bigger (it grows upward, the gap under it stays)
 const ALL := {
 	"obs_log": {"kind": "long", "fallback": "obstacle_log"},
 	"obs_lilypads": {"kind": "long", "fallback": "obstacle_croc"},
@@ -45,8 +46,8 @@ const ALL := {
 	"obs_wafer_raft": {"kind": "long", "fallback": "obstacle_log"},
 	"obs_marshmallow_ducks": {"kind": "long", "fallback": "obstacle_rock"},
 	"obs_willow": {"kind": "quick", "hang": true},
-	"obs_spider": {"kind": "quick", "hang": true},
-	"obs_dragonflies": {"kind": "quick", "hang": false},
+	"obs_spider": {"kind": "quick", "scale": 1.3, "hang": true},
+	"obs_dragonflies": {"kind": "quick", "scale": 1.2, "hang": false},
 	"obs_birdfeeder": {"kind": "quick", "hang": true},
 	"obs_monkey": {"kind": "quick", "hang": true},
 	"obs_parrot_swing": {"kind": "quick", "hang": true},
@@ -54,11 +55,11 @@ const ALL := {
 	"obs_snow_sprites": {"kind": "quick", "hang": false},
 	"obs_ember_bat": {"kind": "quick", "hang": true},
 	"obs_cinder_moths": {"kind": "quick", "hang": false},
-	"obs_gummy_worm": {"kind": "quick", "hang": true},
+	"obs_gummy_worm": {"kind": "quick", "scale": 1.25, "hang": true},
 	"obs_candy_bees": {"kind": "quick", "hang": false},
 	"obs_mini_ufo": {"kind": "quick", "hang": false},
 	"obs_space_jelly": {"kind": "quick", "hang": false},
-	"obs_marshmallow_hook": {"kind": "quick", "hang": true},
+	"obs_marshmallow_hook": {"kind": "quick", "scale": 1.25, "hang": true},
 	"obs_sprinkle_birds": {"kind": "quick", "hang": false},
 }
 

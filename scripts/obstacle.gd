@@ -16,6 +16,8 @@ signal reacted(obstacle: Node2D)
 var id := ""
 var kind := "long"
 var hang := false
+## QUICK draw scale (some small critters are drawn a bit bigger, see obstacles.gd "scale")
+var qscale := 0.4
 var tex: Texture2D
 var react_tex: Texture2D
 var rope_tex: Texture2D
@@ -47,6 +49,7 @@ func setup(obstacle_id: String, phase: float) -> void:
 	var cfg: Dictionary = Obstacles.ALL[id]
 	kind = cfg["kind"]
 	hang = bool(cfg.get("hang", false))
+	qscale = Obstacles.QUICK_SCALE * float(cfg.get("scale", 1.0))
 	tex = Art.tex(id)
 	react_tex = Art.tex(id + "_react")
 	rope_tex = Art.tex(id + "_rope") if hang else null
@@ -81,7 +84,7 @@ func gap_height() -> float:
 func half_width() -> float:
 	if kind == "long":
 		return 0.45 * Obstacles.LONG_CANVAS.x * Obstacles.LONG_SCALE
-	return 0.32 * Obstacles.QUICK_CANVAS.x * Obstacles.QUICK_SCALE
+	return 0.32 * Obstacles.QUICK_CANVAS.x * qscale
 
 
 static var _rects := {}
@@ -117,7 +120,7 @@ func _art_bottom() -> float:
 
 ## How far the QUICK canvas' bottom edge sits above the water, so the art's lowest point is at QUICK_GAP
 func _lift() -> float:
-	return Obstacles.QUICK_GAP - (Obstacles.QUICK_CANVAS.y - _art_bottom()) * Obstacles.QUICK_SCALE
+	return Obstacles.QUICK_GAP - (Obstacles.QUICK_CANVAS.y - _art_bottom()) * qscale
 
 
 func _fb_scale() -> float:
@@ -206,7 +209,7 @@ func _draw_long(face: Texture2D, col: Color, e: float, squash: float) -> void:
 
 
 func _draw_hang(face: Texture2D, col: Color, e: float, squash: float) -> void:
-	var s := Obstacles.QUICK_SCALE
+	var s := qscale
 	var drop := -(1.0 - e) * (1.0 - e) * 140.0
 	var canvas_h := Obstacles.QUICK_CANVAS.y * s
 	var attach := Vector2(0, -canvas_h - _lift() + drop)
@@ -237,7 +240,7 @@ func _draw_hang(face: Texture2D, col: Color, e: float, squash: float) -> void:
 
 
 func _draw_hover(face: Texture2D, col: Color, e: float, pop: float, squash: float) -> void:
-	var s := Obstacles.QUICK_SCALE
+	var s := qscale
 	var bob := Vector2(sin(_t * 1.3 + _phase) * 4.0, sin(_t * 2.4 + _phase) * 5.0 + _off)
 	var canvas_h := Obstacles.QUICK_CANVAS.y * s
 	var mid := Vector2(0, -canvas_h * 0.5 - _lift()) + bob
