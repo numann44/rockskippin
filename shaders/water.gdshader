@@ -12,6 +12,8 @@ uniform vec2 rect_size = vec2(120000.0, 1400.0);
 uniform float surface_offset = 6.0;
 uniform float wave_amp = 1.0;
 uniform float glow = 0.0;
+// Fades the whole liquid in when the background changes
+uniform float opacity = 1.0;
 
 void fragment() {
 	vec2 p = UV * rect_size;
@@ -50,5 +52,5 @@ void fragment() {
 	col = mix(col, foam_color.rgb, foam);
 	col = mix(col, base_color.rgb * 0.55, outline * 0.6);
 
-	COLOR = vec4(col, 1.0);
+	COLOR = vec4(col, opacity);
 }

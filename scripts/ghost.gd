@@ -48,8 +48,12 @@ func load_run() -> String:
 	return thr_id
 
 
-## Builds the faint stone from a throwable's look.
+## Builds the faint stone from a throwable's look. Called again, it only changes the look.
 func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
+	if body != null:
+		body.setup(cfg, side, spin)
+		tag.position = Vector2(-60, -body.display_size * 0.5 * LANE_SCALE - 34)
+		return
 	body = StoneScript.new()
 	body.setup(cfg, side, spin)
 	body.spin_speed = 26.0
