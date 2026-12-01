@@ -20,6 +20,12 @@ const GhostScript := preload("res://scripts/ghost.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
+## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
+## same name to replace one). A missing file falls back to the general sound.
+const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
+const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink"}
+## PERFECT streak climbs a major pentatonic scale (semitones), so the rhythm is audible
+const COMBO_STEPS := [0, 2, 4, 7, 9, 12]
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
 	"skip": preload("res://audio/skip.wav"),
@@ -189,6 +195,9 @@ static var adaptive: RefCounted = null
 
 var theme_cfg: Dictionary
 var thr: Dictionary
+## The current throwable's feel (presentational only, see scripts/throwables.gd) and sounds
+var feel: Dictionary
+var thr_sfx: Dictionary = {}
 var state: State = State.READY
 var paused := false
 var autoplay := false
@@ -211,6 +220,8 @@ var demo_end_t := 0.0
 var adaptive_on := false
 var adaptive_debug := false
 var adaptive_rng := RandomNumberGenerator.new()
+## Randomness for looks and sounds only, so presentation never shifts the gameplay random stream
+var fx_rng := RandomNumberGenerator.new()
 ## Base skip time and rhythm event of the current hop (for the profile's per-rhythm and per-event skill)
 var cur_base_hop := 0.82
 var cur_event := ""
@@ -300,6 +311,7 @@ var dot_tex: Texture2D
 var splash_tex: Texture2D
 var ring_tex: Texture2D
 var sparkle_tex: Texture2D
+var thin_ring_tex: Texture2D
 var puff_tex: Texture2D
 var sfx_players: Array[AudioStreamPlayer] = []
 
@@ -450,6 +462,7 @@ func _load_textures() -> void:
 	splash_tex = Art.tex("fx_splash")
 	ring_tex = Art.tex("fx_ripple_ring")
 	sparkle_tex = Art.tex("fx_sparkle")
+	thin_ring_tex = Art.tex("fx_ripple_thin")
 	puff_tex = Art.tex("fx_dust_puff")
 
 
@@ -595,9 +608,13 @@ func _build_world() -> void:
 	_refresh_ghost()
 
 	stone = StoneScript.new()
+	stone.dot_tex = dot_tex
+	stone.sparkle_tex = sparkle_tex
+	stone.fx_parent = world
 	var tid: String = thr["id"]
 	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
 	world.add_child(stone)
+	_load_thr_feel()
 
 	cam = Camera2D.new()
 	cam.zoom = Vector2(BASE_ZOOM, BASE_ZOOM)
@@ -1226,6 +1243,8 @@ func _change_throwable(step: int) -> void:
 	thr = Throwables.all()[throwable_index]
 	var tid: String = thr["id"]
 	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
+	_load_thr_feel()
+	_play_thr("skip", 1.0, -4.0)
 	_refresh_ghost()
 	var new_tex := Art.tex(tid)
 	if stone_tween:
@@ -1523,9 +1542,11 @@ func _throw() -> void:
 	if adaptive_debug:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
-	_play("throw")
-	_puff(stone.position)
-	_shake(0.12)
+	stone.idle = false
+	stone.on_throw()
+	_play_thr("throw")
+	_puff(stone.position, float(feel["puff"]))
+	_shake(0.12 * float(feel["shake"]))
 	Input.vibrate_handheld(15)
 
 
@@ -1599,6 +1620,7 @@ func _on_tap(sub_frame := true) -> void:
 		# Instant feedback that the tap was wasted: the stone flushes red and wobbles
 		stone.modulate = Color(1.0, 0.62, 0.6)
 		stone.spin_speed = 8.0
+		stone.on_doomed()
 		_play("near", 0.6, -5.0)
 		Input.vibrate_handheld(30)
 		return
@@ -1641,27 +1663,32 @@ func _update_flight(delta: float) -> void:
 			var dir := p - stone.position
 			stone.position = p
 			if dir.length() > 0.01:
-				stone.rotation = lerp_angle(stone.rotation, dir.angle() * 0.5, minf(1.0, 14.0 * delta))
-	var prev := trail.get_point_position(trail.get_point_count() - 1) if trail.get_point_count() > 0 else stone.position
-	trail.add_point(stone.position)
+				stone.rotation = lerp_angle(stone.rotation, dir.angle() * 0.5 * float(feel["tilt"]), minf(1.0, 14.0 * delta))
+	# Presentation only: the stone draws its own arc shape between the same contact points
+	stone.airborne = not in_contact and state == State.FLYING
+	stone.hop_u = clampf(hop_t / hop_time, 0.0, 1.0)
+	stone.hop_h = hop_height
+	var drawn: Vector2 = stone.drawn_position()
+	var prev: Vector2 = trail.get_point_position(trail.get_point_count() - 1) if trail.get_point_count() > 0 else drawn
+	trail.add_point(drawn)
 	while trail.get_point_count() > (40 if flying_long else 20):
 		trail.remove_point(0)
 	if flying_long:
 		flight_fx_t -= delta
 		if flight_fx_t <= 0.0:
 			flight_fx_t = 0.08
-			_sparkles(stone.position)
-	var vel := stone.position - prev
+			_sparkles(drawn)
+	var vel := drawn - prev
 	if flight_trail:
 		var target_a := 0.85 if flying_long else 0.0
 		flight_trail.modulate.a = move_toward(flight_trail.modulate.a, target_a, delta * 4.0)
-		flight_trail.position = stone.position
+		flight_trail.position = drawn
 		if vel.length() > 0.5:
 			flight_trail.rotation = vel.angle()
 	if wings:
 		wings.visible = flying_long
 		if flying_long:
-			wings.position = stone.position + Vector2(0, -6)
+			wings.position = drawn + Vector2(0, -6)
 			var flap := 0.85 + 0.15 * sin(ui_time * 22.0)
 			wings.scale = Vector2(0.42, 0.42 * flap)
 
@@ -1820,18 +1847,18 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# Juice
 	var strength := 1.0 if perfect else 0.6
 	# An EARLY tap splashes ahead of the stone, a LATE one behind it
-	_splash(at, strength, 0.0 if perfect else (1.0 if tap_early else -1.0))
-	_ripple(at, strength)
-	_squash()
+	_splash(at, strength * float(feel["splash"]), 0.0 if perfect else (1.0 if tap_early else -1.0), float(feel["drops"]))
+	_ripple(at, strength * float(feel["ripple"]), int(feel["rings"]), bool(feel["thin"]))
+	stone.on_skip(perfect, near_streak)
 	_pop(score_label, 1.35)
 	if perfect:
 		_sparkles(at)
 		_hitstop(0.05)
 		zoom_punch = 0.05
 		flash_alpha = 0.18
-		_shake(0.28)
-		_play("perfect", 1.0 + minf(combo - 1, 12) * 0.045)
-		_play("skip", 1.1)
+		_shake(0.28 * float(feel["shake"]))
+		var step: int = COMBO_STEPS[clampi(combo - 1, 0, COMBO_STEPS.size() - 1)]
+		_play_thr("perfect", pow(2.0, step / 12.0))
 		Input.vibrate_handheld(35)
 		if launch:
 			_start_flight(gained)
@@ -1852,9 +1879,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 		else:
 			_pop(mult_badge, 1.25)
 	else:
-		_shake(0.15)
-		_play("near", 1.08 if tap_early else 0.92)
-		_play("skip", 0.95)
+		_shake(0.15 * float(feel["shake"]))
+		_play("near", 1.08 if tap_early else 0.92, -3.0)
+		_play_thr("skip", fx_rng.randf_range(0.95, 1.03))
 		Input.vibrate_handheld(18)
 		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
 		# Drag: a short hitch, the stone dips and the water grabs it
@@ -2022,6 +2049,7 @@ func _end_gust() -> void:
 
 func _start_flight(gained: int) -> void:
 	flying_long = true
+	stone.flying_long = true
 	energy = 0
 	breather_left = BREATHER_HOPS
 	flight_fx_t = 0.0
@@ -2051,6 +2079,7 @@ func _start_flight(gained: int) -> void:
 
 func _end_flight() -> void:
 	flying_long = false
+	stone.flying_long = false
 	stone.spin_speed = 26.0
 	trail.width = 12.0
 	if wings:
@@ -2127,13 +2156,15 @@ func _sink(msg: String) -> void:
 	stone.position.y = maxf(stone.position.y, WATER_Y)
 	stone.z_index = -1
 	stone.spin_speed = 2.0
+	stone.airborne = false
+	stone.on_sink()
 	var at := Vector2(stone.position.x, WATER_Y)
-	_splash(at, 1.4)
-	_ripple(at, 1.3)
+	_splash(at, 1.4 * float(feel["splash"]), 0.0, float(feel["drops"]))
+	_ripple(at, 1.3 * float(feel["ripple"]), int(feel["rings"]) + 1, bool(feel["thin"]))
 	_bubbles(at)
-	_shake(0.55)
+	_shake(0.55 * clampf(float(feel["shake"]), 0.7, 1.3))
 	_start_slowmo(0.6, 0.35)
-	_play("sink")
+	_play_thr("sink")
 	Input.vibrate_handheld(80)
 	if msg != "":
 		_grade(msg, RED)
@@ -2161,8 +2192,7 @@ func _sink(msg: String) -> void:
 func _update_sink(delta: float) -> void:
 	sink_vel.x = move_toward(sink_vel.x, 0.0, 150.0 * delta)
 	stone.position += sink_vel * delta
-	stone.rotation += delta * 0.8
-	stone.modulate.a = maxf(0.0, stone.modulate.a - delta * 0.7)
+	# The stone draws its own way of going under (tilt, fade, floating...): see stone.gd
 	if trail.get_point_count() > 0:
 		trail.remove_point(0)
 	sink_timer -= delta
@@ -2437,6 +2467,32 @@ func _play(sound: String, pitch := 1.0, volume_db := 0.0) -> void:
 			return
 
 
+## Loads the current throwable's feel and its own sounds
+func _load_thr_feel() -> void:
+	var tid: String = thr["id"]
+	feel = Throwables.feel(tid)
+	thr_sfx.clear()
+	for kind in THR_SFX_KINDS:
+		var path := "res://audio/throwables/%s_%s.wav" % [tid, kind]
+		if ResourceLoader.exists(path):
+			thr_sfx[kind] = load(path)
+
+
+## Plays the current throwable's own sound (or the general one if it has none)
+func _play_thr(kind: String, pitch := 1.0, volume_db := 0.0) -> void:
+	var stream: AudioStream = thr_sfx.get(kind)
+	if stream == null:
+		_play(THR_SFX_FALLBACK[kind], pitch, volume_db)
+		return
+	for p in sfx_players:
+		if not p.playing:
+			p.stream = stream
+			p.pitch_scale = pitch
+			p.volume_db = volume_db
+			p.play()
+			return
+
+
 func _particles(pos: Vector2, tex: Texture2D) -> CPUParticles2D:
 	var p := CPUParticles2D.new()
 	p.position = pos
@@ -2462,7 +2518,7 @@ func _ramp(c: Color) -> Gradient:
 
 
 ## lean: 0 = under the stone, 1 = ahead of it (tapped EARLY), -1 = behind it (tapped LATE)
-func _splash(at: Vector2, strength: float, lean := 0.0) -> void:
+func _splash(at: Vector2, strength: float, lean := 0.0, drops_k := 1.0) -> void:
 	at.x += lean * 46.0
 	var splash_col: Color = theme_cfg["splash"]
 	if splash_tex:
@@ -2479,7 +2535,7 @@ func _splash(at: Vector2, strength: float, lean := 0.0) -> void:
 		tw.tween_property(spr, "frame", 7, 0.38)
 		tw.tween_callback(spr.queue_free)
 	var drops := _particles(at, dot_tex)
-	drops.amount = int(10 + 16 * strength)
+	drops.amount = maxi(4, int((10 + 16 * strength) * drops_k))
 	drops.lifetime = 0.7
 	drops.direction = Vector2(0.25 + 0.7 * lean, -1.0)
 	drops.spread = 40.0
@@ -2492,19 +2548,23 @@ func _splash(at: Vector2, strength: float, lean := 0.0) -> void:
 	_emit(drops)
 
 
-func _ripple(at: Vector2, strength: float) -> void:
+## rings: how many rings; thin: light throwables use the thin ring art (if present) and fainter rings
+func _ripple(at: Vector2, strength: float, rings := 2, thin := false) -> void:
 	if ring_tex == null:
 		return
-	for i in 2:
+	var tex := ring_tex
+	if thin and thin_ring_tex:
+		tex = thin_ring_tex
+	for i in rings:
 		var spr := Sprite2D.new()
-		spr.texture = ring_tex
+		spr.texture = tex
 		spr.position = at + Vector2(0, 3)
 		spr.scale = Vector2(0.06, 0.06)
-		spr.modulate = Color(theme_cfg["foam"], 0.9)
+		spr.modulate = Color(theme_cfg["foam"], 0.6 if thin and thin_ring_tex == null else 0.9)
 		spr.z_index = 1
 		world.add_child(spr)
 		var tw := create_tween()
-		var end := (0.3 + 0.2 * strength) * (1.0 - 0.35 * i)
+		var end := (0.3 + 0.2 * strength) * (1.0 - 0.3 * i)
 		tw.tween_interval(0.08 * i)
 		tw.tween_property(spr, "scale", Vector2(end, end), 0.8).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
@@ -2545,7 +2605,7 @@ func _bubbles(at: Vector2) -> void:
 	_emit(p)
 
 
-func _puff(at: Vector2) -> void:
+func _puff(at: Vector2, size_k := 1.0) -> void:
 	if puff_tex == null:
 		return
 	var spr := Sprite2D.new()
@@ -2555,15 +2615,9 @@ func _puff(at: Vector2) -> void:
 	spr.flip_h = true
 	world.add_child(spr)
 	var tw := create_tween()
-	tw.tween_property(spr, "scale", Vector2(0.4, 0.4), 0.4).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "scale", Vector2(0.4, 0.4) * size_k, 0.4).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(spr.queue_free)
-
-
-func _squash() -> void:
-	stone.scale = Vector2(1.35, 0.62)
-	var tw := create_tween()
-	tw.tween_property(stone, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func _pop(c: Control, amount: float) -> void:
@@ -2834,6 +2888,8 @@ func _reset() -> void:
 	stone.modulate = Color.WHITE
 	stone.z_index = 0
 	stone.spin_speed = 4.0
+	stone.reset_feel()
+	stone.idle = true
 	trail.clear_points()
 	ghost.stop()
 	cam.position = Vector2(START_POS.x + VIEW_W * 0.25, _cam_base_y())

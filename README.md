@@ -70,6 +70,14 @@ each run is endless and the goal is to beat your own best score. On the start sc
 a background and tap the stone to change what you throw (12 throwables). Backgrounds and throwables are
 skins only: they all play the same and share one best score.
 
+Each throwable still has its own character, purely in looks and sound (`scripts/throwables.gd`, "feel"):
+its own arc shape between the same contact times (the Grumpy Rock hops low and heavy, the frisbee hovers,
+the pancake floats and flops), squash and stretch, spin, wobble or tumble, splash and ripple size, little
+particles (cookie crumbs, pizza bits, hearts, notes, glints), camera shake, its own throw, skip, PERFECT and
+sink sounds (the PERFECT sound climbs a pentatonic scale with the streak) and its own way of going under at
+the end of a run. Hop timing, the PERFECT window, scoring and the adaptive system are identical for all of
+them; `tests/feel_timing_check.gd` proves it by playing the same seeded run with each throwable.
+
 ## Running
 
 1. Install [Godot 4](https://godotengine.org/download) (standard build, not .NET). Tested with 4.7.2.
@@ -131,14 +139,18 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 - `scripts/main.gd`: game loop, skip timing, camera, effects, UI
 - `scripts/themes.gd`: the 8 background themes (look only)
 - `scripts/throwables.gd`: the 12 throwables (look only)
-- `scripts/stone.gd`, `cue.gd`, `buoys.gd`: the stone, the timing ring, distance buoys
+- `scripts/stone.gd`, `stone_fx.gd`, `cue.gd`, `buoys.gd`: the stone and its per-throwable feel and particles, the timing ring, distance buoys
 - `scripts/wind_tag.gd`, `wind.gd`, `rush.gd`: the timed tag (wind, RUSH, FLY gauge), wind streaks, RUSH rules
 - `tests/capture_cues.gd`: saves screenshots of the in-run cues and the game over card
+- `tests/capture_feel.gd`: records one throwable's throw, skips and sinking frame by frame
+- `tests/feel_timing_check.gd`: prints a seeded run's gameplay values; identical for every throwable
 - `scripts/adaptive.gd`: hidden adaptive record system (player profile and director)
 - `tests/adaptive_sim.gd`: simulation that tunes and checks it
 - `scripts/art.gd`: finds art in `art/` by file name
 - `shaders/water.gdshader`: the animated liquid
-- `audio/`: sound effects (synthesized for this game)
+- `audio/`: sound effects (synthesized for this game); `audio/throwables/<id>_{throw,skip,perfect,sink}.wav`
+  are each throwable's own sounds, made by `tools/make_throwable_sfx.py`. Drop in a WAV with the same name
+  to replace one.
 - `art/`: all images, see `art/README.md`
 
 ## Android build

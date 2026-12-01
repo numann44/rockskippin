@@ -1,7 +1,15 @@
 extends RefCounted
 ## Things the player can throw. Art: art/throwables/<id>.png (side view) and
 ## <id>_spin.png (8-frame spin strip). If art is missing a placeholder is drawn in code.
-## Purely cosmetic: every throwable flies exactly the same.
+##
+## Gameplay is identical for every throwable: hop times, the PERFECT window, scoring and the
+## adaptive system never look at anything here. What differs is purely presentational, the
+## "feel" of each one: how its arc looks between the same contact times, squash and stretch,
+## spin, wobble, splash and ripples, particles, camera shake, sounds and how it sinks.
+##
+## Optional art per throwable (art pack 8; each replaces a code-driven fallback):
+##   <id>_squash, <id>_stretch, <id>_happy (512x512), <id>_sink (2048x512, 4 frames)
+## Optional sounds per throwable: audio/throwables/<id>_{throw,skip,perfect,sink}.wav
 
 static func all() -> Array:
 	return [
@@ -18,3 +26,144 @@ static func all() -> Array:
 		{"id": "obj_crystal_shard", "name": "Crystal Shard", "rx": 22.0, "ry": 8.0, "color": Color("#7ae7ff"), "detail": Color("#ffffff"), "wobble": 0.2},
 		{"id": "obj_golden_stone", "name": "Golden Stone", "rx": 22.0, "ry": 9.5, "color": Color("#ffc94a"), "detail": Color("#fff3c4"), "wobble": 0.10},
 	]
+
+
+## Default feel (the Classic Stone is the reference). Every key is presentational only.
+const DEFAULT_FEEL := {
+	# Visual arc between the SAME takeoff and touchdown: height multiplier and profile
+	# exponent (2 = plain parabola, > 2 = floaty flat top, < 2 = pointy, snappy hop)
+	"arc": 1.0, "arc_pow": 2.0,
+	# Spin strip speed multiplier, how much it pitches along its path, extra end-over-end
+	# tumble (rad/s), sideways wobble (rad, Hz)
+	"spin": 1.0, "tilt": 1.0, "tumble": 0.0, "wobble": 0.06, "wobble_hz": 2.0,
+	# Jelly flop during flight (pancake): vertical scale amplitude and Hz
+	"flop": 0.0, "flop_hz": 0.0,
+	# Contact squash (x, y scale), spring stiffness and damping for the recovery
+	# (low damping = jiggly, high = stiff), stretch along the path while rising fast
+	"squash": Vector2(1.35, 0.62), "k": 260.0, "damp": 12.0, "stretch": 0.12,
+	# Water: splash and droplet multipliers, ripple size, ring count, thin rings
+	"splash": 1.0, "drops": 1.0, "ripple": 1.0, "rings": 2, "thin": false,
+	# Camera shake multiplier on contact
+	"shake": 1.0,
+	# Throw: launch stretch and dust puff size
+	"launch": 1.0, "puff": 1.0,
+	# Idle bob on the start screen: amplitude multiplier and speed multiplier
+	"idle": 1.0, "idle_hz": 1.0, "idle_style": "bob",
+	# Trail tint
+	"trail": Color(1, 1, 1),
+	# Particles: name of an art sheet (512x128, 4 cells), count, fallback color, and
+	# whether to use the sparkle shape for the fallback. "" = none.
+	"skip_fx": "fx_classic_drops", "skip_n": 3, "skip_col": Color("#e8f6ff"),
+	"perfect_fx": "", "perfect_n": 0, "perfect_col": Color("#ffd166"),
+	"air_fx": "", "air_every": 0.0, "air_col": Color.WHITE,
+	"sparkly": false,
+	# How it goes under at the end of a run (see stone.gd)
+	"sink": "calm",
+}
+
+const FEEL := {
+	"stone_classic": {
+		"trail": Color("#ffffff"),
+	},
+	"stone_pebble_small": {
+		"arc": 0.9, "arc_pow": 1.55, "spin": 1.5, "tilt": 1.2, "wobble": 0.04, "wobble_hz": 4.0,
+		"squash": Vector2(1.2, 0.8), "k": 520.0, "damp": 16.0, "stretch": 0.16,
+		"splash": 0.6, "drops": 0.6, "ripple": 0.65, "rings": 2,
+		"shake": 0.6, "launch": 1.3, "puff": 0.7, "idle": 1.2, "idle_hz": 1.7, "idle_style": "hop",
+		"skip_fx": "fx_pebble_drops", "skip_n": 4, "skip_col": Color("#dff3ff"),
+		"trail": Color("#d8ecff"), "sink": "plip",
+	},
+	"stone_heavy": {
+		"arc": 0.74, "arc_pow": 1.7, "spin": 0.6, "tilt": 0.6, "wobble": 0.03, "wobble_hz": 1.2,
+		"squash": Vector2(1.15, 0.85), "k": 420.0, "damp": 22.0, "stretch": 0.05,
+		"splash": 1.55, "drops": 1.6, "ripple": 1.35, "rings": 3,
+		"shake": 1.7, "launch": 0.5, "puff": 1.6, "idle": 0.4, "idle_hz": 0.6, "idle_style": "grump",
+		"skip_fx": "fx_rock_bits", "skip_n": 5, "skip_col": Color("#8b8794"),
+		"trail": Color("#c9c4d6"), "sink": "plunge",
+	},
+	"stone_heart": {
+		"arc": 1.06, "arc_pow": 2.2, "spin": 0.85, "wobble": 0.1, "wobble_hz": 1.6,
+		"squash": Vector2(1.35, 0.62), "k": 230.0, "damp": 9.0,
+		"idle_style": "beat", "idle_hz": 1.1,
+		"skip_fx": "", "perfect_fx": "fx_hearts", "perfect_n": 6, "perfect_col": Color("#ff8fb8"),
+		"air_fx": "fx_hearts", "air_every": 0.0, "air_col": Color("#ffc2d6"),
+		"trail": Color("#ffc2d6"), "sink": "heart",
+	},
+	"obj_pancake": {
+		"arc": 1.16, "arc_pow": 2.7, "spin": 0.55, "tilt": 0.7, "wobble": 0.05, "wobble_hz": 1.3,
+		"flop": 0.12, "flop_hz": 3.2,
+		"squash": Vector2(1.55, 0.45), "k": 150.0, "damp": 5.0, "stretch": 0.18,
+		"splash": 0.8, "drops": 0.7, "ripple": 1.15, "rings": 2, "thin": true,
+		"shake": 0.6, "idle_style": "jiggle",
+		"skip_fx": "fx_syrup", "skip_n": 4, "skip_col": Color("#e89b3c"),
+		"trail": Color("#ffe3a8"), "sink": "soggy",
+	},
+	"obj_vinyl": {
+		"arc": 1.08, "arc_pow": 2.5, "spin": 1.6, "tilt": 0.35, "wobble": 0.0,
+		"squash": Vector2(1.18, 0.8), "k": 600.0, "damp": 20.0, "stretch": 0.08,
+		"splash": 0.6, "drops": 0.5, "ripple": 1.2, "rings": 3, "thin": true,
+		"shake": 0.7, "idle_style": "spin",
+		"skip_fx": "", "perfect_fx": "fx_notes", "perfect_n": 4, "perfect_col": Color("#fff3e0"),
+		"trail": Color("#ff8a95"), "sink": "slot",
+	},
+	"obj_pizza_slice": {
+		"arc": 1.04, "arc_pow": 2.0, "spin": 0.7, "tilt": 0.4, "tumble": 7.5, "wobble": 0.12, "wobble_hz": 3.0,
+		"squash": Vector2(1.35, 0.6), "k": 200.0, "damp": 8.0, "stretch": 0.1,
+		"splash": 0.9, "idle_style": "wobble",
+		"skip_fx": "fx_pizza_bits", "skip_n": 3, "skip_col": Color("#d62828"),
+		"perfect_fx": "fx_pizza_bits", "perfect_n": 5, "perfect_col": Color("#ffd166"),
+		"trail": Color("#ffd9a0"), "sink": "tumble",
+	},
+	"obj_frisbee": {
+		"arc": 1.24, "arc_pow": 3.6, "spin": 1.3, "tilt": 0.25, "wobble": 0.05, "wobble_hz": 1.0,
+		"squash": Vector2(1.15, 0.8), "k": 480.0, "damp": 14.0, "stretch": 0.06,
+		"splash": 0.55, "drops": 0.5, "ripple": 1.1, "rings": 2, "thin": true,
+		"shake": 0.45, "launch": 1.2, "idle": 1.4, "idle_hz": 0.7, "idle_style": "hover",
+		"skip_fx": "fx_frisbee_air", "skip_n": 2, "skip_col": Color("#ffffff"),
+		"air_fx": "fx_frisbee_air", "air_every": 0.16, "air_col": Color("#e8fbff"),
+		"trail": Color("#bff0ff"), "sink": "flutter",
+	},
+	"obj_cookie": {
+		"arc": 1.0, "arc_pow": 2.0, "spin": 0.9, "wobble": 0.07,
+		"squash": Vector2(1.25, 0.72), "k": 340.0, "damp": 15.0,
+		"splash": 0.85, "idle_style": "bob",
+		"skip_fx": "fx_crumbs", "skip_n": 6, "skip_col": Color("#c98a4b"),
+		"perfect_fx": "fx_crumbs", "perfect_n": 4, "perfect_col": Color("#4a2c17"),
+		"trail": Color("#f0d2a8"), "sink": "soggy_split",
+	},
+	"obj_rubber_duck_flat": {
+		"arc": 1.1, "arc_pow": 2.0, "spin": 0.6, "tilt": 0.6, "wobble": 0.14, "wobble_hz": 2.2,
+		"squash": Vector2(1.6, 0.4), "k": 300.0, "damp": 6.5, "stretch": 0.2,
+		"splash": 0.9, "ripple": 1.0, "launch": 1.3, "idle_style": "squish",
+		"skip_fx": "fx_duck_bubbles", "skip_n": 3, "skip_col": Color("#e6f9ff"),
+		"trail": Color("#fff2a0"), "sink": "deflate",
+	},
+	"obj_crystal_shard": {
+		"arc": 1.05, "arc_pow": 2.1, "spin": 1.2, "wobble": 0.08, "wobble_hz": 2.6,
+		"squash": Vector2(1.12, 0.86), "k": 700.0, "damp": 24.0, "stretch": 0.1,
+		"splash": 0.75, "ripple": 1.0, "rings": 2,
+		"idle_style": "glint",
+		"skip_fx": "fx_crystal_glints", "skip_n": 5, "skip_col": Color("#9ff0ff"), "sparkly": true,
+		"perfect_fx": "fx_crystal_glints", "perfect_n": 8, "perfect_col": Color("#e0c8ff"),
+		"air_fx": "fx_crystal_glints", "air_every": 0.22, "air_col": Color("#bff6ff"),
+		"trail": Color("#a8f0ff"), "sink": "glow",
+	},
+	"obj_golden_stone": {
+		"arc": 1.0, "arc_pow": 2.15, "spin": 1.1, "wobble": 0.05,
+		"squash": Vector2(1.28, 0.66), "k": 300.0, "damp": 14.0,
+		"idle_style": "glint",
+		"skip_fx": "fx_gold_glints", "skip_n": 3, "skip_col": Color("#ffd166"), "sparkly": true,
+		"perfect_fx": "fx_gold_glints", "perfect_n": 7, "perfect_col": Color("#ffe9a3"),
+		"air_fx": "fx_gold_glints", "air_every": 0.3, "air_col": Color("#ffe08a"),
+		"trail": Color("#ffe08a"), "sink": "golden",
+	},
+}
+
+
+## The full feel of a throwable: the defaults with its own values on top.
+static func feel(id: String) -> Dictionary:
+	var f := DEFAULT_FEEL.duplicate()
+	var own: Dictionary = FEEL.get(id, {})
+	for k in own:
+		f[k] = own[k]
+	return f
