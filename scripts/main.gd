@@ -44,7 +44,7 @@ const CAM_Y := -173.0
 ## Water line height on screen (0 = top, 1 = bottom); test runs can override it
 var water_screen := 0.64
 ## FLY gauge height above the water line (px)
-var fly_above := 720.0
+var fly_above := 610.0
 const START_POS := Vector2(70, -150)
 const PX_PER_METER := 50.0
 
@@ -703,7 +703,7 @@ func _build_hud() -> void:
 
 	# --- in-game HUD
 	score_label = _label(170, Color.WHITE)
-	_anchor(score_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 110, 300, 320))
+	_anchor(score_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 220, 300, 430))
 	score_label.pivot_offset = Vector2(300, 105)
 	hud_root.add_child(score_label)
 
@@ -712,7 +712,7 @@ func _build_hud() -> void:
 	var burst_tex := Art.tex("fx_burst_rays")
 	if burst_tex:
 		burst = _image(burst_tex)
-		_anchor(burst, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 61, 300, 661))
+		_anchor(burst, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 171, 300, 771))
 		burst.pivot_offset = Vector2(300, 300)
 		burst.modulate.a = 0.0
 		hud_root.add_child(burst)
@@ -724,7 +724,7 @@ func _build_hud() -> void:
 	mult_style.set_border_width_all(7)
 	mult_style.border_color = TEXT_DARK
 	mult_badge.add_theme_stylebox_override("panel", mult_style)
-	_anchor(mult_badge, Vector4(0.5, 0, 0.5, 0), Vector4(-150, 318, 150, 404))
+	_anchor(mult_badge, Vector4(0.5, 0, 0.5, 0), Vector4(-150, 428, 150, 514))
 	mult_badge.pivot_offset = Vector2(150, 43)
 	hud_root.add_child(mult_badge)
 	if Art.tex("ui_badge_x1"):
@@ -741,7 +741,7 @@ func _build_hud() -> void:
 	bar_bg.bg_color = Color(TEXT_DARK, 0.55)
 	bar_bg.set_corner_radius_all(10)
 	mult_bar.add_theme_stylebox_override("panel", bar_bg)
-	_anchor(mult_bar, Vector4(0.5, 0, 0.5, 0), Vector4(-150, 416, 150, 434))
+	_anchor(mult_bar, Vector4(0.5, 0, 0.5, 0), Vector4(-150, 526, 150, 544))
 	hud_root.add_child(mult_bar)
 	mult_fill = ColorRect.new()
 	mult_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -751,7 +751,7 @@ func _build_hud() -> void:
 
 	# Best score as one small line under the multiplier (no corner info)
 	best_label = _label(38, GOLD)
-	_anchor(best_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 440, 300, 492))
+	_anchor(best_label, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 550, 300, 602))
 	best_label.pivot_offset = Vector2(300, 26)
 	hud_root.add_child(best_label)
 
@@ -799,7 +799,7 @@ func _build_hud() -> void:
 	var heavy_tex := Art.tex("ui_icon_heavy")
 	if heavy_tex:
 		heavy_icon = _image(heavy_tex)
-		_anchor(heavy_icon, Vector4(0.5, 0, 0.5, 0), Vector4(-70, 510, 70, 650))
+		_anchor(heavy_icon, Vector4(0.5, 0, 0.5, 0), Vector4(-70, 620, 70, 760))
 		heavy_icon.pivot_offset = Vector2(70, 70)
 		heavy_icon.visible = false
 		hud_root.add_child(heavy_icon)
@@ -2624,7 +2624,7 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	var screen := get_viewport().get_visible_rect().size
 	var sp := get_viewport().get_canvas_transform() * stone.position
 	box.size = Vector2(w, h)
-	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 480.0, screen.y - 300.0))
+	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0))
 	box.pivot_offset = Vector2(w / 2.0, h / 2.0)
 	box.scale = Vector2(0.4, 0.4)
 	hud_root.add_child(box)
@@ -2707,7 +2707,7 @@ func _place_cues() -> void:
 			tag_pos = Vector2(stone_x, water_y + 200.0)
 			fly_pos = Vector2(screen.x / 2.0, 520.0)
 	# Never closer to the top HUD than this
-	fly_pos.y = maxf(fly_pos.y, 560.0)
+	fly_pos.y = maxf(fly_pos.y, 670.0)
 	if is_instance_valid(event_chip):
 		var sz := event_chip.get_combined_minimum_size()
 		event_chip.size = sz
