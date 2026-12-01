@@ -59,6 +59,8 @@ const DEFAULT_FEEL := {
 	"sparkly": false,
 	# How it goes under at the end of a run (see stone.gd)
 	"sink": "calm",
+	# Size of the splash when it goes under (floating ones barely splash)
+	"sink_splash": 1.0,
 }
 
 const FEEL := {
@@ -96,7 +98,7 @@ const FEEL := {
 		"splash": 0.8, "drops": 0.7, "ripple": 1.15, "rings": 2, "thin": true,
 		"shake": 0.6, "idle_style": "jiggle",
 		"skip_fx": "fx_syrup", "skip_n": 4, "skip_col": Color("#e89b3c"),
-		"trail": Color("#ffe3a8"), "sink": "soggy",
+		"trail": Color("#ffe3a8"), "sink": "soggy", "sink_splash": 0.45,
 	},
 	"obj_vinyl": {
 		"arc": 1.08, "arc_pow": 2.5, "spin": 1.6, "tilt": 0.35, "wobble": 0.0,
@@ -121,7 +123,7 @@ const FEEL := {
 		"shake": 0.45, "launch": 1.2, "idle": 1.4, "idle_hz": 0.7, "idle_style": "hover",
 		"skip_fx": "fx_frisbee_air", "skip_n": 2, "skip_col": Color("#ffffff"),
 		"air_fx": "fx_frisbee_air", "air_every": 0.16, "air_col": Color("#e8fbff"),
-		"trail": Color("#bff0ff"), "sink": "flutter",
+		"trail": Color("#bff0ff"), "sink": "flutter", "sink_splash": 0.45,
 	},
 	"obj_cookie": {
 		"arc": 1.0, "arc_pow": 2.0, "spin": 0.9, "wobble": 0.07,
@@ -129,14 +131,14 @@ const FEEL := {
 		"splash": 0.85, "idle_style": "bob",
 		"skip_fx": "fx_crumbs", "skip_n": 6, "skip_col": Color("#c98a4b"),
 		"perfect_fx": "fx_crumbs", "perfect_n": 4, "perfect_col": Color("#4a2c17"),
-		"trail": Color("#f0d2a8"), "sink": "soggy_split",
+		"trail": Color("#f0d2a8"), "sink": "soggy_split", "sink_splash": 0.45,
 	},
 	"obj_rubber_duck_flat": {
 		"arc": 1.1, "arc_pow": 2.0, "spin": 0.6, "tilt": 0.6, "wobble": 0.14, "wobble_hz": 2.2,
 		"squash": Vector2(1.6, 0.4), "k": 300.0, "damp": 6.5, "stretch": 0.2,
 		"splash": 0.9, "ripple": 1.0, "launch": 1.3, "idle_style": "squish",
 		"skip_fx": "fx_duck_bubbles", "skip_n": 3, "skip_col": Color("#e6f9ff"),
-		"trail": Color("#fff2a0"), "sink": "deflate",
+		"trail": Color("#fff2a0"), "sink": "deflate", "sink_splash": 0.45,
 	},
 	"obj_crystal_shard": {
 		"arc": 1.05, "arc_pow": 2.1, "spin": 1.2, "wobble": 0.08, "wobble_hz": 2.6,

@@ -2159,7 +2159,7 @@ func _sink(msg: String) -> void:
 	stone.airborne = false
 	stone.on_sink()
 	var at := Vector2(stone.position.x, WATER_Y)
-	_splash(at, 1.4 * float(feel["splash"]), 0.0, float(feel["drops"]))
+	_splash(at, 1.4 * float(feel["splash"]) * float(feel["sink_splash"]), 0.0, float(feel["drops"]))
 	_ripple(at, 1.3 * float(feel["ripple"]), int(feel["rings"]) + 1, bool(feel["thin"]))
 	_bubbles(at)
 	_shake(0.55 * clampf(float(feel["shake"]), 0.7, 1.3))

@@ -339,6 +339,7 @@ func _update_sink(delta: float) -> void:
 			var float_for := 0.8
 			var droop := clampf(t / float_for, 0.0, 1.0)
 			vis_offset.y = -down + (maxf(0.0, t - float_for) * 90.0) + 4.0
+			_float_at_surface(down, t < float_for)
 			_scale = Vector2(1.0 + 0.22 * droop, 1.0 - 0.3 * droop) + Vector2(sin(t * 11.0), -sin(t * 11.0)) * 0.03 * (1.0 - droop)
 			_rot = -0.08 * droop
 			_alpha = 1.0 if t < float_for else clampf(1.0 - (t - float_for) * 1.6, 0.0, 1.0)
@@ -360,6 +361,7 @@ func _update_sink(delta: float) -> void:
 			# Refuses to sink: rocks on the surface, tips on its edge, then lets go
 			var hold := 0.7
 			vis_offset.y = -down + maxf(0.0, t - hold) * 110.0 + 2.0
+			_float_at_surface(down, t < hold)
 			if t < hold:
 				_rot = sin(t * 10.0) * 0.28 * (1.0 - t / hold * 0.4)
 			else:
@@ -371,6 +373,9 @@ func _update_sink(delta: float) -> void:
 			# Bobs back up (it is rubber), lets its air out, then goes under
 			var bob := absf(sin(t * 7.5)) * 12.0 * maxf(0.0, 1.0 - t / 0.9)
 			vis_offset.y = -down - bob + maxf(0.0, t - 0.95) * 100.0
+			_float_at_surface(down, t < 0.95)
+			if t < 0.95:
+				vis_offset.y -= bob
 			var df := clampf((t - 0.35) / 0.6, 0.0, 1.0)
 			_scale = Vector2(1.0 + 0.2 * df, 1.0 - 0.55 * df)
 			_rot = sin(t * 18.0) * 0.06 * df
@@ -395,6 +400,13 @@ func _update_sink(delta: float) -> void:
 		_rot = 0.0
 		_scale = Vector2.ONE
 		_alpha = 1.0 if t < SINK_TIME - 0.25 else clampf((SINK_TIME - t) / 0.25, 0.0, 1.0)
+
+
+## Floating on the surface: drawn above the water with its belly just in it
+func _float_at_surface(down: float, floating: bool) -> void:
+	z_index = 3 if floating else -1
+	if floating:
+		vis_offset.y = -down - ry * 1.6
 
 
 ## One-shot particle burst at a moment of the sinking (each moment fires once)

@@ -4,7 +4,7 @@ extends SceneTree
 ## Needs a window (not --headless). Run:
 ##   godot --path . --fixed-fps 60 --script res://tests/capture_feel.gd -- --autoplay --throwable=N --out=/tmp/feel/N
 
-const CROP := 640
+const CROP := 400
 var out_dir := "user://feel"
 var main: Node
 var frames := 0
@@ -57,10 +57,12 @@ func _process(_delta: float) -> bool:
 			key_after[frames + 1] = "k_skip_perfect"
 			key_after[frames + 4] = "k_skip_perfect2"
 		if sk == 3:
-			var ht: float = main.hop_time
-			key_after[frames + int(ht * 60.0 * 0.5)] = "k_flight"
+			key_after["want_mid"] = true
 		if sk == 5:
 			key_after[frames + 1] = "k_skip_slip"
+	if key_after.has("want_mid") and main.skips == 3 and main.hop_t >= main.hop_time * 0.5:
+		key_after.erase("want_mid")
+		_save("k_flight")
 	if key_after.has(frames):
 		_save(key_after[frames])
 	if main.state == main.State.SINKING:
