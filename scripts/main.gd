@@ -338,6 +338,9 @@ var cue_layout := "D"
 var energy_shown := false
 ## True after one slip while the flight meter shows: the next slip empties it, a PERFECT saves it
 var energy_risk := false
+## True once this FLY bar has used its one forgiven slip (a second slip in the same bar empties it,
+## even after a PERFECT took it out of risk). Cleared when the bar empties or launches.
+var energy_saved := false
 var wind: Control
 ## Wind gust tag in the water under the stone (scripts/wind_tag.gd)
 var gust_root: Control
@@ -1774,9 +1777,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 	else:
 		combo = 0
 		near_streak += 1
-		if energy >= ENERGY_SHOW and not energy_risk:
-			# One slip only puts the flight meter at risk; it keeps its charge
+		if energy >= ENERGY_SHOW and not energy_saved:
+			# The bar's one forgiven slip: it only goes at risk and keeps its charge
 			energy_risk = true
+			energy_saved = true
 			pass  # the FLY gauge itself turns red and says AT RISK
 		else:
 			_energy_lost()
@@ -2070,6 +2074,7 @@ func _start_flight(gained: int) -> void:
 	_play("throw", 0.7)
 	Input.vibrate_handheld(90)
 	energy_risk = false
+	energy_saved = false
 	var tw := create_tween()
 	tw.tween_property(fly_meter, "scale", Vector2(1.5, 1.5), 0.12)
 	tw.tween_property(fly_meter, "modulate:a", 0.0, 0.3)
@@ -2091,6 +2096,7 @@ func _end_flight() -> void:
 
 func _energy_lost() -> void:
 	energy_risk = false
+	energy_saved = false
 	if not energy_shown:
 		return
 	energy_shown = false
@@ -2190,6 +2196,7 @@ func _sink(msg: String) -> void:
 	energy = 0
 	energy_shown = false
 	energy_risk = false
+	energy_saved = false
 	fly_meter.visible = false
 	if flying_long:
 		_end_flight()
@@ -2881,6 +2888,7 @@ func _reset() -> void:
 	flying_long = false
 	energy_shown = false
 	energy_risk = false
+	energy_saved = false
 	fly_meter.visible = false
 	trail.width = 12.0
 	if wings:

@@ -333,6 +333,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var near_streak := 0
 	var energy := 0
 	var energy_risk := false
+	var energy_saved := false
 	# Same RUSH rules as the game
 	var rush = RushScript.new()
 	rush.rng.seed = rng.randi()
@@ -382,12 +383,14 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		else:
 			combo = 0
 			near_streak += 1
-			# Same grace as the game: the first slip with the flight meter showing only puts it at risk
-			if energy >= Main.ENERGY_SHOW and not energy_risk:
+			# Same grace as the game: one forgiven slip per bar (only puts it at risk), the next one empties it
+			if energy >= Main.ENERGY_SHOW and not energy_saved:
 				energy_risk = true
+				energy_saved = true
 			else:
 				energy = 0
 				energy_risk = false
+				energy_saved = false
 		var mult := 1
 		for st in Main.MULT_STEPS:
 			if combo >= int(st):
@@ -403,6 +406,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 			if energy >= Main.ENERGY_FULL:
 				gained += Main.FLIGHT_BONUS * mult
 				energy = 0
+				energy_saved = false
 			tc += 1
 			if tc >= Main.PERFECT_TIGHTEN_EVERY:
 				tc = 0
