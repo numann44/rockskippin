@@ -16,6 +16,7 @@ const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const FlyMeterScript := preload("res://scripts/fly_meter.gd")
+const RushScript := preload("res://scripts/rush.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
@@ -102,10 +103,7 @@ const GUST_TAIL := 0.82
 const GUST_HEAD := 1.22
 ## How strong the gust is on each of its hops: eases in and out
 const GUST_RAMP := [0.5, 1.0, 1.0, 1.0, 0.5]
-## Wave tempo: from WAVE_FROM, the last skips of every level are a RUSH (quicker), and the
-## first skips of the next level are a short breather. Factor per position in the level (skips % 10).
-const WAVE_FROM := 3
-const WAVE := {6: 0.9, 7: 0.85, 8: 0.85, 9: 0.9, 0: 1.1, 1: 1.05}
+## RUSH rules (schedule, length, escape, power) live in scripts/rush.gd
 const RUSH_COLOR := Color("#ff9f1c")
 ## Event callout priorities: a newer event only replaces a fresh one of higher priority
 const PRIO_INFO := 1
@@ -244,7 +242,11 @@ var gust_left := 0
 var gust_dir := 0  # 1 = tailwind, -1 = headwind
 var gust_cool := 0
 var gust_vis := 0.0
+## True while the hop in the air is a RUSH hop (mirrors rush.active)
 var rushing := false
+var rush: RefCounted = RushScript.new()
+## RUSH tag in the water under the stone (same look as the wind tag)
+var rush_tag: Control
 var rush_vis := 0.0
 
 var hop_from := Vector2.ZERO
@@ -666,6 +668,7 @@ func _build_hud() -> void:
 
 	wind = WindScript.new()
 	wind.tex = Art.tex("fx_wind_streaks")
+	wind.rush_tex = Art.tex("fx_rush_streaks")
 	wind.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_root.add_child(wind)
 
@@ -750,6 +753,15 @@ func _build_hud() -> void:
 	gust_root.bg = Art.tex("ui_wind_tag")
 	gust_root.visible = false
 	hud_root.add_child(gust_root)
+	# RUSH tag: same lane (a RUSH and a gust never overlap); pips = RUSH skips left
+	rush_tag = WindTagScript.new()
+	rush_tag.font = gust_root.font
+	rush_tag.total = RushScript.MAX_HOPS
+	rush_tag.word = "RUSH x2"
+	rush_tag.tint = RUSH_COLOR
+	rush_tag.bg = Art.tex("ui_rush_tag")
+	rush_tag.visible = false
+	hud_root.add_child(rush_tag)
 
 	# Heavy warning icon under the HUD (optional art: ui_icon_heavy)
 	var heavy_tex := Art.tex("ui_icon_heavy")
@@ -1709,6 +1721,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# Points grow with the speed level (level 1 is PERFECT 3 / EARLY or LATE 1), and a
 	# PERFECT hit while the window is narrow is worth more
 	var gained := _perfect_points(speed_level, perfect_win) * mult if perfect else POINTS_NEAR + speed_level - 1
+	if rush.active:
+		# Every skip landed inside a RUSH is worth double
+		gained *= RushScript.SCORE_MULT
 	_update_window(perfect)
 	if adaptive_on:
 		adaptive.step(score + gained, perfect_win)
@@ -1727,7 +1742,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	hop_time *= float(HEAVY_TIME[near_streak])
 	if adaptive_on:
 		hop_time *= float(adaptive.levers["speed"])
-	var rf := _rhythm_events(launch)
+	var rf := _rhythm_events(launch, perfect)
 	hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
 	hop_speed *= float(DRAG[near_streak])
@@ -1837,13 +1852,17 @@ func _skip(grade: Grade, leftover: float) -> void:
 ## Rare changes to the rhythm (rhythm breaks and wind gusts).
 ## Returns the factor for the next hop's time. They only start at calm moments:
 ## not while the stone is heavy, not on a long flight or the breather after it.
-func _rhythm_events(launch: bool) -> float:
+func _rhythm_events(launch: bool, perfect: bool) -> float:
 	rhythm_break = 0
 	break_cool += 1
 	gust_cool += 1
+	# Hidden adaptive lever: RUSHes a little closer together and quicker near the record
+	var rush_lever := float(adaptive.levers.get("rush", 0.0)) if adaptive_on else 0.0
 	if launch:
 		if gust_left > 0:
 			_end_gust()
+		rush.abort(speed_level, rush_lever)
+		rushing = false
 		return 1.0
 	var calm := breather_left == 0 and near_streak < 2
 	var test := 1.0 if rhythm_test else 0.0
@@ -1855,19 +1874,34 @@ func _rhythm_events(launch: bool) -> float:
 	var ev := float(adaptive.levers["events"]) if adaptive_on else 1.0
 	gust_chance *= ev
 	var break_cooldown := maxi(4, BREAK_COOLDOWN - late / 2)
-	# Wave tempo: a RUSH at the end of each level, then a short breather
-	var wave := 1.0
-	var was_rushing := rushing
-	rushing = false
-	if speed_level >= WAVE_FROM and breather_left == 0 and gust_left == 0:
-		wave = float(WAVE.get(skips % LEVEL_EVERY, 1.0))
-		rushing = wave < 1.0
-	if rushing and not was_rushing:
-		_event("RUSH!", RUSH_COLOR, PRIO_RHYTHM)
-		_play("throw", 1.6, -4.0)
-	if rushing:
-		# No gusts or breaks on top of a rush
-		return wave
+	# RUSH: warning hop (orange streaks), up to 6 quicker skips worth double, then a short breather
+	var r: Dictionary = rush.step(perfect, near_streak < 2, gust_left > 0 or breather_left > 0, skips, speed_level, rush_lever)
+	rushing = rush.active
+	match String(r["event"]):
+		"start":
+			# The RUSH tag itself is the callout (no extra chip)
+			_clear_event()
+			_play("throw", 1.6, -4.0)
+			rush_tag.left = rush.hops_left()
+			rush_tag.visible = true
+			rush_tag.modulate.a = 1.0
+			rush_tag.scale = Vector2(0.4, 0.4)
+			var tw := create_tween()
+			tw.tween_property(rush_tag, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		"escaped":
+			var bonus: int = RushScript.ESCAPE_BONUS * mult
+			score += bonus
+			_event("ESCAPED! +%d" % bonus, MINT, PRIO_CLUTCH)
+			_sparkles(Vector2(stone.position.x, WATER_Y))
+			_play("perfect", 1.3, -3.0)
+			_rush_escaped_fx()
+			_hide_rush_tag()
+		"over":
+			_event("RUSH OVER", Color.WHITE, PRIO_RHYTHM)
+			_hide_rush_tag()
+	if rush.busy():
+		# No gusts or breaks around a RUSH
+		return float(r["factor"])
 	if gust_left == 0 and calm and (speed_level >= GUST_FROM or rhythm_test) and gust_cool >= gust_cooldown \
 			and break_cool >= 2 and randf() < maxf(gust_chance, test):
 		_start_gust()
@@ -1878,7 +1912,7 @@ func _rhythm_events(launch: bool) -> float:
 		if gust_left == 0:
 			_end_gust()
 		return f
-	if calm and wave == 1.0 and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= break_cooldown \
+	if calm and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= break_cooldown \
 			and randf() < maxf((BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM)) * ev, test):
 		break_cool = 0
 		rhythm_break = 1 if randf() < 0.5 else -1
@@ -1887,7 +1921,32 @@ func _rhythm_events(launch: bool) -> float:
 			var w: Dictionary = adaptive.event_weights()
 			rhythm_break = -1 if randf() < float(w["break_quick"]) / (float(w["break_quick"]) + float(w["break_long"])) else 1
 		return BREAK_LONG if rhythm_break > 0 else BREAK_QUICK
-	return wave
+	return 1.0
+
+
+## Optional art ui_rush_escaped: a small burst over the stone when a RUSH is escaped
+func _rush_escaped_fx() -> void:
+	var t := Art.tex("ui_rush_escaped")
+	if t == null:
+		return
+	var img := _image(t)
+	img.size = Vector2(360, 180)
+	img.pivot_offset = img.size / 2.0
+	var sp := get_viewport().get_canvas_transform() * stone.position
+	img.position = sp - Vector2(180, 260)
+	img.scale = Vector2(0.4, 0.4)
+	hud_root.add_child(img)
+	var tw := img.create_tween()
+	tw.tween_property(img, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(img, "modulate:a", 0.0, 0.4).set_delay(0.4)
+	tw.tween_callback(img.queue_free)
+
+
+func _hide_rush_tag() -> void:
+	if rush_tag.visible:
+		var tw := create_tween()
+		tw.tween_property(rush_tag, "modulate:a", 0.0, 0.35)
+		tw.tween_callback(func(): rush_tag.visible = false)
 
 
 func _start_gust() -> void:
@@ -2044,6 +2103,8 @@ func _sink(msg: String) -> void:
 	cue.special = Color(0, 0, 0, 0)
 	rhythm_break = 0
 	rushing = false
+	rush.abort(speed_level, 0.0)
+	_hide_rush_tag()
 	if gust_left > 0:
 		_end_gust()
 	energy = 0
@@ -2194,17 +2255,21 @@ func _update_camera(real_dt: float) -> void:
 	cam.position.y = lerpf(CAM_Y, CAM_Y - 230.0, ease_k)
 	# Wind streaks: strong on a long flight, softer during a gust
 	gust_vis = move_toward(gust_vis, 1.0 if gust_left > 0 and state == State.FLYING else 0.0, real_dt * 2.0)
-	rush_vis = move_toward(rush_vis, 1.0 if rushing and state == State.FLYING else 0.0, real_dt * 3.0)
+	# RUSH streaks: orange from the warning hop on
+	rush_vis = move_toward(rush_vis, 1.0 if (rushing or rush.warn) and state == State.FLYING else 0.0, real_dt * 3.0)
 	if ease_k >= gust_vis * 0.55:
 		# Long flight, or a RUSH: streaks fly past the way the stone travels
-		wind.intensity = maxf(ease_k, rush_vis * 0.4)
+		wind.intensity = maxf(ease_k, rush_vis * 0.9)
+		wind.use_rush = rush_vis > 0.01 and ease_k < 0.01
 		wind.direction = 1.0 + rush_vis * 0.8
-		wind.band_center = -1.0
-		wind.tint = Color.WHITE
+		# A RUSH (and its warning hop) streaks right across the stone's path
+		wind.band_center = -1.0 if ease_k > 0.01 or rush_vis < 0.01 else (get_viewport().get_canvas_transform() * Vector2(stone.position.x, WATER_Y)).y - 170.0
+		wind.tint = Color.WHITE.lerp(RUSH_COLOR, rush_vis * (1.0 - ease_k))
 	else:
 		# Gust: tinted streaks blow right across the stone's path
 		wind.intensity = gust_vis * 0.75
 		wind.direction = -1.6 if gust_dir > 0 else 1.6
+		wind.use_rush = false
 		wind.band_center = (get_viewport().get_canvas_transform() * Vector2(stone.position.x, WATER_Y)).y - 170.0
 		wind.tint = gust_root.color()
 	zoom_punch = move_toward(zoom_punch, 0.0, real_dt * 0.25)
@@ -2563,10 +2628,14 @@ func _place_cues() -> void:
 		event_chip.size = sz
 		event_chip.pivot_offset = sz / 2.0
 		event_chip.position = Vector2(clampf(sp.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), sp.y + 96.0)
+	var sp2 := ct * Vector2(stone.position.x, WATER_Y)
 	if gust_root.visible:
 		gust_root.left = gust_left + (1 if state == State.FLYING and gust_left > 0 else 0)
-		var sp2 := ct * Vector2(stone.position.x, WATER_Y)
 		gust_root.position = Vector2(clampf(sp2.x - gust_root.size.x / 2.0, 24.0, screen.x - gust_root.size.x - 24.0), sp2.y + 210.0)
+	if rush_tag.visible:
+		if rush.active:
+			rush_tag.left = rush.hops_left()
+		rush_tag.position = Vector2(clampf(sp2.x - rush_tag.size.x / 2.0, 24.0, screen.x - rush_tag.size.x - 24.0), sp2.y + 210.0)
 
 
 # ================================================================= result / reset
@@ -2651,6 +2720,9 @@ func _reset() -> void:
 	gust_vis = 0.0
 	rushing = false
 	rush_vis = 0.0
+	rush.first = 4 if rhythm_test else RushScript.FIRST
+	rush.reset()
+	rush_tag.visible = false
 	gust_root.visible = false
 	_clear_event()
 	if is_instance_valid(grade_node):

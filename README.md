@@ -34,8 +34,12 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   from level 4 to 15 the EARLY/LATE window tightens a little each level (±120 to ±100 ms).
 - Stages: every 25 skips is a new stage (POND, CREEK, ...). They are no longer shown; they only
   feed the hidden adaptive system's statistics.
-- Wave tempo: from level 3 the last four skips of each level are a **RUSH** (quicker), followed by two
-  breather skips at the start of the next level.
+- **RUSH** (scripts/rush.gd): a short burst of quicker skips worth **double points**. The first one
+  comes no earlier than skip 30, then every 16-24 skips (12-18 from level 10 to 15). One skip before
+  it the speed streaks turn orange; then a RUSH tag (pips = skips left) shows under the stone. It is
+  10-20% quicker (harder ones get more common later in the run), lasts at most 6 skips and ends at once
+  after 3 PERFECTs in a row inside it (**ESCAPED!**, +8 x multiplier). Two breather skips follow
+  (+10%, +5%). It never starts while the stone is heavy, during a gust, a long flight or its breather.
 - Drag: each EARLY/LATE tap in a row also slows the stone down (shorter skips) until a PERFECT.
 - Rhythm breaks: from level 3, now and then a single skip comes clearly longer or quicker. The ring
   turns violet the moment the stone takes off, so you can read it but not memorize it.
@@ -99,7 +103,7 @@ habits) and quietly shapes each run. It is never shown to the player. Every valu
 5. **Levers**, eased over a few skips and each hard-capped: PERFECT window (solved from the player's own
    timing so the PERFECT chance moves by the intended share; ±10 ms at most, never under ±22 ms),
    EARLY/LATE window (-8% / +12%), rhythm (up to 6% quicker / 6% slower), cue lead time (up to 8%
-   shorter), and the visible rhythm events: wind and rhythm breaks up to x1.6 as likely (same
+   shorter), RUSH (gap up to 15% shorter, up to 3% quicker), and the visible rhythm events: wind and rhythm breaks up to x1.6 as likely (same
    cooldowns and exclusions, never stacked), with the type (QUICK/LONG SKIP, tailwind/headwind)
    leaning toward what this player survives less often but still fairly, and past the record toward
    QUICK SKIP (up to 75% of breaks).

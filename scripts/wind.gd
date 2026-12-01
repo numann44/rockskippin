@@ -3,6 +3,9 @@ extends Control
 ## Uses art fx_wind_streaks.png (white, tinted and scrolled) or draws simple streak lines.
 
 var tex: Texture2D
+## Optional streaks used during a RUSH (art fx_rush_streaks) while use_rush is on
+var rush_tex: Texture2D
+var use_rush := false
 var intensity := 0.0
 ## 1 = streaks fly left (the stone rushing through the air), negative = they fly right
 var direction := 1.0
@@ -40,19 +43,20 @@ func _draw() -> void:
 	if band_center >= 0.0:
 		band_h = h * 0.26
 		band_top = clampf(band_center - band_h * 0.5, h * 0.3, h - band_h)
-	if tex:
-		var tw := float(tex.get_width())
-		var th := float(tex.get_height())
+	var t := rush_tex if use_rush and rush_tex else tex
+	if t:
+		var tw := float(t.get_width())
+		var th := float(t.get_height())
 		var sc := band_h / th
 		var step := tw * sc
 		var off := fposmod(_scroll * step * 0.5, step)
 		var x := -off
 		while x < w:
-			draw_texture_rect(tex, Rect2(x, band_top, step, band_h), false, Color(tint, 0.28 * intensity))
+			draw_texture_rect(t, Rect2(x, band_top, step, band_h), false, Color(tint, 0.28 * intensity))
 			x += step
 		return
 	for l in _lines:
 		var x := fposmod(l.x - _scroll * (0.6 + l.z), 1.4) - 0.2
 		var a := Vector2(x * w, band_top + l.y * band_h)
 		var b := a + Vector2(l.z * w, 0)
-		draw_line(a, b, Color(tint, 0.3 * intensity), 6.0, true)
+		draw_line(a, b, Color(tint, 0.45 * intensity), 7.0, true)

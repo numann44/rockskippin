@@ -16,6 +16,7 @@ extends SceneTree
 ## peak speed = most the rhythm sped up.
 
 const Main := preload("res://scripts/main.gd")
+const RushScript := preload("res://scripts/rush.gd")
 
 const PRECISION := {"sharp": 14.0, "good": 20.0, "mid": 27.0, "sloppy": 36.0}
 const BIAS := {"none": 0.0, "early": -9.0, "late": 9.0}
@@ -332,6 +333,10 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var near_streak := 0
 	var energy := 0
 	var energy_risk := false
+	# Same RUSH rules as the game
+	var rush = RushScript.new()
+	rush.rng.seed = rng.randi()
+	rush.reset()
 	var win := Main.PERFECT_WINDOW
 	var tc := 0
 	var hop := Main.FIRST_HOP_TIME
@@ -340,7 +345,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var best := int(ad.d["best_score"])
 	while true:
 		var level := mini(Main.MAX_LEVEL, 1 + skips / Main.LEVEL_EVERY)
-		var lv: Dictionary = ad.levers if enabled else {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0}
+		var lv: Dictionary = ad.levers if enabled else {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0, "rush": 0.0}
 		var w := win + float(lv["window"])
 		if float(lv["window"]) < 0.0:
 			w = maxf(float(ad.WINDOW_FLOOR), w)
@@ -389,6 +394,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 				mult += 1
 		level = mini(Main.MAX_LEVEL, 1 + skips / Main.LEVEL_EVERY)
 		var gained := 0
+		var in_rush: bool = rush.active
 		if perfect:
 			var base := Main.POINTS_PERFECT + level - 1
 			gained = (base + roundi(base * maxf(0.0, (Main.PERFECT_WINDOW - win) * 1000.0) * Main.TIGHT_BONUS_PER_MS)) * mult
@@ -405,15 +411,22 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 			gained = Main.POINTS_NEAR + level - 1
 			tc = 0
 			win += (Main.PERFECT_WINDOW - win) * 0.5
+		if in_rush:
+			gained *= RushScript.SCORE_MULT
 		score += gained
 		# Next hop
 		base_hop = Main.base_hop_time(skips)
 		hop = base_hop * float(Main.HEAVY_TIME[near_streak])
 		event = ""
 		var ev_chance := 0.0 if level < 2 else 0.06 * float(lv["events"])
-		if level >= 3 and skips % 10 >= 6:
-			hop *= 0.87
+		var rr: Dictionary = rush.step(perfect, near_streak < 2, false, skips, level, float(lv["rush"]))
+		if rr["event"] == "escaped":
+			score += RushScript.ESCAPE_BONUS * mult
+		hop *= float(rr["factor"])
+		if rush.active:
 			event = "rush"
+		elif rush.busy():
+			pass
 		elif rng.randf() < ev_chance:
 			var ew: Dictionary = ad.event_weights() if enabled else {"break_long": 1.0, "break_quick": 1.0, "tailwind": 1.0, "headwind": 1.0}
 			if rng.randf() < 0.5:

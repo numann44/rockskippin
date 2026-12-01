@@ -14,6 +14,9 @@ var dir := 1
 var left := 0
 var total := 5
 var font: Font
+## Optional overrides (the RUSH tag reuses this look): the word and the color
+var word := ""
+var tint := Color(0, 0, 0, 0)
 ## Optional art: ui_wind_tag (a blank white pill, tinted per wind)
 var bg: Texture2D
 var _t := 0.0
@@ -26,6 +29,8 @@ func _ready() -> void:
 
 
 func color() -> Color:
+	if tint.a > 0.0:
+		return tint
 	return TAIL_COLOR if dir > 0 else HEAD_COLOR
 
 
@@ -65,11 +70,11 @@ func _draw() -> void:
 			Vector2(cx - d * 11.0, PILL.y * 0.72)])
 		draw_polyline(pts, Color(TEXT_DARK, a), 9.0, true)
 	if font:
-		var word := "TAILWIND" if dir > 0 else "HEADWIND"
+		var text := word if word != "" else ("TAILWIND" if dir > 0 else "HEADWIND")
 		var fs := 44
-		var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := 128.0 + (PILL.x - 128.0 - 22.0 - w) / 2.0
-		draw_string(font, Vector2(x, PILL.y / 2.0 + fs * 0.36), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT_DARK)
+		draw_string(font, Vector2(x, PILL.y / 2.0 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT_DARK)
 	# Pips: one per skip of the gust, filled while it still lasts
 	var gap := 30.0
 	var x0 := PILL.x / 2.0 - gap * (total - 1) / 2.0

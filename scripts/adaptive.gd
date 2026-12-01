@@ -2,7 +2,7 @@ extends RefCounted
 ## Hidden adaptive record system ("director").
 ##
 ## Reads a local player profile and decides, per player and per skip, small amounts for a few
-## invisible levers: PERFECT window, EARLY/LATE window, rhythm, wind/break chance and cue lead time.
+## invisible levers: PERFECT window, EARLY/LATE window, rhythm, wind/break chance, RUSH gap/power and cue lead time.
 ## Nothing here is ever shown to the player: no text, color, sound or effect depends on it.
 ##
 ## Decision flow (once per run, then eased per skip):
@@ -175,7 +175,7 @@ var cap_boost := 1.0
 var post_record := false  # past the old best in this run
 var event_jitter := {}
 var intensity := 0.0
-var levers := {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0}
+var levers := {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0, "rush": 0.0}
 var lever_split := Vector3(1.0, 1.0, 0.0)  # window, speed, events weights
 var run_peak_window := 0.0
 var run_peak_help := 0.0
@@ -456,7 +456,7 @@ func begin_run(rng: RandomNumberGenerator, now_unix: float, enabled := true) -> 
 	zone_lo = rng.randf_range(ZONE_LO_MIN, ZONE_LO_MAX)
 	jitter = 1.0 + rng.randf_range(-RUN_JITTER, RUN_JITTER)
 	intensity = 0.0
-	levers = {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0}
+	levers = {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0, "rush": 0.0}
 	run_peak_window = 0.0
 	run_peak_help = 0.0
 	run_peak_speed = 0.0
@@ -561,6 +561,8 @@ func _set_levers(i: float, base_window: float) -> void:
 	levers["speed"] = 1.0 - SPEED_UP * cap_boost * minf(1.0, up * lever_split.y) + SLOW_DOWN * down  # factor on skip time
 	levers["events"] = 1.0 + EVENTS_UP * up * lever_split.z
 	levers["cue"] = 1.0 - CUE_SHORTER * up
+	# RUSH pressure 0..1 (scripts/rush.gd turns it into a shorter gap, at most x0.85, and up to 3% quicker)
+	levers["rush"] = clampf(up * lever_split.z, 0.0, 1.0)
 	run_peak_window = minf(run_peak_window, float(levers["window"]))
 	run_peak_help = maxf(run_peak_help, float(levers["window"]))
 	run_peak_speed = maxf(run_peak_speed, 1.0 - float(levers["speed"]))

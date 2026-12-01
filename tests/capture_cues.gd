@@ -67,6 +67,10 @@ func _process(_delta: float) -> bool:
 		_want("buoys", 1)
 	if rush and not last_rush:
 		_want("rush", 12)
+	# The warning hop before a RUSH (orange streaks), when the build has one
+	var r = main.get("rush")
+	if r is RefCounted and bool(r.get("warn")):
+		_want("rush_warn", 14)
 	last_gust = gust
 	last_break = brk
 	last_rush = rush
@@ -78,10 +82,10 @@ func _process(_delta: float) -> bool:
 			print("saved ", p[0], " at skip ", skips)
 			pending.erase(p)
 	# After the in-run moments, stop tapping so the stone sinks, then capture the result screen
-	if shots.size() >= 8 and pending.is_empty() and not shots.has("result"):
+	if shots.has("rush") and shots.has("fly_risk") and pending.is_empty() and not shots.has("result"):
 		main.set("autoplay", false)
 		if (main.get("result_root") as Control).visible:
 			_want("result", 160)
-	if shots.size() >= 9 and pending.is_empty():
+	if shots.has("result") and pending.is_empty():
 		return true
 	return frames > 60 * 240
