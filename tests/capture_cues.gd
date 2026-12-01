@@ -71,6 +71,8 @@ func _process(_delta: float) -> bool:
 	var r = main.get("rush")
 	if r is RefCounted and bool(r.get("warn")):
 		_want("rush_warn", 14)
+	if r is RefCounted and not rush and last_rush and int(r.get("perfect_run")) >= 3:
+		_want("rush_escaped", 10)
 	last_gust = gust
 	last_break = brk
 	last_rush = rush
@@ -82,8 +84,10 @@ func _process(_delta: float) -> bool:
 			print("saved ", p[0], " at skip ", skips)
 			pending.erase(p)
 	# After the in-run moments, stop tapping so the stone sinks, then capture the result screen
-	if shots.has("rush") and shots.has("fly_risk") and pending.is_empty() and not shots.has("result"):
+	if shots.has("rush") and shots.has("fly_risk") and not rush and pending.is_empty() and not shots.has("result"):
 		main.set("autoplay", false)
+		# A low best so the result card shows the NEW BEST ribbon (test runs never save)
+		main.set("best_score", 1)
 		if (main.get("result_root") as Control).visible:
 			_want("result", 160)
 	if shots.has("result") and pending.is_empty():

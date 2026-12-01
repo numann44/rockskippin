@@ -1930,10 +1930,11 @@ func _rush_escaped_fx() -> void:
 	if t == null:
 		return
 	var img := _image(t)
-	img.size = Vector2(360, 180)
+	img.size = Vector2(300, 150)
 	img.pivot_offset = img.size / 2.0
+	# Above the grade text, so it never covers the stone or the FLY meter
 	var sp := get_viewport().get_canvas_transform() * stone.position
-	img.position = sp - Vector2(180, 260)
+	img.position = Vector2(sp.x - 150.0, maxf(330.0, sp.y - 520.0))
 	img.scale = Vector2(0.4, 0.4)
 	hud_root.add_child(img)
 	var tw := img.create_tween()

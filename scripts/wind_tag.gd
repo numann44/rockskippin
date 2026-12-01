@@ -56,6 +56,8 @@ func _draw() -> void:
 		sb.border_color = TEXT_DARK
 		sb.anti_aliasing = true
 		draw_style_box(sb, rect)
+	# The art pill has a puffy top, so its body sits a little lower
+	var oy := PILL.y * 0.07 if bg else 0.0
 	# Chevrons on the left, sliding the way the wind blows
 	var d := 1.0 if dir > 0 else -1.0
 	var area := Rect2(18, 0, 110, PILL.y)
@@ -65,16 +67,16 @@ func _draw() -> void:
 		var cx := area.position.x + area.size.x * (0.5 + d * (u - 0.5) * 0.8)
 		var a := sin(u * PI)
 		var pts := PackedVector2Array([
-			Vector2(cx - d * 11.0, PILL.y * 0.28),
-			Vector2(cx + d * 11.0, PILL.y * 0.5),
-			Vector2(cx - d * 11.0, PILL.y * 0.72)])
+			Vector2(cx - d * 11.0, PILL.y * 0.28 + oy),
+			Vector2(cx + d * 11.0, PILL.y * 0.5 + oy),
+			Vector2(cx - d * 11.0, PILL.y * 0.72 + oy)])
 		draw_polyline(pts, Color(TEXT_DARK, a), 9.0, true)
 	if font:
 		var text := word if word != "" else ("TAILWIND" if dir > 0 else "HEADWIND")
 		var fs := 44
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := 128.0 + (PILL.x - 128.0 - 22.0 - w) / 2.0
-		draw_string(font, Vector2(x, PILL.y / 2.0 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT_DARK)
+		draw_string(font, Vector2(x, PILL.y / 2.0 + fs * 0.36 + oy), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT_DARK)
 	# Pips: one per skip of the gust, filled while it still lasts
 	var gap := 30.0
 	var x0 := PILL.x / 2.0 - gap * (total - 1) / 2.0
