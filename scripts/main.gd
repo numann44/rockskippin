@@ -167,11 +167,9 @@ static var screen := "title"
 static var sound_on := true
 ## Test helper (--demo): a scripted tour for a gameplay video. It walks the menu (every
 ## throwable, every background), starts a run and plays it with planned PERFECTs, EARLY and LATE taps and a miss.
-## The step survives the scene reloads that changing a throwable or background causes.
 static var demo_step := 0
 ## Hidden adaptive record system (scripts/adaptive.gd): the player profile, kept across scene reloads
 static var adaptive: RefCounted = null
-static var reloading := false
 
 var theme_cfg: Dictionary
 var thr: Dictionary
@@ -260,6 +258,16 @@ var result_ready_at := 0.0
 var ui_time := 0.0
 
 var world: Node2D
+## Theme visuals, swapped in place with a crossfade when the background changes
+var bg_layer: CanvasLayer
+var sky: Control
+var theme_layers: Array[Node2D] = []
+var water: ColorRect
+var theme_trash: Array[Node] = []
+var theme_tween: Tween
+var stone_tween: Tween
+## Seconds a background change takes to fade in
+const THEME_FADE := 0.35
 var cam: Camera2D
 var stone: Node2D
 var ghost: Node2D
@@ -320,6 +328,10 @@ var stone_prev: Control
 var stone_next: Control
 var speed_level := 1
 var theme_label: Label
+var theme_caption: Label
+var menu_best: Label
+var stone_img: TextureRect
+var stone_name: Label
 var theme_prev: Control
 var theme_next: Control
 var result_root: Control
@@ -337,7 +349,6 @@ var btn_pause_home: Control
 
 
 func _ready() -> void:
-	reloading = false
 	randomize()
 	var themes := Themes.all()
 	var things := Throwables.all()
@@ -384,6 +395,7 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(_throw)
 	if "--howto" in args:
 		howto_root.visible = true
+	_prefetch_neighbors()
 
 
 # ================================================================= setup
@@ -412,31 +424,37 @@ func _tid(layer: String) -> String:
 
 
 func _build_background() -> void:
-	var bg := CanvasLayer.new()
-	bg.layer = -10
-	add_child(bg)
+	bg_layer = CanvasLayer.new()
+	bg_layer.layer = -10
+	add_child(bg_layer)
+	sky = _make_sky()
+	bg_layer.add_child(sky)
+
+
+func _make_sky() -> Control:
 	var sky_tex := Art.tex(_tid("sky"))
+	var c: Control
 	if sky_tex:
 		var rect := TextureRect.new()
 		rect.texture = sky_tex
 		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bg.add_child(rect)
+		c = rect
 	else:
-		var c := ColorRect.new()
-		c.color = Color(theme_cfg["liquid"]).lightened(0.4)
-		c.set_anchors_preset(Control.PRESET_FULL_RECT)
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bg.add_child(c)
+		var cr := ColorRect.new()
+		cr.color = Color(theme_cfg["liquid"]).lightened(0.4)
+		c = cr
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
 
 
-## Adds a horizontally repeating art layer whose bottom edge sits on the water line.
-func _add_layer(layer: String, scroll: float) -> void:
+## Makes a horizontally repeating art layer whose bottom edge sits on the water line
+## (null when the theme has no art for it).
+func _make_layer(layer: String, scroll: float) -> Parallax2D:
 	var tex := Art.tex(_tid(layer))
 	if tex == null:
-		return
+		return null
 	var s := VIEW_W / float(tex.get_width())
 	var spr := Sprite2D.new()
 	spr.texture = tex
@@ -448,28 +466,21 @@ func _add_layer(layer: String, scroll: float) -> void:
 	p.repeat_size = Vector2(VIEW_W, 0.0)
 	p.repeat_times = 4
 	p.add_child(spr)
-	world.add_child(p)
+	return p
 
 
-func _build_world() -> void:
-	world = Node2D.new()
-	add_child(world)
-	_add_layer("far", 0.2)
-	_add_layer("mid", 0.45)
+const LAYERS := [["far", 0.2], ["mid", 0.45]]
 
-	buoys = BuoysScript.new()
-	buoys.tex = Art.tex("obstacle_buoy")
-	buoys.start_x = START_POS.x
-	buoys.px_per_meter = PX_PER_METER
-	world.add_child(buoys)
 
-	var water := ColorRect.new()
-	water.position = Vector2(-3000, WATER_Y - 6.0)
-	water.size = Vector2(200000, 1400)
-	water.mouse_filter = Control.MOUSE_FILTER_IGNORE
+func _make_water() -> ColorRect:
+	var w := ColorRect.new()
+	w.position = Vector2(-3000, WATER_Y - 6.0)
+	w.size = Vector2(200000, 1400)
+	w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A new material on the same shader: only uniforms change, nothing is recompiled
 	var wm := ShaderMaterial.new()
 	wm.shader = WaterShader
-	wm.set_shader_parameter("rect_size", water.size)
+	wm.set_shader_parameter("rect_size", w.size)
 	wm.set_shader_parameter("base_color", theme_cfg["liquid"])
 	wm.set_shader_parameter("foam_color", theme_cfg["foam"])
 	wm.set_shader_parameter("glow_color", theme_cfg["glow_color"])
@@ -481,7 +492,26 @@ func _build_world() -> void:
 		wm.set_shader_parameter("liquid_tex", liquid_tex)
 		wm.set_shader_parameter("use_tex", true)
 		wm.set_shader_parameter("tex_world_size", Vector2(VIEW_W, liquid_tex.get_height() * s))
-	water.material = wm
+	w.material = wm
+	return w
+
+
+func _build_world() -> void:
+	world = Node2D.new()
+	add_child(world)
+	for l in LAYERS:
+		var p := _make_layer(l[0], l[1])
+		if p:
+			world.add_child(p)
+			theme_layers.append(p)
+
+	buoys = BuoysScript.new()
+	buoys.tex = Art.tex("obstacle_buoy")
+	buoys.start_x = START_POS.x
+	buoys.px_per_meter = PX_PER_METER
+	world.add_child(buoys)
+
+	water = _make_water()
 	world.add_child(water)
 
 	cue = CueScript.new()
@@ -522,12 +552,7 @@ func _build_world() -> void:
 	# Ghost of the best, drawn under the real stone; it looks like the best run's throwable
 	ghost = GhostScript.new()
 	world.add_child(ghost)
-	var gid: String = ghost.load_run()
-	var gcfg := thr
-	for t in Throwables.all():
-		if t["id"] == gid:
-			gcfg = t
-	ghost.setup(gcfg, Art.tex(gcfg["id"]), Art.tex(gcfg["id"] + "_spin"))
+	_refresh_ghost()
 
 	stone = StoneScript.new()
 	var tid: String = thr["id"]
@@ -1000,11 +1025,11 @@ func _build_menu() -> void:
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(ribbon, Vector4(0.5, 0, 0.5, 0), Vector4(-330, 450, 330, 580))
 	menu_root.add_child(ribbon)
-	var best_text := _label(56, Color.WHITE)
-	best_text.text = "BEST  %d" % best_score if best_score > 0 else "NO RECORD YET"
-	best_text.set_anchors_preset(Control.PRESET_FULL_RECT)
-	best_text.offset_bottom = -8
-	ribbon.add_child(best_text)
+	menu_best = _label(56, Color.WHITE)
+	menu_best.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_best.offset_bottom = -8
+	ribbon.add_child(menu_best)
+	_refresh_menu_best()
 
 	# Theme row
 	theme_prev = _button("ui_button_next", "<", 110)
@@ -1015,14 +1040,14 @@ func _build_menu() -> void:
 	theme_next = _button("ui_button_next", ">", 110)
 	_anchor(theme_next, Vector4(0.5, 0, 0.5, 0), Vector4(390, 620, 500, 730))
 	menu_root.add_child(theme_next)
-	var tcap := _label(30, Color(1, 1, 1, 0.85))
-	tcap.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
-	_anchor(tcap, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
-	menu_root.add_child(tcap)
+	theme_caption = _label(30, Color(1, 1, 1, 0.85))
+	_anchor(theme_caption, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
+	menu_root.add_child(theme_caption)
 	theme_label = _label(56, Color.WHITE)
-	theme_label.text = String(theme_cfg["name"])
 	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 645, 380, 735))
+	theme_label.pivot_offset = Vector2(380, 45)
 	menu_root.add_child(theme_label)
+	_refresh_theme_text()
 
 	# Throwable card
 	var card_tex := Art.tex("ui_card_stone")
@@ -1043,10 +1068,11 @@ func _build_menu() -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(card, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 780, 300, 1150))
 	menu_root.add_child(card)
-	var stone_img := _image(Art.tex(thr["id"]))
+	stone_img = _image(Art.tex(thr["id"]))
 	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-130, 15, 130, 275))
+	stone_img.pivot_offset = Vector2(130, 130)
 	card.add_child(stone_img)
-	var stone_name := _label(46, TEXT_PANEL, false)
+	stone_name = _label(46, TEXT_PANEL, false)
 	stone_name.text = String(thr["name"])
 	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 275, -10, 340))
 	card.add_child(stone_name)
@@ -1156,8 +1182,7 @@ func _show_screen(which: String) -> void:
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
-		# Demo recording: a throwable or background change reloads the scene; show the menu
-		# fully at once so a slow first frame never lands in the video half faded in
+		# Demo recording: show the menu fully at once so a slow frame never lands in the video half faded in
 		ready_root.modulate.a = 1.0
 		return
 	ready_root.modulate.a = 0.0
@@ -1187,9 +1212,65 @@ func _toggle_sound() -> void:
 	_play("click")
 
 
+## Switches the throwable in place (no scene reload): the card's picture pops out and the new one pops in.
 func _change_throwable(step: int) -> void:
 	throwable_index = posmod(throwable_index + step, Throwables.all().size())
-	_reload()
+	thr = Throwables.all()[throwable_index]
+	var tid: String = thr["id"]
+	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
+	_refresh_ghost()
+	var new_tex := Art.tex(tid)
+	if stone_tween:
+		stone_tween.kill()
+	stone_tween = create_tween()
+	stone_tween.tween_property(stone_img, "scale", Vector2(0.55, 0.55), 0.08).set_ease(Tween.EASE_IN)
+	stone_tween.parallel().tween_property(stone_img, "rotation", -0.5 * step, 0.08)
+	stone_tween.parallel().tween_property(stone_img, "modulate:a", 0.0, 0.08)
+	stone_tween.parallel().tween_property(stone_name, "modulate:a", 0.0, 0.08)
+	stone_tween.tween_callback(func() -> void:
+		stone_img.texture = new_tex
+		stone_img.rotation = 0.5 * step
+		stone_name.text = String(thr["name"]))
+	stone_tween.tween_property(stone_img, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	stone_tween.parallel().tween_property(stone_img, "rotation", 0.0, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	stone_tween.parallel().tween_property(stone_img, "modulate:a", 1.0, 0.12)
+	stone_tween.parallel().tween_property(stone_name, "modulate:a", 1.0, 0.15)
+	_prefetch_neighbors()
+
+
+## The ghost looks like the throwable of the best run (or the current one when there is none).
+func _refresh_ghost() -> void:
+	var gid: String = ghost.load_run()
+	var gcfg := thr
+	for t in Throwables.all():
+		if t["id"] == gid:
+			gcfg = t
+	ghost.setup(gcfg, Art.tex(gcfg["id"]), Art.tex(gcfg["id"] + "_spin"))
+
+
+func _refresh_menu_best() -> void:
+	menu_best.text = "BEST  %d" % best_score if best_score > 0 else "NO RECORD YET"
+
+
+func _refresh_theme_text() -> void:
+	theme_caption.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
+	theme_label.text = String(theme_cfg["name"])
+
+
+## Loads the art of the neighbouring backgrounds and throwables on a background thread,
+## so the next switch only swaps textures that are already in memory.
+func _prefetch_neighbors() -> void:
+	var ids := []
+	var themes := Themes.all()
+	var things := Throwables.all()
+	for d in [0, 1, -1]:
+		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
+		for layer in ["sky", "far", "mid", "liquid"]:
+			ids.append("bg_%s_%s" % [tid, layer])
+		var sid: String = things[posmod(throwable_index + d, things.size())]["id"]
+		ids.append(sid)
+		ids.append(sid + "_spin")
+	Art.prefetch(ids)
 
 
 # ================================================================= save data
@@ -1308,16 +1389,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_reset()
 
 
-## Reloads the scene (theme, throwable, home). Static state such as the adaptive profile survives it.
-func _reload() -> void:
-	reloading = true
-	get_tree().reload_current_scene()
-
-
 func _notification(what: int) -> void:
-	# Quitting (not a reload): let the profile go so nothing leaks at exit
-	if what == NOTIFICATION_PREDELETE and not reloading:
+	# Quitting: let the profile go so nothing leaks at exit
+	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
+		Art.prefetch([])
 
 
 func _now() -> float:
@@ -1331,16 +1407,77 @@ func _press(c: Control) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## Switches the background in place (no scene reload): the new sky, scenery and liquid
+## fade in over the old ones, which are freed once they are hidden.
 func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
-	_reload()
+	theme_cfg = Themes.all()[theme_index]
+	if theme_tween:
+		theme_tween.kill()
+	for n in theme_trash:
+		if is_instance_valid(n):
+			n.queue_free()
+	theme_trash.clear()
+	theme_tween = create_tween().set_parallel(true)
+
+	var old_sky := sky
+	sky = _make_sky()
+	sky.modulate.a = 0.0
+	bg_layer.add_child(sky)
+	theme_tween.tween_property(sky, "modulate:a", 1.0, THEME_FADE)
+	theme_trash.append(old_sky)
+
+	# New scenery layers go right above their old counterparts; the old ones fade out
+	var old_layers := theme_layers.duplicate()
+	theme_layers.clear()
+	for i in LAYERS.size():
+		var p := _make_layer(LAYERS[i][0], LAYERS[i][1])
+		if p == null:
+			continue
+		p.modulate.a = 0.0
+		world.add_child(p)
+		var above: Node = old_layers[i] if i < old_layers.size() else null
+		world.move_child(p, above.get_index() + 1 if above else theme_layers.size())
+		theme_layers.append(p)
+		theme_tween.tween_property(p, "modulate:a", 1.0, THEME_FADE)
+	for o in old_layers:
+		theme_tween.tween_property(o, "modulate:a", 0.0, THEME_FADE)
+		theme_trash.append(o)
+
+	var old_water := water
+	water = _make_water()
+	var wm := water.material as ShaderMaterial
+	wm.set_shader_parameter("opacity", 0.0)
+	world.add_child(water)
+	world.move_child(water, old_water.get_index() + 1)
+	theme_tween.tween_method(func(v: float) -> void: wm.set_shader_parameter("opacity", v), 0.0, 1.0, THEME_FADE)
+	theme_trash.append(old_water)
+	cue.tint = theme_cfg["foam"]
+
+	theme_tween.chain().tween_callback(func() -> void:
+		for n in theme_trash:
+			if is_instance_valid(n):
+				n.queue_free()
+		theme_trash.clear())
+
+	# The world name pops
+	_refresh_theme_text()
+	theme_label.scale = Vector2(0.8, 0.8)
+	theme_label.modulate.a = 0.3
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(theme_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(theme_label, "modulate:a", 1.0, 0.2)
+	_prefetch_neighbors()
 
 
+## Back to the menu without reloading the scene.
 func _go_home() -> void:
 	_play("click")
 	screen = "menu"
 	Engine.time_scale = 1.0
-	_reload()
+	_refresh_menu_best()
+	_refresh_ghost()
+	_reset()
 
 
 func _set_paused(on: bool) -> void:
@@ -2058,7 +2195,7 @@ func _demo_tick(real_dt: float) -> void:
 			if demo_end_t > 4.0:
 				get_tree().quit()
 		return
-	# Each step waits its own time, counted from the last step (or the scene reload it caused)
+	# Each step waits its own time, counted from the last step
 	demo_wait -= real_dt
 	if demo_wait > 0.0:
 		return

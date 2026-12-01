@@ -2,12 +2,19 @@ extends RefCounted
 ## Finds images in art/ by file name (subfolders included).
 ## Example: tex("bg_lake_morning_sky") -> res://art/.../bg_lake_morning_sky.png
 ## Returns null when the file is missing; the game then draws a placeholder in code.
+##
+## prefetch() starts loading images on a background thread, so switching to a
+## neighbouring background or throwable never stalls a frame decoding them.
 
 const ROOT := "res://art"
 const EXTS := ["png", "webp", "jpg", "jpeg", "svg"]
 
 static var _index: Dictionary = {}
 static var _scanned := false
+## Paths with a background load in flight
+static var _pending: Dictionary = {}
+## Prefetched textures kept alive until prefetch() is called without them
+static var _held: Dictionary = {}
 
 
 static func _scan(path: String) -> void:
@@ -29,10 +36,54 @@ static func _scan(path: String) -> void:
 	d.list_dir_end()
 
 
-static func tex(id: String) -> Texture2D:
+static func _path(id: String) -> String:
 	if not _scanned:
 		_scanned = true
 		_scan(ROOT)
-	if _index.has(id):
-		return load(_index[id]) as Texture2D
-	return null
+	return _index.get(id, "")
+
+
+static func tex(id: String) -> Texture2D:
+	var path := _path(id)
+	if path == "":
+		return null
+	if _held.has(path):
+		return _held[path]
+	if _pending.has(path):
+		# Already loading on a thread: wait for that load instead of starting another
+		_pending.erase(path)
+		var r := ResourceLoader.load_threaded_get(path) as Texture2D
+		if r:
+			_held[path] = r
+			return r
+	return load(path) as Texture2D
+
+
+## Keeps exactly these images ready: loads the missing ones on a background thread
+## and lets go of earlier prefetched ones that are not in the list.
+static func prefetch(ids: Array) -> void:
+	var keep := {}
+	for id in ids:
+		var path := _path(String(id))
+		if path != "":
+			keep[path] = true
+	for path in _held.keys():
+		if not keep.has(path):
+			_held.erase(path)
+	# Move finished background loads into the held set; drop unwanted ones once done
+	for path in _pending.keys():
+		var st := ResourceLoader.load_threaded_get_status(path)
+		if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		_pending.erase(path)
+		if st == ResourceLoader.THREAD_LOAD_LOADED:
+			var r := ResourceLoader.load_threaded_get(path)
+			if keep.has(path) and r:
+				_held[path] = r
+	for path in keep:
+		if _held.has(path) or _pending.has(path):
+			continue
+		if ResourceLoader.has_cached(path):
+			_held[path] = ResourceLoader.load(path)
+		elif ResourceLoader.load_threaded_request(path) == OK:
+			_pending[path] = true
