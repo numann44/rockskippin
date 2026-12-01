@@ -225,6 +225,8 @@ var first_game_done := false
 var latency: RefCounted = LatencyScript.new()
 ## Test helper: rhythm breaks and wind gusts come as often as their cooldowns allow, from LV1
 var rhythm_test := false
+## Test helper (preview captures): the next calm skip schedules this break (1 LONG, -1 QUICK)
+var force_break := 0
 var demo := false
 var demo_wait := 0.0
 var demo_gusts := 0
@@ -2046,6 +2048,11 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 	if rush.busy():
 		# No gusts or breaks around a RUSH
 		return float(r["factor"])
+	if force_break != 0 and calm and gust_left == 0:
+		pending_break = force_break
+		force_break = 0
+		_spawn_break_obstacle(pending_break)
+		return 1.0
 	if gust_left == 0 and calm and (speed_level >= GUST_FROM or rhythm_test) and gust_cool >= gust_cooldown \
 			and break_cool >= 2 and randf() < maxf(gust_chance, test):
 		_start_gust()
@@ -2145,6 +2152,7 @@ func _on_obstacle_reacted(o: Node2D) -> void:
 
 ## Ropes reach the top of the screen; obstacles far behind the camera are freed
 func _update_obstacles() -> void:
+	buoys.avoid = obstacles.filter(func(o): return is_instance_valid(o)).map(func(o): return o.target_x)
 	if obstacles.is_empty():
 		return
 	var h := get_viewport().get_visible_rect().size.y
