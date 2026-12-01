@@ -434,10 +434,17 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		elif rng.randf() < ev_chance:
 			var ew: Dictionary = ad.event_weights() if enabled else {"break_long": 1.0, "break_quick": 1.0, "tailwind": 1.0, "headwind": 1.0}
 			if rng.randf() < 0.5:
-				event = "break_quick" if rng.randf() < float(ew["break_quick"]) / (float(ew["break_quick"]) + float(ew["break_long"])) else "break_long"
+				# Same split as the game: QUICK gets rarer with tempo and stops at top tempo
+				var qs := Main.quick_share(base_hop)
+				var wq := float(ew["break_quick"]) * qs
+				var wl := float(ew["break_long"]) * (1.0 - qs)
+				event = "break_quick" if rng.randf() < wq / maxf(0.0001, wq + wl) else "break_long"
 			else:
 				event = "tailwind" if rng.randf() < float(ew["tailwind"]) / (float(ew["tailwind"]) + float(ew["headwind"])) else "headwind"
-			hop *= {"break_long": 1.6, "break_quick": 0.62, "tailwind": 0.82, "headwind": 1.22}[event]
+			if event == "break_quick":
+				hop = Main.quick_hop_time(hop, base_hop)
+			else:
+				hop *= {"break_long": Main.BREAK_LONG, "tailwind": Main.GUST_TAIL, "headwind": Main.GUST_HEAD}[event]
 		hop *= float(lv["speed"])
 		if enabled:
 			ad.step(score, win)
