@@ -1,0 +1,21 @@
+== beginner (80 players x 600 runs)
+  runs   1- 10: skips   8.5  PERFECT   4.5  RUSH 0.00  new best 27.1%  no PERFECT 16.0% | gold avg  20.4  median 6  p10 2  p90 62
+  runs  11- 50: skips  12.7  PERFECT   7.1  RUSH 0.00  new best  7.0%  no PERFECT  9.5% | gold avg  13.4  median 7  p10 3  p90 24
+  runs  51-200: skips  29.7  PERFECT  19.4  RUSH 0.02  new best  4.3%  no PERFECT  2.1% | gold avg  27.4  median 24  p10 6  p90 50
+  runs 201-600: skips  39.6  PERFECT  27.2  RUSH 0.06  new best  0.8%  no PERFECT  0.6% | gold avg  35.5  median 34  p10 11  p90 60
+  gold share: SKIPS 21%  PERFECT 74%  NEW BEST 4%  RUSH 1%  
+  unlock run (median, cheapest first):  classic 0=1  pebble_small 150=7  pancake 300=31  heart 500=62  cookie 800=100  pizza_slice 1200=145  heavy 1800=203  frisbee 2500=277  rubber_duck_flat 3500=378  vinyl 5000=523  crystal_shard 7000=>600  golden_stone 10000=>600
+== average (80 players x 600 runs)
+  runs   1- 10: skips  27.3  PERFECT  17.7  RUSH 0.02  new best 35.2%  no PERFECT  1.2% | gold avg  40.7  median 29  p10 6  p90 85
+  runs  11- 50: skips  53.2  PERFECT  39.4  RUSH 0.17  new best 14.4%  no PERFECT  0.3% | gold avg  57.8  median 50  p10 22  p90 108
+  runs  51-200: skips  66.5  PERFECT  50.6  RUSH 0.34  new best  2.2%  no PERFECT  0.2% | gold avg  66.4  median 62  p10 30  p90 108
+  runs 201-600: skips  67.6  PERFECT  51.5  RUSH 0.36  new best  0.5%  no PERFECT  0.2% | gold avg  66.6  median 62  p10 31  p90 108
+  gold share: SKIPS 19%  PERFECT 76%  NEW BEST 2%  RUSH 3%  
+  unlock run (median, cheapest first):  classic 0=1  pebble_small 150=4  pancake 300=12  heart 500=22  cookie 800=36  pizza_slice 1200=57  heavy 1800=84  frisbee 2500=125  rubber_duck_flat 3500=179  vinyl 5000=258  crystal_shard 7000=365  golden_stone 10000=526
+== strong (80 players x 600 runs)
+  runs   1- 10: skips 115.9  PERFECT  95.1  RUSH 1.32  new best 28.8%  no PERFECT  0.1% | gold avg 139.0  median 130  p10 55  p90 240
+  runs  11- 50: skips 128.5  PERFECT 105.6  RUSH 1.95  new best  5.9%  no PERFECT  0.2% | gold avg 143.7  median 131  p10 57  p90 254
+  runs  51-200: skips 134.0  PERFECT 110.0  RUSH 2.10  new best  1.1%  no PERFECT  0.2% | gold avg 147.5  median 136  p10 57  p90 257
+  runs 201-600: skips 134.5  PERFECT 110.4  RUSH 2.12  new best  0.3%  no PERFECT  0.2% | gold avg 147.7  median 136  p10 58  p90 258
+  gold share: SKIPS 18%  PERFECT 75%  NEW BEST 0%  RUSH 7%  
+  unlock run (median, cheapest first):  classic 0=1  pebble_small 150=1  pancake 300=4  heart 500=8  cookie 800=14  pizza_slice 1200=22  heavy 1800=36  frisbee 2500=54  rubber_duck_flat 3500=80  vinyl 5000=115  crystal_shard 7000=165  golden_stone 10000=239
