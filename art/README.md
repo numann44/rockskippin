@@ -24,6 +24,8 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   96x96 (white pebble dots, tinted). Pack 6's `ui_wind_tag`, `ui_rush_tag` and `ui_event_chip` pills are no longer drawn in run.
 - Pack 10 (map buoys, optional): `buoy_<theme>` and `buoy_<theme>_best` (512x512, waterline at y = 420, nothing below it) in `ui/`.
   Each map uses its own pair when present, else the shared `obstacle_buoy` and `buoy_record`.
+- Pack 12 (gold, optional): `ui_coin` and `ui_coin_side` 256x256, `ui_lock` 256x256, `ui_unlock_burst` 512x512, `ui_button_buy_wide`
+  and `ui_button_buy_wide_off` 620x210 (blank middle, the game writes UNLOCK and the price) in `ui/`. Placeholders are drawn in code.
 - `fonts/`: Lilita One by Juan Montoreano (SIL Open Font License 1.1, see `LilitaOne-OFL.txt`), the game's UI font
 
 To replace a picture, drop a new PNG with the same name; Godot re-imports it automatically.

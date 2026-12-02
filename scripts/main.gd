@@ -24,6 +24,7 @@ const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const MusicScript := preload("res://scripts/music.gd")
+const Gold := preload("res://scripts/gold.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -189,6 +190,8 @@ const CUE_SHOW_TIME := 0.55
 const TEXT_DARK := Color("#2b2235")
 const TEXT_PANEL := Color("#4a3328")
 const GOLD := Color("#ffd166")
+## Gold amounts written on the cream card (GOLD itself is too light there)
+const GOLD_TEXT := Color("#c98a12")
 const MINT := Color("#b9f6ca")
 const RED := Color("#ff8a80")
 const EARLY_COLOR := Color("#8fd3ff")
@@ -247,6 +250,13 @@ var skips := 0
 var combo := 0
 var best_combo_run := 0
 var perfects := 0
+## RUSHes cleared this run (3 PERFECTs in a row inside one), paid out in gold at the end
+var rush_clears := 0
+## The player's gold and the throwables they own (id -> true). Saved in the profile.
+var gold := 0
+var owned := {}
+## Gold the counter shows right now (it counts up when a run pays out)
+var shown_gold := 0.0
 var best_skips := 0
 var best_combo := 0
 var score := 0
@@ -405,8 +415,18 @@ var result_root: Control
 var result_panel: Control
 var result_ribbon: Control
 var result_score: Label
-var result_skips: Label
-var result_stone: TextureRect
+var result_lines: VBoxContainer
+var result_total: Control
+var result_total_label: Label
+var result_coin: Control
+var gold_root: Control
+var gold_label: Label
+var gold_coin: Control
+var gold_tween: Tween
+var card_lock: Control
+var btn_buy: Control
+var buy_price: Label
+var buy_coin: Control
 ## In-run callouts. Grades (PERFECT / EARLY / LATE and their points) pop above the stone,
 ## events (wind, rhythm breaks, RUSH, HEAVY...) show as one colored chip in the water under the
 ## landing spot. Only one of each shows at a time: a new one replaces the old, unless the old
@@ -455,6 +475,11 @@ func _ready() -> void:
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
 	_load_save()
+	for a in args:
+		# Screenshots and tests: start with this much gold (never saved by test runs)
+		if a.begins_with("--gold="):
+			gold = int(a.get_slice("=", 1))
+			shown_gold = gold
 	adaptive_on = not (autoplay or demo) or "--adaptive-test" in args
 	adaptive_debug = "--adaptive-debug" in args and OS.is_debug_build()
 	adaptive_rng.randomize()
@@ -721,6 +746,59 @@ func _button(art_id: String, fallback_text: String, size_px: float) -> Control:
 	return c
 
 
+## The gold coin (art pack 12: ui_coin). Until the art arrives a plain placeholder coin is drawn.
+func _coin_icon(size_px: float) -> Control:
+	var tex := Art.tex("ui_coin")
+	var c: Control
+	if tex:
+		c = _image(tex)
+	else:
+		c = Control.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.draw.connect(func() -> void:
+			var r := c.size.x * 0.42
+			var o := c.size / 2.0
+			c.draw_circle(o + Vector2(0, r * 0.12), r, Color("#e0a030"))
+			c.draw_circle(o, r, GOLD)
+			c.draw_circle(o, r * 0.68, Color("#f5bd4a"))
+			c.draw_arc(o, r, 0.0, TAU, 40, TEXT_DARK, maxf(2.0, r * 0.14), true)
+			c.draw_arc(o + Vector2(0, r * 0.12), r, 0.2, PI - 0.2, 20, TEXT_DARK, maxf(2.0, r * 0.14), true)
+			c.draw_arc(o, r * 0.55, PI * 1.1, PI * 1.45, 8, Color("#fff3c4"), maxf(2.0, r * 0.12), true))
+	c.custom_minimum_size = Vector2(size_px, size_px)
+	c.size = Vector2(size_px, size_px)
+	c.pivot_offset = Vector2(size_px, size_px) / 2.0
+	return c
+
+
+## The padlock on a locked throwable (art pack 12: ui_lock), placeholder drawn until the art arrives.
+func _lock_icon(size_px: float) -> Control:
+	var tex := Art.tex("ui_lock")
+	var c: Control
+	if tex:
+		c = _image(tex)
+	else:
+		c = Control.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.draw.connect(func() -> void:
+			var w := c.size.x
+			var line := maxf(3.0, w * 0.06)
+			c.draw_arc(Vector2(w * 0.5, w * 0.42), w * 0.2, PI, TAU, 16, TEXT_DARK, w * 0.13, true)
+			c.draw_arc(Vector2(w * 0.5, w * 0.42), w * 0.2, PI, TAU, 16, GOLD, w * 0.06, true)
+			var body := Rect2(w * 0.2, w * 0.42, w * 0.6, w * 0.46)
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color("#f7e4c3")
+			sb.set_corner_radius_all(int(w * 0.1))
+			sb.set_border_width_all(int(line))
+			sb.border_color = TEXT_DARK
+			c.draw_style_box(sb, body)
+			c.draw_circle(Vector2(w * 0.5, w * 0.6), w * 0.06, TEXT_DARK)
+			c.draw_line(Vector2(w * 0.5, w * 0.62), Vector2(w * 0.5, w * 0.74), TEXT_DARK, line, true))
+	c.custom_minimum_size = Vector2(size_px, size_px)
+	c.size = Vector2(size_px, size_px)
+	c.pivot_offset = Vector2(size_px, size_px) / 2.0
+	return c
+
+
 func _full(c: Control) -> Control:
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -874,10 +952,17 @@ func _build_hud() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.45)
 	result_root.add_child(dim)
 
+	# The card is a nine-patch, so it can grow taller for the gold lines without stretching its
+	# corners and the little pebbles at the bottom
 	var panel_tex := Art.tex("ui_panel_level_complete")
 	if panel_tex:
-		result_panel = _image(panel_tex)
-		(result_panel as TextureRect).stretch_mode = TextureRect.STRETCH_SCALE
+		var np := NinePatchRect.new()
+		np.texture = panel_tex
+		np.patch_margin_left = 110
+		np.patch_margin_right = 110
+		np.patch_margin_top = 120
+		np.patch_margin_bottom = 150
+		result_panel = np
 	else:
 		var pc := PanelContainer.new()
 		var sb := StyleBoxFlat.new()
@@ -886,36 +971,42 @@ func _build_hud() -> void:
 		pc.add_theme_stylebox_override("panel", sb)
 		result_panel = pc
 	result_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(result_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-405, -495, 405, 495))
-	result_panel.pivot_offset = Vector2(405, 495)
+	_anchor(result_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-405, -590, 405, 590))
+	result_panel.pivot_offset = Vector2(405, 590)
 	result_root.add_child(result_panel)
 
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 26)
-	_anchor(box, Vector4(0, 0, 1, 1), Vector4(60, 60, -60, -150))
+	box.add_theme_constant_override("separation", 18)
+	_anchor(box, Vector4(0, 0, 1, 1), Vector4(70, 50, -70, -130))
 	result_panel.add_child(box)
 
-	# Just the two numbers that matter: score and skips
+	# The score, then what the run paid in gold: one short line per thing that earned some
 	var cap := _label(44, Color(TEXT_PANEL, 0.6), false)
 	cap.text = "SCORE"
 	box.add_child(cap)
-	result_score = _label(220, TEXT_PANEL, false)
+	result_score = _label(190, TEXT_PANEL, false)
+	result_score.custom_minimum_size = Vector2(0, 200)
 	box.add_child(result_score)
-	var skip_row := HBoxContainer.new()
-	skip_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	skip_row.add_theme_constant_override("separation", 22)
-	skip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(skip_row)
-	# The stone that was thrown, as the icon for the skip count
-	result_stone = _image(null)
-	result_stone.custom_minimum_size = Vector2(96, 72)
-	skip_row.add_child(result_stone)
-	result_skips = _label(72, TEXT_PANEL, false)
-	skip_row.add_child(result_skips)
+	result_lines = VBoxContainer.new()
+	result_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_lines.add_theme_constant_override("separation", 2)
+	result_lines.custom_minimum_size = Vector2(560, 0)
+	result_lines.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(result_lines)
+	var total_row := HBoxContainer.new()
+	total_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	total_row.add_theme_constant_override("separation", 16)
+	total_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(total_row)
+	result_total = total_row
+	result_coin = _coin_icon(84)
+	total_row.add_child(result_coin)
+	result_total_label = _label(84, GOLD_TEXT, false)
+	total_row.add_child(result_total_label)
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 40)
+	gap.custom_minimum_size = Vector2(0, 6)
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(gap)
 	var row := HBoxContainer.new()
@@ -940,7 +1031,7 @@ func _build_hud() -> void:
 	else:
 		result_ribbon = _chip("NEW BEST!", GOLD, 64)
 	result_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(result_ribbon, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-280, -580, 280, -440))
+	_anchor(result_ribbon, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-280, -685, 280, -545))
 	result_ribbon.pivot_offset = Vector2(280, 70)
 	result_ribbon.rotation = -0.05
 	result_root.add_child(result_ribbon)
@@ -962,6 +1053,21 @@ func _build_hud() -> void:
 	_anchor(btn_pause_home, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(30, -115, 260, 115))
 	pause_root.add_child(btn_pause_home)
 	pause_root.visible = false
+
+	# --- gold counter (menu and game over): just the coin and the number, no frame
+	gold_root = HBoxContainer.new()
+	(gold_root as HBoxContainer).alignment = BoxContainer.ALIGNMENT_END
+	gold_root.add_theme_constant_override("separation", 14)
+	gold_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(gold_root, Vector4(1, 0, 1, 0), Vector4(-460, 56, -48, 146))
+	hud_root.add_child(gold_root)
+	gold_coin = _coin_icon(84)
+	gold_root.add_child(gold_coin)
+	gold_label = _label(68, Color.WHITE)
+	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	gold_root.add_child(gold_label)
+	gold_label.text = str(gold)
+	gold_root.visible = false
 
 
 # ================================================================= title / menu
@@ -1135,6 +1241,11 @@ func _build_menu() -> void:
 	stone_name.text = String(thr["name"])
 	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 275, -10, 340))
 	card.add_child(stone_name)
+	# Not bought yet: the throwable shows as a dark silhouette with a padlock
+	card_lock = _lock_icon(130)
+	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(70, 150, 200, 280))
+	card_lock.rotation = 0.12
+	card.add_child(card_lock)
 	stone_prev = _button("ui_button_next", "<", 110)
 	if stone_prev is TextureRect:
 		(stone_prev as TextureRect).flip_h = true
@@ -1148,6 +1259,30 @@ func _build_menu() -> void:
 	btn_play = _wide_button("ui_button_play_wide", "PLAY", Color("#57cc99"), 620, 210)
 	_anchor(btn_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1210, 310, 1420))
 	mbox.add_child(btn_play)
+	# In place of PLAY while a locked throwable is shown: UNLOCK, the coin and the price
+	btn_buy = _wide_button("ui_button_buy_wide", "", GOLD, 620, 210)
+	_anchor(btn_buy, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1210, 310, 1420))
+	mbox.add_child(btn_buy)
+	var buy_row := HBoxContainer.new()
+	buy_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	buy_row.add_theme_constant_override("separation", 14)
+	buy_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buy_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	buy_row.offset_bottom = -12
+	btn_buy.add_child(buy_row)
+	var buy_word := _label(62, Color.WHITE)
+	buy_word.text = "UNLOCK"
+	buy_row.add_child(buy_word)
+	var buy_gap := Control.new()
+	buy_gap.custom_minimum_size = Vector2(10, 0)
+	buy_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buy_row.add_child(buy_gap)
+	buy_coin = _coin_icon(66)
+	buy_coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	buy_row.add_child(buy_coin)
+	buy_price = _label(62, Color.WHITE)
+	buy_row.add_child(buy_price)
+	_refresh_lock()
 
 	# Sound and how-to-play
 	btn_sound = _button("ui_button_sound_on" if sound_on else "ui_button_sound_off", "SND" if sound_on else "OFF", 150)
@@ -1238,6 +1373,7 @@ func _show_screen(which: String) -> void:
 	title_root.visible = which == "title"
 	menu_root.visible = which == "menu"
 	hint_root.visible = which == "play"
+	gold_root.visible = which == "menu"
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -1275,6 +1411,7 @@ func _toggle_sound() -> void:
 func _change_throwable(step: int) -> void:
 	throwable_index = posmod(throwable_index + step, Throwables.all().size())
 	thr = Throwables.all()[throwable_index]
+	_refresh_lock()
 	var tid: String = thr["id"]
 	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
 	_load_thr_feel()
@@ -1291,7 +1428,8 @@ func _change_throwable(step: int) -> void:
 	stone_tween.tween_callback(func() -> void:
 		stone_img.texture = new_tex
 		stone_img.rotation = 0.5 * step
-		stone_name.text = String(thr["name"]))
+		stone_name.text = String(thr["name"])
+		_refresh_lock())
 	stone_tween.tween_property(stone_img, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	stone_tween.parallel().tween_property(stone_img, "rotation", 0.0, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	stone_tween.parallel().tween_property(stone_img, "modulate:a", 1.0, 0.12)
@@ -1311,6 +1449,91 @@ func _refresh_ghost() -> void:
 
 func _refresh_menu_best() -> void:
 	menu_best.text = "BEST  %d" % best_score if best_score > 0 else "NO RECORD YET"
+
+
+## Shows the card and the big button for the throwable on the card: owned = PLAY, else UNLOCK and
+## its price (a faded button while the player cannot afford it yet).
+func _refresh_lock() -> void:
+	var own := is_owned(thr)
+	stone_img.self_modulate = Color.WHITE if own else Color(0.17, 0.13, 0.22, 0.92)
+	card_lock.visible = not own
+	card_lock.scale = Vector2.ONE
+	card_lock.modulate.a = 1.0
+	btn_play.visible = own
+	btn_buy.visible = not own
+	if own:
+		return
+	var price := int(thr["price"])
+	buy_price.text = str(price)
+	var can := gold >= price
+	var tex := Art.tex("ui_button_buy_wide" if can else "ui_button_buy_wide_off")
+	if btn_buy is TextureRect:
+		if tex:
+			(btn_buy as TextureRect).texture = tex
+		btn_buy.modulate = Color.WHITE if can or tex else Color(0.85, 0.8, 0.72)
+	elif btn_buy is Panel:
+		var sb := (btn_buy as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		sb.bg_color = GOLD if can else Color("#d8c9a8")
+	buy_price.modulate = Color.WHITE if can else Color(1, 1, 1, 0.85)
+
+
+## UNLOCK: buys the throwable on the card if there is enough gold, else a small "not yet" shake.
+func _try_buy() -> void:
+	var price := int(thr["price"])
+	if is_owned(thr):
+		return
+	if gold < price:
+		_play("click", 0.6, -2.0)
+		var x := btn_buy.position.x
+		var tw := create_tween()
+		for d in [-18.0, 14.0, -9.0, 5.0, 0.0]:
+			tw.tween_property(btn_buy, "position:x", x + d, 0.05)
+		gold_label.modulate = RED
+		create_tween().tween_property(gold_label, "modulate", Color.WHITE, 0.5)
+		return
+	_press(btn_buy)
+	gold -= price
+	owned[String(thr["id"])] = true
+	_save()
+	_count_gold(0.5)
+	_play("perfect", 1.2)
+	_play_thr("perfect", 1.0, -3.0)
+	Input.vibrate_handheld(60)
+	# The padlock pops off and the silhouette fills in with colour
+	var burst_tex := Art.tex("ui_unlock_burst")
+	if burst_tex:
+		var b := _image(burst_tex)
+		b.size = Vector2(300, 300)
+		b.pivot_offset = Vector2(150, 150)
+		b.position = card_lock.position + card_lock.size / 2.0 - b.size / 2.0
+		card_lock.get_parent().add_child(b)
+		b.scale = Vector2(0.5, 0.5)
+		var bt := create_tween()
+		bt.tween_property(b, "scale", Vector2(1.1, 1.1), 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		bt.tween_property(b, "modulate:a", 0.0, 0.3)
+		bt.tween_callback(b.queue_free)
+	var tw := create_tween()
+	tw.tween_property(card_lock, "scale", Vector2(1.5, 1.5), 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(card_lock, "modulate:a", 0.0, 0.25)
+	tw.parallel().tween_property(stone_img, "self_modulate", Color.WHITE, 0.35)
+	stone_img.scale = Vector2(0.8, 0.8)
+	tw.parallel().tween_property(stone_img, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(_refresh_lock)
+	btn_buy.visible = false
+	btn_play.visible = true
+	btn_play.scale = Vector2(0.6, 0.6)
+	create_tween().tween_property(btn_play, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Counts the gold counter from what it shows to the real amount.
+func _count_gold(duration: float) -> void:
+	if gold_tween:
+		gold_tween.kill()
+	gold_tween = create_tween()
+	gold_tween.tween_method(func(v: float) -> void:
+		shown_gold = v
+		gold_label.text = str(int(round(v))), shown_gold, float(gold), duration)
+	gold_tween.tween_callback(func() -> void: gold_label.text = str(gold))
 
 
 func _refresh_theme_text() -> void:
@@ -1349,10 +1572,34 @@ func _load_save() -> void:
 		sound_on = bool(cf.get_value("settings", "sound", true))
 		# Saves from before this flag existed already have a played game behind them
 		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
+		gold = maxi(0, int(cf.get_value("gold", "coins", 0)))
+		for id in cf.get_value("gold", "owned", []):
+			owned[String(id)] = true
+		# The last throwable picked, if it is still owned (test runs pick their own with --throwable)
+		var last := String(cf.get_value("settings", "throwable", ""))
+		if not _has_arg_throwable():
+			var things := Throwables.all()
+			for i in things.size():
+				if things[i]["id"] == last and is_owned(things[i]):
+					throwable_index = i
+					thr = things[i]
+	shown_gold = gold
 	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
 		adaptive.load_from(cf, best_score, best_skips)
+
+
+func _has_arg_throwable() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--throwable="):
+			return true
+	return false
+
+
+## Free throwables (price 0) are always owned; test runs (demo, autoplay) may throw anything.
+func is_owned(t: Dictionary) -> bool:
+	return int(t.get("price", 0)) <= 0 or owned.has(String(t["id"])) or demo or autoplay
 
 
 func _save_best(cf: ConfigFile, old_section: String) -> int:
@@ -1376,6 +1623,10 @@ func _save() -> void:
 	cf.set_value("record", "meters", best_meters)
 	cf.set_value("settings", "sound", sound_on)
 	cf.set_value("progress", "first_game_done", first_game_done)
+	cf.set_value("gold", "coins", gold)
+	cf.set_value("gold", "owned", owned.keys())
+	if is_owned(thr):
+		cf.set_value("settings", "throwable", thr["id"])
 	adaptive.save_to(cf)
 	latency.save_to(cf)
 	cf.save(SAVE_PATH)
@@ -1422,6 +1673,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(stone_next, pos):
 					_press(stone_next)
 					_change_throwable(1)
+				elif _hit(btn_buy, pos):
+					_try_buy()
 				elif _hit(btn_play, pos):
 					_press(btn_play)
 					_play("throw", 1.3, -6.0)
@@ -2049,6 +2302,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 		"escaped":
 			var bonus: int = RushScript.ESCAPE_BONUS * mult
 			score += bonus
+			rush_clears += 1
 			_event("RUSH CLEAR!", MINT, PRIO_CLUTCH, "+%d" % bonus)
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
@@ -3055,10 +3309,16 @@ func _show_result() -> void:
 		latency.end_run()
 		first_game_done = true
 		assist = false
-		_save()
 	ghost.finish(new_best and score > 0 and not test_run)
-	result_skips.text = "%d SKIPS" % skips if skips != 1 else "1 SKIP"
-	result_stone.texture = Art.tex(thr["id"])
+	# Gold for this run (test runs show it but never keep it)
+	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "new_best": new_best and score > 0})
+	var earned := Gold.total(lines)
+	shown_gold = gold
+	gold_label.text = str(gold)
+	if not test_run:
+		gold += earned
+		_save()
+	_fill_result_lines(lines)
 	result_ribbon.visible = new_best and score > 0
 	result_score.text = str(score) if demo else "0"
 	# The run's HUD hides behind the panel so the numbers show only once
@@ -3077,12 +3337,86 @@ func _show_result() -> void:
 			_play("perfect", 1.1)
 			result_ribbon.scale = Vector2(1.4, 1.4))
 		count.tween_property(result_ribbon, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Then the gold lines pop in one by one, the total counts up and coins fly to the counter
+	for l in result_lines.get_children():
+		count.tween_callback(func() -> void:
+			l.modulate.a = 1.0
+			l.scale = Vector2(1.15, 1.15)
+			_play("click", 1.4, -6.0))
+		count.tween_property(l, "scale", Vector2.ONE, 0.12)
+	count.tween_callback(func() -> void:
+		result_total.modulate.a = 1.0
+		result_total.pivot_offset = result_total.size / 2.0
+		_pop(result_total, 1.25))
+	count.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), 0.0, float(earned), clampf(0.2 + earned * 0.004, 0.3, 0.8))
+	count.tween_callback(func() -> void:
+		result_total_label.text = "+%d" % earned
+		_fly_coins(earned)
+		var gold_end := shown_gold + earned
+		if not test_run:
+			gold_end = gold
+		if gold_tween:
+			gold_tween.kill()
+		gold_tween = create_tween()
+		gold_tween.tween_interval(0.35)
+		gold_tween.tween_method(func(v: float) -> void: gold_label.text = str(int(round(v))), shown_gold, gold_end, 0.5)
+		gold_tween.tween_callback(func() -> void:
+			shown_gold = gold_end
+			_pop(gold_coin, 1.3)
+			_play("perfect", 1.5, -8.0)))
+	gold_root.visible = true
 	result_root.visible = true
 	result_panel.scale = Vector2(0.6, 0.6)
 	result_root.modulate.a = 0.0
 	var tw2 := create_tween()
 	tw2.tween_property(result_panel, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw2.parallel().tween_property(result_root, "modulate:a", 1.0, 0.2)
+
+
+## The run's gold lines on the game over card, e.g. "PERFECT x20 ... +20". Hidden until the count reaches them.
+func _fill_result_lines(lines: Array) -> void:
+	for c in result_lines.get_children():
+		result_lines.remove_child(c)
+		c.queue_free()
+	for l in lines:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.custom_minimum_size = Vector2(560, 60)
+		row.pivot_offset = Vector2(280, 30)
+		var name_l := _label(48, TEXT_PANEL, false)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if int(l["count"]) > 0 else "")
+		row.add_child(name_l)
+		var gold_l := _label(48, GOLD_TEXT, false)
+		gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		gold_l.text = "+%d" % int(l["gold"])
+		row.add_child(gold_l)
+		row.modulate.a = 0.0
+		result_lines.add_child(row)
+	result_total_label.text = "+0"
+	result_total.modulate.a = 0.0
+
+
+## A few coins fly from the total on the card up into the gold counter.
+func _fly_coins(amount: int) -> void:
+	var n := clampi(2 + amount / 15, 3, 8)
+	var from := result_coin.get_global_rect().get_center()
+	var to := gold_coin.get_global_rect().get_center()
+	for i in n:
+		var c := _coin_icon(64)
+		c.top_level = true
+		hud_root.add_child(c)
+		c.global_position = from - c.size / 2.0
+		var mid := from.lerp(to, 0.5) + Vector2(fx_rng.randf_range(-160.0, 160.0), fx_rng.randf_range(-80.0, 80.0))
+		var tw := create_tween()
+		tw.tween_interval(i * 0.05)
+		tw.tween_method(func(t: float) -> void:
+			var a := from.lerp(mid, t)
+			var b := mid.lerp(to, t)
+			c.global_position = a.lerp(b, t) - c.size / 2.0
+			c.scale = Vector2.ONE * lerpf(1.0, 0.7, t), 0.0, 1.0, 0.45).set_ease(Tween.EASE_IN)
+		tw.tween_callback(c.queue_free)
 
 
 func _reset() -> void:
@@ -3139,6 +3473,7 @@ func _reset() -> void:
 	if flight_trail:
 		flight_trail.modulate.a = 0.0
 	perfects = 0
+	rush_clears = 0
 	in_contact = false
 	pending = Grade.NONE
 	stone.position = START_POS
@@ -3158,6 +3493,12 @@ func _reset() -> void:
 	ready_root.visible = true
 	howto_root.visible = false
 	speed_level = 1
+	if gold_tween:
+		gold_tween.kill()
+	shown_gold = gold
+	gold_label.text = str(gold)
+	gold_label.modulate = Color.WHITE
+	_refresh_lock()
 	buoys.record_m = best_meters
 	perfect_win = PERFECT_WINDOW
 	tighten_count = 0
