@@ -151,6 +151,14 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 - `audio/`: sound effects (synthesized for this game); `audio/throwables/<id>_{throw,skip,perfect,sink}.wav`
   are each throwable's own sounds, made by `tools/make_throwable_sfx.py`. Drop in a WAV with the same name
   to replace one.
+- `scripts/music.gd`: adaptive background music, one tune per throwable. Three layers of the same loop
+  play in sync: `audio/music/<id>_calm.ogg` (bass + chords), `_groove.ogg` (drums, joins at 3 PERFECTs in a
+  row) and `_full.ogg` (lead melody, joins at 6, and during a RUSH or a long flight). An EARLY/LATE tap drops
+  one level, a heavy stone muffles it, sinking slows it down. It is never synced to the skips and never
+  changes gameplay. The current loops are temporary, made by `tools/make_music_standins.py`; the real ones
+  come from music pack 11 (one music-AI track per throwable, split into the three layers). Each
+  throwable's PERFECT chime is moved into its tune's key (`key` / `chime` in `throwables.gd`).
+- `tests/capture_music.gd`: records a run with sound (PERFECT streak, a slip, sinking) to hear the music
 - `art/`: all images, see `art/README.md`
 
 ## Android build
