@@ -35,20 +35,30 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   from level 4 to 15 the EARLY/LATE window tightens a little each level (±120 to ±100 ms).
 - Stages: every 25 skips is a new stage (POND, CREEK, ...). They are no longer shown; they only
   feed the hidden adaptive system's statistics.
-- **RUSH** (scripts/rush.gd): a short burst of quicker skips worth **double points**. The first one
-  comes no earlier than skip 30, then every 16-24 skips (12-18 from level 10 to 15). One skip before
+- **Event director** (scripts/director.gd): one place decides when LONG/QUICK, wind, a small
+  LONG-normal-QUICK pattern and RUSH happen. The run is a chain of waves (calm, build-up, peak, rest;
+  10 skips while the rhythm is slow, 9 in the middle, 8 at top tempo). Each wave adds to a budget that
+  grows with distance (1.3 + 0.018 per skip, at most 3.6) and each event has a cost (wind, LONG, QUICK 1,
+  pattern 2, RUSH 3), spent in the build-up and peak. Rules: at least 2 calm skips after every event,
+  never the same type twice in a row, never more than 8 skips without an event, the first event of a run
+  is a LONG or QUICK on the 7th or 8th skip, RUSH from skip 30 and at least 22 skips apart (16 from
+  level 10). In the rest of a wave the rhythm breathes 5% slower, and the first wave after a level up
+  starts with **SPEED UP!** (only while the rhythm can still get faster, never during an event). A
+  brand-new player's first 3 runs get half the budget and nothing before skip 8.
+  `tests/director_sim.gd` prints sample timelines and averages; `tests/director_check.gd` logs a real run.
+- **RUSH** (scripts/rush.gd): a short burst of quicker skips worth **double points**, scheduled by the
+  director. One skip before
   it the speed streaks turn orange; then a RUSH tag (dots = skips left) shows in the water just below the stone. It is
   10-20% quicker (harder ones get more common later in the run), lasts at most 6 skips and ends at once
   after 3 PERFECTs in a row inside it (**RUSH CLEAR!**, +8 x combo). Two breather skips follow
   (+10%, +5%). It never starts while the stone is heavy, during a gust, a long flight or its breather.
 - Drag: each EARLY/LATE tap in a row also slows the stone down (shorter skips) until a PERFECT.
-- Rhythm breaks: from level 3, now and then a single skip comes clearly longer or quicker. The ring
+- Rhythm breaks: now and then a single skip comes clearly longer or quicker. The ring
   turns violet the moment the stone takes off, so you can read it but not memorize it.
-- Wind gusts: from level 2, now and then a tailwind (quicker rhythm) or headwind (slower) blows for
+- Wind gusts: now and then a tailwind (quicker rhythm) or headwind (slower) blows for
   5 skips, shown by a tag in the water right under the stone (chevrons, the word and one pip per
-  skip left) and tinted streaks blowing across the stone's path. Breaks and gusts are rare, never overlap, and
-  never start while the stone is heavy, during a RUSH, or during a long flight and its breather.
-  After level 10 they come more often.
+  skip left) and tinted streaks blowing across the stone's path. Events never overlap and never start
+  while the stone is heavy or during a long flight and its breather.
 - Cues where you look: the grade (PERFECT / EARLY / LATE and the points) pops above the stone, one
   at a time. Events (QUICK/LONG SKIP, HEAVY, LAST CHANCE, NICE SAVE!, RUSH CLEAR!...) show as one
   colored chip just under the water line; the wind/RUSH tag sits right below it and the FLY gauge has
@@ -86,8 +96,8 @@ them; `tests/feel_timing_check.gd` proves it by playing the same seeded run with
 
 Test helpers (after `--` on the command line): `--autoplay` plays perfectly by itself, `--autoplay-early` and `--autoplay-late` tap a little early or late every time,
 `--theme=N` and `--throwable=N` pick the background and throwable, `--screen=title|menu|play` opens a screen
-directly, `--howto` opens the how-to-play card, `--rhythm-test` makes rhythm breaks and wind gusts
-come as often as their cooldowns allow, and `--demo` plays a scripted tour (menu, every throwable and
+directly, `--howto` opens the how-to-play card, `--rhythm-test` makes rhythm events
+come as often as the director's spacing rules allow, and `--demo` plays a scripted tour (menu, every throwable and
 background, then a run with PERFECTs, EARLY and LATE taps, a flight, gusts, breaks and a miss) for gameplay videos. Test runs (`--autoplay*`, `--demo`) never save a record or a ghost.
 
 ## Hidden adaptive record system (developers)
@@ -112,10 +122,11 @@ habits) and quietly shapes each run. It is never shown to the player. Every valu
    today, recent gains): full at +5% for a cheap record, milder and full only at +25% for a hard-earned
    one. A cheap record also raises the plateau value, so the next record needs more runs.
 5. **Levers**, eased over a few skips and each hard-capped: PERFECT window (solved from the player's own
-   timing so the PERFECT chance moves by the intended share; ±10 ms at most, never under ±22 ms),
-   EARLY/LATE window (-8% / +12%), rhythm (up to 6% quicker / 6% slower), cue lead time (up to 8%
-   shorter), RUSH (gap up to 15% shorter, up to 3% quicker), and the visible rhythm events: wind and rhythm breaks up to x1.6 as likely (same
-   cooldowns and exclusions, never stacked), with the type (QUICK/LONG SKIP, tailwind/headwind)
+   timing so the PERFECT chance moves by the intended share; ±12 ms at most, never under ±22 ms),
+   EARLY/LATE window (-8% / +12%), rhythm (up to 7% quicker / 6% slower), cue lead time (up to 8%
+   shorter), RUSH (up to 3% quicker), and event pressure for the director: up to x1.5 event budget,
+   1 instead of 2 calm skips after events, patterns and RUSH picked more often (RUSH gap up to 15%
+   shorter), only for players who handle events. The type (QUICK/LONG SKIP, tailwind/headwind)
    leaning toward what this player survives less often but still fairly, and past the record toward
    QUICK SKIP (up to 75% of breaks).
 
@@ -151,6 +162,16 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 - `audio/`: sound effects (synthesized for this game); `audio/throwables/<id>_{throw,skip,perfect,sink}.wav`
   are each throwable's own sounds, made by `tools/make_throwable_sfx.py`. Drop in a WAV with the same name
   to replace one.
+- `scripts/music.gd`: adaptive background music. The game's tune "Pocket Pier" is split into three layers of
+  the same loop that play in sync: `audio/music/pocket_pier_calm.ogg` (tonal part), `_groove.ogg` (drums, joins
+  at 3 PERFECTs in a row) and `_full.ogg` (the rest, joins at 6, and during a RUSH or a long flight; the
+  filter also opens up). An EARLY/LATE tap drops one level, a heavy stone muffles it, sinking slows it down.
+  It is never synced to the skips and never changes gameplay. A throwable can get its own tune by adding
+  `audio/music/<id>_{calm,groove,full}.ogg`.
+- `audio/stones/<id>_{launch,normal,perfect,perfect_chain}.wav`: each throwable's own throw, EARLY/LATE skip
+  and PERFECT sounds (`perfect_chain` from the 3rd PERFECT in a row). They come first; the older synthesized
+  `audio/throwables/` sounds are only used where a file is missing (the sink sounds).
+- `tests/capture_music.gd`: records a run with sound (PERFECT streak, a slip, sinking) to hear the music
 - `art/`: all images, see `art/README.md`
 
 ## Android build

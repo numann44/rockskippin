@@ -28,6 +28,7 @@ func _initialize() -> void:
 	current_scene = main
 	seed(4242)
 	main.rush.rng.seed = 7
+	main.director.rng.seed = 7
 
 
 func _save(name: String) -> void:

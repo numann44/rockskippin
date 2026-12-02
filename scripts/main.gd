@@ -16,16 +16,23 @@ const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const RushScript := preload("res://scripts/rush.gd")
+const DirectorScript := preload("res://scripts/director.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
 const Obstacles := preload("res://scripts/obstacles.gd")
 const ObstacleScript := preload("res://scripts/obstacle.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
+const MusicScript := preload("res://scripts/music.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
-const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink"}
+const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink", "perfect_chain": "perfect"}
+## The game's own per-throwable sounds, audio/stones/<id>_<name>.wav, come first:
+## launch = throw, normal = EARLY/LATE skip, perfect, perfect_chain = 3rd PERFECT in a row and on
+const STONE_SFX := {"throw": "launch", "skip": "normal", "perfect": "perfect", "perfect_chain": "perfect_chain"}
+## PERFECTs in a row before the perfect_chain sound takes over
+const CHAIN_FROM := 3
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
 	"skip": preload("res://audio/skip.wav"),
@@ -95,13 +102,10 @@ const STAGES := ["POND", "CREEK", "RIVER", "RAPIDS", "FALLS", "STORM", "LEGEND"]
 const STAGE_COLOR := Color("#e76f51")
 ## EARLY/LATE taps in a row drag the stone: forward speed multiplier by how many in a row
 const DRAG := [1.0, 0.88, 0.78, 0.68]
-## Rhythm breaks: now and then one skip comes clearly longer or quicker.
+## Rhythm breaks: now and then one skip comes clearly longer or quicker. When (and which rhythm event
+## comes at all) is decided by the event director (scripts/director.gd).
 ## The break is decided one skip ahead: an obstacle shows up in the world (on the water for LONG,
 ## overhead for QUICK, see scripts/obstacles.gd), then the ring turns violet from takeoff.
-const BREAK_FROM := 3
-const BREAK_COOLDOWN := 6
-const BREAK_CHANCE := 0.1
-const BREAK_CHANCE_STEP := 0.015
 const BREAK_LONG := 1.6
 ## QUICK skip time: BREAK_QUICK of the normal skip at the slow start, easing to BREAK_QUICK_FAST at
 ## top tempo, never shorter than QUICK_FLOOR seconds and always at most QUICK_RATIO_MAX of the
@@ -120,9 +124,6 @@ const LONG_CLEAR := 42.0
 const QUICK_CLEAR := 30.0
 const BREAK_COLOR := Color("#c792ff")
 ## Wind gusts: a few skips of tailwind (quicker rhythm) or headwind (slower), shown by an arrow
-const GUST_FROM := 2
-const GUST_COOLDOWN := 18
-const GUST_CHANCE := 0.2
 const GUST_HOPS := 5
 const GUST_TAIL := 0.82
 const GUST_HEAD := 1.22
@@ -140,8 +141,6 @@ const PRIO_CLUTCH := 6
 const PRIO_BEST := 7
 const PRIO_HEAVY := 8
 const PRIO_LAST := 9
-## After LV10 rhythm breaks and gusts come more often (cooldowns shrink, chances grow)
-const LATE_FROM := 10
 const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
@@ -212,6 +211,8 @@ var thr: Dictionary
 ## The current throwable's feel (presentational only, see scripts/throwables.gd) and sounds
 var feel: Dictionary
 var thr_sfx: Dictionary = {}
+## Adaptive background music (scripts/music.gd)
+var music: Node
 var state: State = State.READY
 var paused := false
 var autoplay := false
@@ -277,14 +278,21 @@ var break_obstacle: Node2D = null
 var obstacles: Array = []
 ## Shuffle bags per break kind, so a map's obstacles take turns
 var obstacle_bags := {"long": [], "quick": []}
-var break_cool := 0
+## The second half of a LONG-normal-QUICK pattern: its kind (1 LONG, -1 QUICK) and the skip on which
+## it is announced (0 = none)
+var pattern_kind := 0
+var pattern_due := 0
+var pattern_armed := false
 var gust_left := 0
 var gust_dir := 0  # 1 = tailwind, -1 = headwind
-var gust_cool := 0
 var gust_vis := 0.0
 ## True while the hop in the air is a RUSH hop (mirrors rush.active)
 var rushing := false
 var rush: RefCounted = RushScript.new()
+## Decides when rhythm events happen (waves, budget, spacing rules)
+var director: RefCounted = DirectorScript.new()
+## True when the hop in the air is a rhythm event hop or one is announced (set each landing)
+var events_busy := false
 ## RUSH tag in the water under the stone (same look as the wind tag)
 var rush_tag: Control
 var rush_vis := 0.0
@@ -416,6 +424,8 @@ var btn_pause_home: Control
 
 func _ready() -> void:
 	randomize()
+	music = MusicScript.new()
+	add_child(music)
 	var themes := Themes.all()
 	var things := Throwables.all()
 	var args := OS.get_cmdline_user_args()
@@ -580,10 +590,7 @@ func _build_world() -> void:
 			theme_layers.append(p)
 
 	buoys = BuoysScript.new()
-	buoys.tex = Art.tex("obstacle_buoy")
-	buoys.record_tex = Art.tex("buoy_record")
-	if buoys.record_tex == null:
-		buoys.record_tex = Art.tex("target_bullseye_buoy")
+	buoys.set_theme(theme_cfg["id"])
 	buoys.font = load("res://art/fonts/LilitaOne-Regular.ttf")
 	buoys.water_color = theme_cfg["liquid"]
 	buoys.start_x = START_POS.x
@@ -1321,6 +1328,8 @@ func _prefetch_neighbors() -> void:
 		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
 		for layer in ["sky", "far", "mid", "liquid"]:
 			ids.append("bg_%s_%s" % [tid, layer])
+		ids.append("buoy_" + tid)
+		ids.append("buoy_%s_best" % tid)
 		var sid: String = things[posmod(throwable_index + d, things.size())]["id"]
 		ids.append(sid)
 		ids.append(sid + "_spin")
@@ -1469,6 +1478,7 @@ func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
 	theme_cfg = Themes.all()[theme_index]
 	buoys.water_color = theme_cfg["liquid"]
+	buoys.set_theme(theme_cfg["id"])
 	if theme_tween:
 		theme_tween.kill()
 	for n in theme_trash:
@@ -1550,6 +1560,7 @@ func _throw() -> void:
 		return
 	state = State.FLYING
 	screen = "play"
+	music.run_start()
 	ready_root.visible = false
 	stone.visible = true
 	pause_btn.visible = true
@@ -1566,6 +1577,8 @@ func _throw() -> void:
 	cur_base_hop = START_HOP
 	cur_event = ""
 	adaptive.begin_run(adaptive_rng, Time.get_unix_time_from_system(), adaptive_on)
+	# A brand-new player's first runs stay calm (half the event budget)
+	director.newbie = not (autoplay or demo) and int(adaptive.d["total_runs"]) < DirectorScript.NEW_RUNS
 	if adaptive_debug:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
@@ -1771,6 +1784,14 @@ static func perfect_note(f: Dictionary, streak: int) -> float:
 	return float(notes[clampi(turn[(i - top - 1) % turn.size()], 0, top)])
 
 
+## Semitones that move a throwable's PERFECT chime into the key of its music: "key" is the
+## music's tonic and "chime" the chime's own root note (both semitones from C), folded to the
+## nearest octave so the chime is never shifted more than half an octave
+static func chime_shift(f: Dictionary) -> float:
+	var d := posmod(int(f["key"]) - int(f["chime"]), 12)
+	return float(d - 12 if d > 5 else d)
+
+
 ## Time of a QUICK skip, for a skip that would normally take hop seconds (base = the rhythm's
 ## base skip time, which sets the tempo)
 static func quick_hop_time(hop: float, base: float) -> float:
@@ -1839,7 +1860,6 @@ func _skip(grade: Grade, leftover: float) -> void:
 	mult = _mult_for(combo)
 	top_mult_run = maxi(top_mult_run, mult)
 	var launch := perfect and energy >= ENERGY_FULL
-	var old_level := speed_level
 	speed_level = mini(MAX_LEVEL, 1 + skips / LEVEL_EVERY)
 	# Points grow with the speed level (level 1 is PERFECT 3 / EARLY or LATE 1), and a
 	# PERFECT hit while the window is narrow is worth more
@@ -1870,6 +1890,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 		hop_time = quick_hop_time(hop_time, cur_base_hop)
 	else:
 		hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
+	if not events_busy and not launch and director.resting():
+		# The rest part of a wave: the rhythm breathes a little slower
+		hop_time *= DirectorScript.REST_SLOW
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
 	hop_speed *= float(DRAG[near_streak])
 	hop_height = maxf(MIN_HOP_HEIGHT, HEIGHT_K * hop_time * hop_time)
@@ -1926,7 +1949,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 		zoom_punch = 0.05
 		flash_alpha = 0.18
 		_shake(0.28 * float(feel["shake"]))
-		_play_thr("perfect", pow(2.0, perfect_note(feel, combo) / 12.0))
+		_play_thr("perfect_chain" if combo >= CHAIN_FROM and thr_sfx.has("perfect_chain") else "perfect",
+				pow(2.0, (perfect_note(feel, combo) + chime_shift(feel)) / 12.0))
+		music.on_perfect(combo)
 		Input.vibrate_handheld(35)
 		if launch:
 			_start_flight(gained)
@@ -1950,6 +1975,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_shake(0.15 * float(feel["shake"]))
 		_play("near", 1.08 if tap_early else 0.92, -3.0)
 		_play_thr("skip", fx_rng.randf_range(0.95, 1.03))
+		music.on_slip()
 		Input.vibrate_handheld(18)
 		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
 		# Drag: a short hitch, the stone dips and the water grabs it
@@ -1971,8 +1997,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
 		_event("LONG!" if rhythm_break > 0 else "QUICK!", BREAK_COLOR, PRIO_RHYTHM)
-	if speed_level > old_level:
-		_event("SPEED UP!", Color("#ff9f1c"), PRIO_INFO)
+	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP, events_busy):
+		# A new wave after a level up: the rhythm comes back from the rest a step faster
+		_event("SPEED UP!", Color("#ff9f1c"), PRIO_RHYTHM)
 		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
 	if not was_best and best_score > 0 and score > best_score:
 		_event("NEW BEST!", GOLD, PRIO_BEST)
@@ -1981,41 +2008,32 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_play("perfect", 1.6, -4.0)
 
 
-## Rare changes to the rhythm (rhythm breaks and wind gusts).
-## Returns the factor for the next hop's time. They only start at calm moments:
+## Rhythm events (rhythm breaks, patterns, wind gusts, RUSH), scheduled by the event director.
+## Returns the factor for the next hop's time. Events only start at calm moments:
 ## not while the stone is heavy, not on a long flight or the breather after it.
 func _rhythm_events(launch: bool, perfect: bool) -> float:
 	rhythm_break = 0
-	break_cool += 1
-	gust_cool += 1
-	# Hidden adaptive lever: RUSHes a little closer together and quicker near the record
+	# Hidden adaptive levers: event pressure for the director, RUSH power
+	var pressure := float(adaptive.levers.get("pressure", 0.0)) if adaptive_on else 0.0
 	var rush_lever := float(adaptive.levers.get("rush", 0.0)) if adaptive_on else 0.0
+	director.test = rhythm_test
 	if launch:
 		if gust_left > 0:
 			_end_gust()
-		rush.abort(speed_level, rush_lever)
+		rush.abort()
 		rushing = false
+		_hide_rush_tag()
 		# A long flight sails right over a pending obstacle: no break
 		pending_break = 0
+		pattern_due = 0
+		pattern_armed = false
 		break_obstacle = null
+		events_busy = true
+		director.advance(skips, cur_base_hop, true, pressure)
 		return 1.0
 	var calm := breather_left == 0 and near_streak < 2
-	var test := 1.0 if rhythm_test else 0.0
-	# Late game (after LV10): events come more often
-	var late := maxi(0, speed_level - LATE_FROM)
-	var gust_cooldown := maxi(12, GUST_COOLDOWN - late)
-	var gust_chance := GUST_CHANCE + 0.03 * late
-	# Hidden adaptive lever: wind and rhythm breaks a little more likely near the record (at most x1.25)
-	var ev := float(adaptive.levers["events"]) if adaptive_on else 1.0
-	gust_chance *= ev
-	var break_cooldown := maxi(4, BREAK_COOLDOWN - late / 2)
 	# RUSH: warning hop (orange streaks), up to 6 quicker skips worth double, then a short breather
-	var r: Dictionary = rush.step(perfect, near_streak < 2, gust_left > 0 or breather_left > 0, skips, speed_level, rush_lever)
-	if pending_break != 0 and String(r["event"]) == "warn":
-		# The break promised by the obstacle comes first; the RUSH warning waits one skip
-		rush.warn = false
-		rush.gap = 1
-		r = {"factor": 1.0, "event": ""}
+	var r: Dictionary = rush.step(perfect, near_streak < 2, gust_left > 0 or breather_left > 0, skips, rush_lever)
 	rushing = rush.active
 	match String(r["event"]):
 		"start":
@@ -2039,47 +2057,76 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 		"over":
 			# The dots running out already say it: no message
 			_hide_rush_tag()
+	var factor := 1.0
+	var running := false
 	if pending_break != 0:
 		# The break that was shown one skip ago (its obstacle is on screen now)
 		rhythm_break = pending_break
 		pending_break = 0
-		break_cool = 0
-		return BREAK_LONG if rhythm_break > 0 else 1.0
-	if rush.busy():
-		# No gusts or breaks around a RUSH
-		return float(r["factor"])
-	if force_break != 0 and calm and gust_left == 0:
+		if pattern_armed:
+			# A pattern: one normal skip, then its second break (announced one skip ahead as usual)
+			pattern_armed = false
+			pattern_due = skips + 1
+		factor = BREAK_LONG if rhythm_break > 0 else 1.0
+		running = true
+	elif rush.busy():
+		factor = float(r["factor"])
+		running = true
+	elif gust_left > 0:
+		factor = _gust_step()
+		running = true
+	elif pattern_due > 0 and skips >= pattern_due:
+		pattern_due = 0
+		if calm:
+			pending_break = pattern_kind
+			_spawn_break_obstacle(pending_break)
+		running = pending_break != 0
+	elif force_break != 0 and calm:
 		pending_break = force_break
 		force_break = 0
 		_spawn_break_obstacle(pending_break)
-		return 1.0
-	if gust_left == 0 and calm and (speed_level >= GUST_FROM or rhythm_test) and gust_cool >= gust_cooldown \
-			and break_cool >= 2 and randf() < maxf(gust_chance, test):
-		_start_gust()
-	if gust_left > 0:
-		var k := float(GUST_RAMP[GUST_HOPS - gust_left])
-		var f := lerpf(1.0, GUST_TAIL if gust_dir > 0 else GUST_HEAD, k)
-		gust_left -= 1
-		if gust_left == 0:
-			_end_gust()
-		return f
-	if calm and (speed_level >= BREAK_FROM or rhythm_test) and break_cool >= break_cooldown \
-			and randf() < maxf((BREAK_CHANCE + BREAK_CHANCE_STEP * (speed_level - BREAK_FROM)) * ev, test):
-		break_cool = 0
-		# QUICK gets rarer as the tempo rises (and stops once it would be too fast to be fair)
-		var qs := quick_share(base_hop_time(skips + 1))
-		var wq := 1.0
-		var wl := 1.0
+		running = true
+	var busy := running or pattern_due > 0
+	director.advance(skips, cur_base_hop, busy, pressure)
+	if not busy:
+		var w := {"break_long": 1.0, "break_quick": 1.0}
 		if adaptive_on:
 			# Hidden: the adaptive system may lean the type toward this player's fair challenges
-			var w: Dictionary = adaptive.event_weights()
-			wq = float(w["break_quick"])
-			wl = float(w["break_long"])
-		var pq := wq * qs / maxf(0.0001, wq * qs + wl * (1.0 - qs))
-		# Decided now for the NEXT hop: its obstacle shows up one skip ahead
-		pending_break = -1 if randf() < pq else 1
-		_spawn_break_obstacle(pending_break)
-	return 1.0
+			w = adaptive.event_weights()
+		var qs := quick_share(base_hop_time(skips + 1))
+		match String(director.pick(calm, false, qs, speed_level, w, pressure)):
+			"long":
+				# Decided now for the NEXT hop: its obstacle shows up one skip ahead
+				pending_break = 1
+				_spawn_break_obstacle(pending_break)
+			"quick":
+				pending_break = -1
+				_spawn_break_obstacle(pending_break)
+			"pattern":
+				# LONG, a normal skip, then QUICK (LONG again once QUICK no longer fits the tempo)
+				pending_break = 1
+				pattern_armed = true
+				pattern_kind = -1 if quick_share(base_hop_time(skips + 3)) > 0.1 else 1
+				_spawn_break_obstacle(pending_break)
+			"gust":
+				_start_gust()
+				factor = _gust_step()
+			"rush":
+				# The next hop is the warning hop (orange streaks), then the RUSH
+				rush.request()
+		busy = pending_break != 0 or gust_left > 0 or rush.busy() or factor != 1.0
+	events_busy = busy
+	return factor
+
+
+## The time factor of the next gust hop (eases in and out)
+func _gust_step() -> float:
+	var k := float(GUST_RAMP[GUST_HOPS - gust_left])
+	var f := lerpf(1.0, GUST_TAIL if gust_dir > 0 else GUST_HEAD, k)
+	gust_left -= 1
+	if gust_left == 0:
+		_end_gust()
+	return f
 
 
 ## Puts the obstacle for a break that comes on the NEXT hop into the world (one skip ahead).
@@ -2205,7 +2252,6 @@ func _start_gust() -> void:
 		gust_dir = -1 if demo_gusts % 2 == 0 else 1
 		demo_gusts += 1
 	gust_left = GUST_HOPS
-	gust_cool = 0
 	var tail := gust_dir > 0
 	_play("throw", 0.6 if tail else 0.5, -6.0)
 	gust_root.dir = gust_dir
@@ -2219,9 +2265,6 @@ func _start_gust() -> void:
 
 func _end_gust() -> void:
 	gust_left = 0
-	gust_cool = 0
-	# No rhythm break right after a gust either
-	break_cool = mini(break_cool, BREAK_COOLDOWN - 2)
 	if gust_root.visible:
 		var tw := create_tween()
 		tw.tween_property(gust_root, "modulate:a", 0.0, 0.4)
@@ -2353,6 +2396,7 @@ func _sink(msg: String) -> void:
 	_shake(0.55 * clampf(float(feel["shake"]), 0.7, 1.3))
 	_start_slowmo(0.6, 0.35)
 	_play_thr("sink")
+	music.sink()
 	Input.vibrate_handheld(80)
 	if msg != "":
 		_grade(msg, RED)
@@ -2399,6 +2443,8 @@ func _process(delta: float) -> void:
 	_update_time_scale(real_dt)
 	if paused:
 		return
+	music.set_heavy(state == State.FLYING and near_streak >= 2)
+	music.boost(state == State.FLYING and (rushing or flying_long))
 	if demo:
 		_demo_tick(real_dt)
 	if autoplay and state == State.FLYING and pending == Grade.NONE:
@@ -2667,8 +2713,15 @@ func _play(sound: String, pitch := 1.0, volume_db := 0.0) -> void:
 func _load_thr_feel() -> void:
 	var tid: String = thr["id"]
 	feel = Throwables.feel(tid)
+	music.set_throwable(tid)
 	thr_sfx.clear()
+	for kind in STONE_SFX:
+		var spath := "res://audio/stones/%s_%s.wav" % [tid, STONE_SFX[kind]]
+		if ResourceLoader.exists(spath):
+			thr_sfx[kind] = load(spath)
 	for kind in THR_SFX_KINDS:
+		if thr_sfx.has(kind):
+			continue
 		var path := "res://audio/throwables/%s_%s.wav" % [tid, kind]
 		if ResourceLoader.exists(path):
 			thr_sfx[kind] = load(path)
@@ -2978,6 +3031,7 @@ func _place_cues() -> void:
 
 func _show_result() -> void:
 	state = State.RESULT
+	music.result()
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
 	hitstop_left = 0.0
@@ -3033,6 +3087,7 @@ func _show_result() -> void:
 
 func _reset() -> void:
 	state = State.READY
+	music.menu()
 	paused = false
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
@@ -3054,15 +3109,16 @@ func _reset() -> void:
 		if is_instance_valid(o):
 			o.queue_free()
 	obstacles.clear()
-	break_cool = BREAK_COOLDOWN
+	pattern_kind = 0
+	pattern_due = 0
+	pattern_armed = false
 	gust_left = 0
 	gust_dir = 0
-	# The first gust can come soon after LV2 starts
-	gust_cool = GUST_COOLDOWN - (2 if rhythm_test else 8)
+	director.reset()
+	events_busy = false
 	gust_vis = 0.0
 	rushing = false
 	rush_vis = 0.0
-	rush.first = 4 if rhythm_test else RushScript.FIRST
 	rush.reset()
 	rush_tag.visible = false
 	gust_root.visible = false

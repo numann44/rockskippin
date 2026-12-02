@@ -20,6 +20,7 @@ func _initialize() -> void:
 	seed(4242)
 	main.adaptive_rng.seed = 99
 	main.rush.rng.seed = 7
+	main.director.rng.seed = 7
 
 
 func _process(_delta: float) -> bool:
