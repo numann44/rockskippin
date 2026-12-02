@@ -17,6 +17,7 @@ extends SceneTree
 
 const Main := preload("res://scripts/main.gd")
 const RushScript := preload("res://scripts/rush.gd")
+const Director := preload("res://scripts/director.gd")
 
 const PRECISION := {"sharp": 14.0, "good": 20.0, "mid": 27.0, "sloppy": 36.0}
 const BIAS := {"none": 0.0, "early": -9.0, "late": 9.0}
@@ -338,6 +339,17 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var rush = RushScript.new()
 	rush.rng.seed = rng.randi()
 	rush.reset()
+	# Same event director as the game
+	var director = Director.new()
+	director.rng.seed = rng.randi()
+	director.newbie = int(ad.d["total_runs"]) < Director.NEW_RUNS
+	director.reset()
+	var pending := 0
+	var pattern_due := 0
+	var pattern_kind := 0
+	var pattern_armed := false
+	var gust := 0
+	var gust_kind := ""
 	var win := Main.PERFECT_WINDOW
 	var tc := 0
 	var hop := Main.FIRST_HOP_TIME
@@ -346,7 +358,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var best := int(ad.d["best_score"])
 	while true:
 		var level := mini(Main.MAX_LEVEL, 1 + skips / Main.LEVEL_EVERY)
-		var lv: Dictionary = ad.levers if enabled else {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0, "rush": 0.0}
+		var lv: Dictionary = ad.levers if enabled else {"window": 0.0, "near": 1.0, "speed": 1.0, "pressure": 0.0, "cue": 1.0, "rush": 0.0}
 		var w := win + float(lv["window"])
 		if float(lv["window"]) < 0.0:
 			w = maxf(float(ad.WINDOW_FLOOR), w)
@@ -422,29 +434,58 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		base_hop = Main.base_hop_time(skips)
 		hop = base_hop * float(Main.HEAVY_TIME[near_streak])
 		event = ""
-		var ev_chance := 0.0 if level < 2 else 0.06 * float(lv["events"])
-		var rr: Dictionary = rush.step(perfect, near_streak < 2, false, skips, level, float(lv["rush"]))
+		var rr: Dictionary = rush.step(perfect, near_streak < 2, gust > 0, skips, float(lv["rush"]))
 		if rr["event"] == "escaped":
 			score += RushScript.ESCAPE_BONUS * mult
 		hop *= float(rr["factor"])
-		if rush.active:
-			event = "rush"
+		var pressure := float(lv.get("pressure", 0.0))
+		var running := false
+		if pending != 0:
+			event = "break_long" if pending > 0 else "break_quick"
+			if pattern_armed:
+				pattern_armed = false
+				pattern_due = skips + 1
+			pending = 0
+			running = true
 		elif rush.busy():
-			pass
-		elif rng.randf() < ev_chance:
+			if rush.active:
+				event = "rush"
+			running = true
+		elif gust > 0:
+			gust -= 1
+			event = gust_kind
+			running = true
+		elif pattern_due > 0 and skips >= pattern_due:
+			pattern_due = 0
+			if near_streak < 2:
+				pending = pattern_kind
+			running = pending != 0
+		var busy := running or pattern_due > 0
+		director.advance(skips, base_hop, busy, pressure)
+		if not busy:
 			var ew: Dictionary = ad.event_weights() if enabled else {"break_long": 1.0, "break_quick": 1.0, "tailwind": 1.0, "headwind": 1.0}
-			if rng.randf() < 0.5:
-				# Same split as the game: QUICK gets rarer with tempo and stops at top tempo
-				var qs := Main.quick_share(base_hop)
-				var wq := float(ew["break_quick"]) * qs
-				var wl := float(ew["break_long"]) * (1.0 - qs)
-				event = "break_quick" if rng.randf() < wq / maxf(0.0001, wq + wl) else "break_long"
-			else:
-				event = "tailwind" if rng.randf() < float(ew["tailwind"]) / (float(ew["tailwind"]) + float(ew["headwind"])) else "headwind"
-			if event == "break_quick":
-				hop = Main.quick_hop_time(hop, base_hop)
-			else:
-				hop *= {"break_long": Main.BREAK_LONG, "tailwind": Main.GUST_TAIL, "headwind": Main.GUST_HEAD}[event]
+			var qs := Main.quick_share(Main.base_hop_time(skips + 1))
+			match String(director.pick(near_streak < 2, false, qs, level, ew, pressure)):
+				"long":
+					pending = 1
+				"quick":
+					pending = -1
+				"pattern":
+					pending = 1
+					pattern_armed = true
+					pattern_kind = -1 if Main.quick_share(Main.base_hop_time(skips + 3)) > 0.1 else 1
+				"gust":
+					gust_kind = "tailwind" if rng.randf() < float(ew["tailwind"]) / (float(ew["tailwind"]) + float(ew["headwind"])) else "headwind"
+					gust = Main.GUST_HOPS - 1
+					event = gust_kind
+				"rush":
+					rush.request()
+		if event == "break_quick":
+			hop = Main.quick_hop_time(hop, base_hop)
+		elif event != "" and event != "rush":
+			hop *= {"break_long": Main.BREAK_LONG, "tailwind": Main.GUST_TAIL, "headwind": Main.GUST_HEAD}[event]
+		elif event == "" and not busy and director.resting():
+			hop *= Director.REST_SLOW
 		hop *= float(lv["speed"])
 		if enabled:
 			ad.step(score, win)

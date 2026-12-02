@@ -16,7 +16,7 @@ extends RefCounted
 ## 3. Only the difference is applied: intensity = min(P, ln(p_nat / p_target) / EFFECT), never below 0.
 ##    A player already under the target pace gets no pressure. It is scaled by maturity (new players get
 ##    a light version), a per-run jitter, a choke relief (players who tense up near the record get
-##    less) and a closeness ramp from a random 72-82% of the best score to 97% of it.
+##    less) and a closeness ramp from a random 60-70% of the best score to 92% of it.
 ## 4. Past the old best, record pacing grows with the margin along a smooth slope. How steep it is
 ##    depends on how cheaply this record is falling (few runs and near misses since the last one,
 ##    records today, small recent gains): full at +5% for a cheap record, at +25% (and milder) for
@@ -83,9 +83,9 @@ const EFFECT := 0.5
 ## Natural chance estimate: minimum log-score spread and runs needed
 const P_NAT_MIN_SD := 0.12
 const P_NAT_MIN_RUNS := 5
-const ZONE_LO_MIN := 0.72  # the pressure zone starts at a random share of best in this range ...
-const ZONE_LO_MAX := 0.82
-const ZONE_FULL := 0.97  # ... and is at full strength here
+const ZONE_LO_MIN := 0.60  # the pressure zone starts at a random share of best in this range ...
+const ZONE_LO_MAX := 0.70
+const ZONE_FULL := 0.92  # ... and is at full strength here
 const RUN_JITTER := 0.15  # per-run random strength (±)
 const SOFT_FLOOR := 0.15  # softening signals alone never push the pressure below this
 const SOFT_STEP_MAX := 0.15  # most the soft signals move the pressure in one run
@@ -134,17 +134,17 @@ const PRE_BOOST := 0.0
 const EASE_PER_SKIP := 0.25  # intensity change per skip, so every lever eases in and out
 const PERFECT_DROP := 0.4  # intensity 1 cuts the player's own PERFECT chance by up to this share
 const PERFECT_GAIN := 0.5  # intensity -1 raises it by up to this share
-const WINDOW_NARROW_MAX := 0.010  # seconds
+const WINDOW_NARROW_MAX := 0.012  # seconds
 const WINDOW_WIDEN_MAX := 0.010
 const WINDOW_FLOOR := 0.022
 const NEAR_NARROW := 0.08  # EARLY/LATE window share at intensity 1 (scaled by recovery skill)
 const NEAR_WIDEN := 0.12
-const SPEED_UP := 0.06  # skip time share at intensity 1 (scaled by rhythm sensitivity)
+const SPEED_UP := 0.07  # skip time share at intensity 1 (scaled by rhythm sensitivity)
 const SLOW_DOWN := 0.06
-## Visible rhythm events (QUICK SKIP, LONG SKIP, tailwind, headwind) are a lever of both phases: they
-## already happen in normal play, so placing a few more is invisible while the rate stays plausible.
-## Chance at intensity 1 is x(1 + EVENTS_UP), still with the game's cooldowns and exclusions.
-const EVENTS_UP := 0.6
+## Visible rhythm events (LONG, QUICK, wind, patterns, RUSH) are a lever of both phases: they already
+## happen in normal play, so a few more are invisible while the rate stays plausible. The "pressure"
+## lever (0..1) goes to the event director (scripts/director.gd): a bigger event budget per wave,
+## shorter calm gaps and heavier events, still within its rules. Only for players who handle events.
 const EVENT_FAIR := 0.6  # average event survival needed before events are used at all
 const EVENT_FAIR_LO := 0.6  # an event type this player survives less often is too hard: not favoured
 const EVENT_TILT := 1.5  # how strongly the type choice leans toward this player's fair-but-real challenges
@@ -175,7 +175,7 @@ var cap_boost := 1.0
 var post_record := false  # past the old best in this run
 var event_jitter := {}
 var intensity := 0.0
-var levers := {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0, "rush": 0.0}
+var levers := {"window": 0.0, "near": 1.0, "speed": 1.0, "pressure": 0.0, "cue": 1.0, "rush": 0.0}
 var lever_split := Vector3(1.0, 1.0, 0.0)  # window, speed, events weights
 var run_peak_window := 0.0
 var run_peak_help := 0.0
@@ -456,7 +456,7 @@ func begin_run(rng: RandomNumberGenerator, now_unix: float, enabled := true) -> 
 	zone_lo = rng.randf_range(ZONE_LO_MIN, ZONE_LO_MAX)
 	jitter = 1.0 + rng.randf_range(-RUN_JITTER, RUN_JITTER)
 	intensity = 0.0
-	levers = {"window": 0.0, "near": 1.0, "speed": 1.0, "events": 1.0, "cue": 1.0, "rush": 0.0}
+	levers = {"window": 0.0, "near": 1.0, "speed": 1.0, "pressure": 0.0, "cue": 1.0, "rush": 0.0}
 	run_peak_window = 0.0
 	run_peak_help = 0.0
 	run_peak_speed = 0.0
@@ -559,9 +559,10 @@ func _set_levers(i: float, base_window: float) -> void:
 	var rec := clampf(recovery() / 0.8, 0.3, 1.0)
 	levers["near"] = 1.0 - NEAR_NARROW * cap_boost * up * rec + NEAR_WIDEN * down
 	levers["speed"] = 1.0 - SPEED_UP * cap_boost * minf(1.0, up * lever_split.y) + SLOW_DOWN * down  # factor on skip time
-	levers["events"] = 1.0 + EVENTS_UP * up * lever_split.z
+	# Event pressure 0..1 for the director (bigger budget, shorter gaps, heavier events)
+	levers["pressure"] = clampf(up * lever_split.z, 0.0, 1.0)
 	levers["cue"] = 1.0 - CUE_SHORTER * up
-	# RUSH pressure 0..1 (scripts/rush.gd turns it into a shorter gap, at most x0.85, and up to 3% quicker)
+	# RUSH power 0..1 (scripts/rush.gd: up to 3% quicker)
 	levers["rush"] = clampf(up * lever_split.z, 0.0, 1.0)
 	run_peak_window = minf(run_peak_window, float(levers["window"]))
 	run_peak_help = maxf(run_peak_help, float(levers["window"]))
@@ -871,8 +872,8 @@ func _on_miss(score: int, best: int) -> void:
 
 func debug_line() -> String:
 	var tm := timing()
-	return "[adaptive] maturity %.2f plateau %.2f pressure %.2f assist %.1f soft %+.2f p_nat %.3f p_target %.3f pre %.2f | runs %d since record %d near misses %d closest %.0f%% | best %d skill %.0f trend %d choke %.2f recovery %.2f | timing %+.0f/%.0f ms | intensity %+.2f window %+.1f ms speed x%.3f events x%.2f" % [
+	return "[adaptive] maturity %.2f plateau %.2f pressure %.2f assist %.1f soft %+.2f p_nat %.3f p_target %.3f pre %.2f | runs %d since record %d near misses %d closest %.0f%% | best %d skill %.0f trend %d choke %.2f recovery %.2f | timing %+.0f/%.0f ms | intensity %+.2f window %+.1f ms speed x%.3f pressure %.2f" % [
 		maturity(), float(d["plateau"]), float(d["pressure"]), float(d["assist"]), float(d["soft"]), p_natural(), p_target(), pre_cap,
 		int(d["total_runs"]), int(d["runs_since_record"]), int(d["near_misses_since_record"]), float(d["closest_miss"]) * 100.0,
 		int(d["best_score"]), float(d["skill"]), trend(), choke(), recovery(), tm.x, tm.y,
-		intensity, float(levers["window"]) * 1000.0, float(levers["speed"]), float(levers["events"])]
+		intensity, float(levers["window"]) * 1000.0, float(levers["speed"]), float(levers["pressure"])]

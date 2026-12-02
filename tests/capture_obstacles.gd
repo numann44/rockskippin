@@ -37,11 +37,9 @@ func _process(_delta: float) -> bool:
 		if not started:
 			started = true
 			main.skips = start
-			main.rush.gap = 9999
+			main.director.off = true
 			wait_skip = start + 2
 		main.energy = 0
-		main.gust_cool = -9999
-		main.break_cool = -9999
 		if main.skips >= wait_skip and main.pending_break == 0 and main.rhythm_break == 0 and main.force_break == 0:
 			if plan.is_empty():
 				if done_at < 0:
