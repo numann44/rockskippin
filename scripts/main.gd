@@ -194,8 +194,17 @@ const GOLD := Color("#ffd166")
 const GOLD_TEXT := Color("#c98a12")
 const MINT := Color("#b9f6ca")
 const RED := Color("#ff8a80")
-const EARLY_COLOR := Color("#8fd3ff")
-const LATE_COLOR := Color("#ffb86b")
+## In-run lettering: every floating word gets its own hue so it reads at a glance.
+## Timing grades are one family (same size and slot) told apart by temperature:
+## EARLY cool blue, PERFECT gold in the middle, LATE hot red. Event words use the hues left over,
+## and danger words (HEAVY, LAST CHANCE, sinking) are white with a red rim instead of a red fill,
+## so they never read as LATE. RUSH keeps orange as its own color (tag, streaks).
+const EARLY_COLOR := Color("#5b8cff")
+const LATE_COLOR := Color("#ff4d4d")
+const SPEED_UP_COLOR := Color("#ff6ad5")
+const SAVED_COLOR := Color("#7cf29a")
+const DANGER_FILL := Color("#ffffff")
+const DANGER_RIM := Color("#c1121f")
 
 ## Kept across scene reloads.
 static var theme_index := 0
@@ -702,7 +711,7 @@ func _first_tex(names: Array) -> Texture2D:
 	return null
 
 
-func _label(font_size: int, color: Color, outline := true) -> Label:
+func _label(font_size: int, color: Color, outline := true, outline_color := TEXT_DARK) -> Label:
 	var l := Label.new()
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -710,7 +719,7 @@ func _label(font_size: int, color: Color, outline := true) -> Label:
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
 	if outline:
-		l.add_theme_color_override("font_outline_color", TEXT_DARK)
+		l.add_theme_color_override("font_outline_color", outline_color)
 		l.add_theme_constant_override("outline_size", maxi(8, font_size / 6))
 	return l
 
@@ -2211,7 +2220,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 			return
 		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, "+%d" % gained, MULT_COLORS[mult - 1])
 		if clutch:
-			_event("SAVED!", MINT, PRIO_CLUTCH)
+			_event("SAVED!", SAVED_COLOR, PRIO_CLUTCH)
 			_start_slowmo(0.5, 0.4)
 		if mult > old_mult:
 			_pop(mult_badge, 1.8)
@@ -2239,12 +2248,12 @@ func _skip(grade: Grade, leftover: float) -> void:
 		if old_mult > 1:
 			_mult_lost(old_mult)
 		if near_streak == 2:
-			_event("HEAVY!", RED, PRIO_HEAVY)
+			_event("HEAVY!", DANGER_FILL, PRIO_HEAVY, "", DANGER_RIM)
 			_play("sink", 1.5, -8.0)
 			_shake(0.25)
 			Input.vibrate_handheld(50)
 		elif near_streak == 3:
-			_event("LAST CHANCE!", RED, PRIO_LAST)
+			_event("LAST CHANCE!", DANGER_FILL, PRIO_LAST, "", DANGER_RIM)
 			_play("sink", 1.25, -5.0)
 			_shake(0.35)
 			Input.vibrate_handheld(70)
@@ -2252,7 +2261,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_event("LONG!" if rhythm_break > 0 else "QUICK!", BREAK_COLOR, PRIO_RHYTHM)
 	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP, events_busy):
 		# A new wave after a level up: the rhythm comes back from the rest a step faster
-		_event("SPEED UP!", Color("#ff9f1c"), PRIO_RHYTHM)
+		_event("SPEED UP!", SPEED_UP_COLOR, PRIO_RHYTHM)
 		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
 	if not was_best and best_score > 0 and score > best_score:
 		_event("NEW BEST!", GOLD, PRIO_BEST)
@@ -2303,7 +2312,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			var bonus: int = RushScript.ESCAPE_BONUS * mult
 			score += bonus
 			rush_clears += 1
-			_event("RUSH CLEAR!", MINT, PRIO_CLUTCH, "+%d" % bonus)
+			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, "+%d" % bonus)
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
 			_rush_escaped_fx()
@@ -2653,7 +2662,7 @@ func _sink(msg: String) -> void:
 	music.sink()
 	Input.vibrate_handheld(80)
 	if msg != "":
-		_grade(msg, RED)
+		_grade(msg, DANGER_FILL, "", Color.WHITE, 76, DANGER_RIM)
 	_clear_event()
 	combo = 0
 	near_streak = 0
@@ -3163,13 +3172,13 @@ func _chip(text: String, color: Color, font_size: int) -> PanelContainer:
 
 ## The grade of a skip (PERFECT / EARLY / LATE...) with its points under it, popping above the
 ## stone. A new grade replaces the one before, so they never stack up.
-func _grade(text: String, color: Color, points := "", points_color := Color.WHITE, font_size := 76) -> void:
+func _grade(text: String, color: Color, points := "", points_color := Color.WHITE, font_size := 76, rim := TEXT_DARK) -> void:
 	if is_instance_valid(grade_node):
 		grade_node.queue_free()
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", -14)
-	var l := _label(font_size, color)
+	var l := _label(font_size, color, true, rim)
 	l.text = text
 	box.add_child(l)
 	if points != "":
@@ -3196,14 +3205,14 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 ## A short event callout (HEAVY!, QUICK!, SAVED!...): one or two words of free lettering in the same
 ## style as the PERFECT grade (no box), just under the water line. Only one at a time; a less
 ## important event does not push out a more important one that just appeared.
-func _event(text: String, color: Color, prio: int, points := "") -> void:
+func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DARK) -> void:
 	if is_instance_valid(event_chip) and event_prio > prio and ui_time - event_born < 0.6:
 		return
 	_clear_event()
 	var chip := VBoxContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_theme_constant_override("separation", -12)
-	var l := _label(60, color)
+	var l := _label(60, color, true, rim)
 	l.text = text
 	chip.add_child(l)
 	if points != "":
