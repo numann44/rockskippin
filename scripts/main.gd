@@ -22,10 +22,16 @@ const ObstacleScript := preload("res://scripts/obstacle.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
+const MusicScript := preload("res://scripts/music.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
-const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink"}
+const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink", "perfect_chain": "perfect"}
+## The game's own per-throwable sounds, audio/stones/<id>_<name>.wav, come first:
+## launch = throw, normal = EARLY/LATE skip, perfect, perfect_chain = 3rd PERFECT in a row and on
+const STONE_SFX := {"throw": "launch", "skip": "normal", "perfect": "perfect", "perfect_chain": "perfect_chain"}
+## PERFECTs in a row before the perfect_chain sound takes over
+const CHAIN_FROM := 3
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
 	"skip": preload("res://audio/skip.wav"),
@@ -212,6 +218,8 @@ var thr: Dictionary
 ## The current throwable's feel (presentational only, see scripts/throwables.gd) and sounds
 var feel: Dictionary
 var thr_sfx: Dictionary = {}
+## Adaptive background music (scripts/music.gd)
+var music: Node
 var state: State = State.READY
 var paused := false
 var autoplay := false
@@ -416,6 +424,8 @@ var btn_pause_home: Control
 
 func _ready() -> void:
 	randomize()
+	music = MusicScript.new()
+	add_child(music)
 	var themes := Themes.all()
 	var things := Throwables.all()
 	var args := OS.get_cmdline_user_args()
@@ -1550,6 +1560,7 @@ func _throw() -> void:
 		return
 	state = State.FLYING
 	screen = "play"
+	music.run_start()
 	ready_root.visible = false
 	stone.visible = true
 	pause_btn.visible = true
@@ -1771,6 +1782,14 @@ static func perfect_note(f: Dictionary, streak: int) -> float:
 	return float(notes[clampi(turn[(i - top - 1) % turn.size()], 0, top)])
 
 
+## Semitones that move a throwable's PERFECT chime into the key of its music: "key" is the
+## music's tonic and "chime" the chime's own root note (both semitones from C), folded to the
+## nearest octave so the chime is never shifted more than half an octave
+static func chime_shift(f: Dictionary) -> float:
+	var d := posmod(int(f["key"]) - int(f["chime"]), 12)
+	return float(d - 12 if d > 5 else d)
+
+
 ## Time of a QUICK skip, for a skip that would normally take hop seconds (base = the rhythm's
 ## base skip time, which sets the tempo)
 static func quick_hop_time(hop: float, base: float) -> float:
@@ -1926,7 +1945,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 		zoom_punch = 0.05
 		flash_alpha = 0.18
 		_shake(0.28 * float(feel["shake"]))
-		_play_thr("perfect", pow(2.0, perfect_note(feel, combo) / 12.0))
+		_play_thr("perfect_chain" if combo >= CHAIN_FROM and thr_sfx.has("perfect_chain") else "perfect",
+				pow(2.0, (perfect_note(feel, combo) + chime_shift(feel)) / 12.0))
+		music.on_perfect(combo)
 		Input.vibrate_handheld(35)
 		if launch:
 			_start_flight(gained)
@@ -1950,6 +1971,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_shake(0.15 * float(feel["shake"]))
 		_play("near", 1.08 if tap_early else 0.92, -3.0)
 		_play_thr("skip", fx_rng.randf_range(0.95, 1.03))
+		music.on_slip()
 		Input.vibrate_handheld(18)
 		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
 		# Drag: a short hitch, the stone dips and the water grabs it
@@ -2353,6 +2375,7 @@ func _sink(msg: String) -> void:
 	_shake(0.55 * clampf(float(feel["shake"]), 0.7, 1.3))
 	_start_slowmo(0.6, 0.35)
 	_play_thr("sink")
+	music.sink()
 	Input.vibrate_handheld(80)
 	if msg != "":
 		_grade(msg, RED)
@@ -2399,6 +2422,8 @@ func _process(delta: float) -> void:
 	_update_time_scale(real_dt)
 	if paused:
 		return
+	music.set_heavy(state == State.FLYING and near_streak >= 2)
+	music.boost(state == State.FLYING and (rushing or flying_long))
 	if demo:
 		_demo_tick(real_dt)
 	if autoplay and state == State.FLYING and pending == Grade.NONE:
@@ -2667,8 +2692,15 @@ func _play(sound: String, pitch := 1.0, volume_db := 0.0) -> void:
 func _load_thr_feel() -> void:
 	var tid: String = thr["id"]
 	feel = Throwables.feel(tid)
+	music.set_throwable(tid)
 	thr_sfx.clear()
+	for kind in STONE_SFX:
+		var spath := "res://audio/stones/%s_%s.wav" % [tid, STONE_SFX[kind]]
+		if ResourceLoader.exists(spath):
+			thr_sfx[kind] = load(spath)
 	for kind in THR_SFX_KINDS:
+		if thr_sfx.has(kind):
+			continue
 		var path := "res://audio/throwables/%s_%s.wav" % [tid, kind]
 		if ResourceLoader.exists(path):
 			thr_sfx[kind] = load(path)
@@ -2978,6 +3010,7 @@ func _place_cues() -> void:
 
 func _show_result() -> void:
 	state = State.RESULT
+	music.result()
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
 	hitstop_left = 0.0
@@ -3033,6 +3066,7 @@ func _show_result() -> void:
 
 func _reset() -> void:
 	state = State.READY
+	music.menu()
 	paused = false
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
