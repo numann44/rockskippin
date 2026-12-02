@@ -64,11 +64,11 @@ const DEFAULT_FEEL := {
 	# PERFECT streak melody: the PERFECT sound is pitched to these notes (semitones) in turn,
 	# one step every "climb" PERFECTs in a row, so a long streak keeps rising slowly. Past the
 	# last note it keeps playing a little turn around the top notes instead of sticking on one.
-	"melody": [-5, -3, 0, 2, 4, 7, 9], "climb": 3,
-	# Music (scripts/music.gd, audio/music/<id>_{calm,groove,full}.ogg): "key" is the tonic of the
-	# throwable's tune and "chime" the root note of its PERFECT sound (semitones from C). The
-	# PERFECT melody notes above are relative to the tune's tonic, so they fit its scale.
-	"key": 0, "chime": 0,
+	"melody": [-5, -2, 0, 3, 5, 7], "climb": 3,
+	# Music (scripts/music.gd): "key" is the tonic of the tune (semitones from C; Pocket Pier is in
+	# G minor) and "chime" the root note of the throwable's PERFECT sound (audio/stones). The PERFECT
+	# melody notes above are relative to the tune's tonic and stay in G minor (pentatonic).
+	"key": 7, "chime": 2,
 }
 
 const FEEL := {
@@ -82,8 +82,7 @@ const FEEL := {
 		"shake": 0.6, "launch": 1.3, "puff": 0.7, "idle": 1.2, "idle_hz": 1.7, "idle_style": "hop",
 		"skip_fx": "fx_pebble_drops", "skip_n": 4, "skip_col": Color("#dff3ff"),
 		"trail": Color("#d8ecff"), "sink": "plip",
-		"melody": [-5, 0, -3, 2, 0, 4, 2, 7, 4, 9], "climb": 2,
-		"key": 2, "chime": 0,
+		"melody": [-5, 0, -2, 3, 0, 5, 3, 7], "chime": 2, "climb": 2,
 	},
 	"stone_heavy": {
 		"arc": 0.74, "arc_pow": 1.7, "spin": 0.6, "tilt": 0.6, "wobble": 0.03, "wobble_hz": 1.2,
@@ -92,7 +91,7 @@ const FEEL := {
 		"shake": 1.7, "launch": 0.5, "puff": 1.6, "idle": 0.4, "idle_hz": 0.6, "idle_style": "grump",
 		"skip_fx": "fx_rock_bits", "skip_n": 5, "skip_col": Color("#8b8794"),
 		"trail": Color("#c9c4d6"), "sink": "plunge",
-		"melody": [-9, -7, -4, -2, 0, 3, 5], "climb": 4,
+		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 4,
 	},
 	"stone_heart": {
 		"arc": 1.06, "arc_pow": 2.2, "spin": 0.85, "wobble": 0.1, "wobble_hz": 1.6,
@@ -101,8 +100,7 @@ const FEEL := {
 		"skip_fx": "", "perfect_fx": "fx_hearts", "perfect_n": 6, "perfect_col": Color("#ff8fb8"),
 		"air_fx": "fx_hearts", "air_every": 0.0, "air_col": Color("#ffc2d6"),
 		"trail": Color("#ffc2d6"), "sink": "heart",
-		"melody": [-8, -5, -1, 0, 4, 5, 7, 9], "climb": 3,
-		"key": 3, "chime": 9,
+		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 3,
 	},
 	"obj_pancake": {
 		"arc": 1.16, "arc_pow": 2.7, "spin": 0.55, "tilt": 0.7, "wobble": 0.05, "wobble_hz": 1.3,
@@ -112,8 +110,7 @@ const FEEL := {
 		"shake": 0.6, "idle_style": "jiggle",
 		"skip_fx": "fx_syrup", "skip_n": 4, "skip_col": Color("#e89b3c"),
 		"trail": Color("#ffe3a8"), "sink": "soggy", "sink_splash": 0.45,
-		"melody": [-8, -5, -3, 0, 2, 4, 7], "climb": 4,
-		"key": -2, "chime": 7,
+		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 4,
 	},
 	"obj_vinyl": {
 		"arc": 1.08, "arc_pow": 2.5, "spin": 1.6, "tilt": 0.35, "wobble": 0.0,
@@ -122,8 +119,7 @@ const FEEL := {
 		"shake": 0.7, "idle_style": "spin",
 		"skip_fx": "", "perfect_fx": "fx_notes", "perfect_n": 4, "perfect_col": Color("#fff3e0"),
 		"trail": Color("#ff8a95"), "sink": "slot",
-		"melody": [-5, -2, 0, 2, 3, 5, 7, 10], "climb": 3,
-		"key": 2, "chime": 0,
+		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 3,
 	},
 	"obj_pizza_slice": {
 		"arc": 1.04, "arc_pow": 2.0, "spin": 0.7, "tilt": 0.4, "tumble": 7.5, "wobble": 0.12, "wobble_hz": 3.0,
@@ -132,8 +128,7 @@ const FEEL := {
 		"skip_fx": "fx_pizza_bits", "skip_n": 3, "skip_col": Color("#d62828"),
 		"perfect_fx": "fx_pizza_bits", "perfect_n": 5, "perfect_col": Color("#ffd166"),
 		"trail": Color("#ffd9a0"), "sink": "tumble",
-		"melody": [-5, -1, 2, 0, 4, 2, 5, 4, 7], "climb": 2,
-		"key": -3, "chime": 2,
+		"melody": [2, 7, 5, 10, 7, 12, 10, 14], "chime": 9, "climb": 2,
 	},
 	"obj_frisbee": {
 		"arc": 1.24, "arc_pow": 3.6, "spin": 1.3, "tilt": 0.25, "wobble": 0.05, "wobble_hz": 1.0,
@@ -143,8 +138,7 @@ const FEEL := {
 		"skip_fx": "fx_frisbee_air", "skip_n": 2, "skip_col": Color("#ffffff"),
 		"air_fx": "fx_frisbee_air", "air_every": 0.16, "air_col": Color("#e8fbff"),
 		"trail": Color("#bff0ff"), "sink": "flutter", "sink_splash": 0.45,
-		"melody": [-5, -3, -1, 0, 2, 4, 6, 7], "climb": 3,
-		"key": 2, "chime": 7,
+		"melody": [0, 3, 5, 7, 10, 12], "chime": 7, "climb": 3,
 	},
 	"obj_cookie": {
 		"arc": 1.0, "arc_pow": 2.0, "spin": 0.9, "wobble": 0.07,
@@ -153,8 +147,7 @@ const FEEL := {
 		"skip_fx": "fx_crumbs", "skip_n": 6, "skip_col": Color("#c98a4b"),
 		"perfect_fx": "fx_crumbs", "perfect_n": 4, "perfect_col": Color("#4a2c17"),
 		"trail": Color("#f0d2a8"), "sink": "soggy_split", "sink_splash": 0.45,
-		"melody": [-7, -5, -3, 0, 2, 4, 7], "climb": 3,
-		"key": 1, "chime": 9,
+		"melody": [-5, -2, 0, 3, 5, 7], "chime": 2, "climb": 3,
 	},
 	"obj_rubber_duck_flat": {
 		"arc": 1.1, "arc_pow": 2.0, "spin": 0.6, "tilt": 0.6, "wobble": 0.14, "wobble_hz": 2.2,
@@ -162,8 +155,7 @@ const FEEL := {
 		"splash": 0.9, "ripple": 1.0, "launch": 1.3, "idle_style": "squish",
 		"skip_fx": "fx_duck_bubbles", "skip_n": 3, "skip_col": Color("#e6f9ff"),
 		"trail": Color("#fff2a0"), "sink": "deflate", "sink_splash": 0.45,
-		"melody": [-5, 0, -1, 2, 0, 4, 2, 5, 4, 7], "climb": 2,
-		"key": -2, "chime": -2,
+		"melody": [-5, 0, -2, 3, 0, 5, 3, 7], "chime": 2, "climb": 2,
 	},
 	"obj_crystal_shard": {
 		"arc": 1.05, "arc_pow": 2.1, "spin": 1.2, "wobble": 0.08, "wobble_hz": 2.6,
@@ -174,8 +166,7 @@ const FEEL := {
 		"perfect_fx": "fx_crystal_glints", "perfect_n": 8, "perfect_col": Color("#e0c8ff"),
 		"air_fx": "fx_crystal_glints", "air_every": 0.22, "air_col": Color("#bff6ff"),
 		"trail": Color("#a8f0ff"), "sink": "glow",
-		"melody": [-5, -3, 0, 2, 4, 6, 7, 9, 11], "climb": 3,
-		"key": -3, "chime": 0,
+		"melody": [-5, -2, 0, 3, 5, 7], "chime": 2, "climb": 3,
 	},
 	"obj_golden_stone": {
 		"arc": 1.0, "arc_pow": 2.15, "spin": 1.1, "wobble": 0.05,
@@ -185,8 +176,7 @@ const FEEL := {
 		"perfect_fx": "fx_gold_glints", "perfect_n": 7, "perfect_col": Color("#ffe9a3"),
 		"air_fx": "fx_gold_glints", "air_every": 0.3, "air_col": Color("#ffe08a"),
 		"trail": Color("#ffe08a"), "sink": "golden",
-		"melody": [-8, -5, -1, 0, 4, 7], "climb": 4,
-		"key": 0, "chime": 4,
+		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 4,
 	},
 }
 

@@ -1,15 +1,19 @@
 extends Node
-## Adaptive background music, one tune per throwable.
+## Adaptive background music.
 ##
-## Each throwable has three layers of the same loop (same length, played in sync):
-##   audio/music/<id>_calm.ogg    bass + chords: always on during a run, quietly on the menu
-##   audio/music/<id>_groove.ogg  drums / percussion: joins at level 1
-##   audio/music/<id>_full.ogg    lead melody: joins at level 2
+## The tune is three layers of the same loop (same length, played in sync):
+##   audio/music/<name>_calm.ogg    tonal part (chords, melody): always on during a run, quietly on the menu
+##   audio/music/<name>_groove.ogg  drums / percussion: joins at level 1
+##   audio/music/<name>_full.ogg    the rest (attacks, air): joins at level 2
+## Every throwable shares the game's tune, SHARED ("Pocket Pier", split into layers by
+## harmonic/percussive separation). A throwable can get its own tune later by adding
+## audio/music/<throwable id>_{calm,groove,full}.ogg.
 ## Levels: 0 calm, 1 groove, 2 full. The music bus low-pass opens with the level and closes a bit
 ## while the stone is heavy. The music is never synced to the skips: only its intensity follows play.
 ## Purely presentational: nothing here touches gameplay timing.
 
 const LAYERS := ["calm", "groove", "full"]
+const SHARED := "pocket_pier"
 ## Volume (dB) of each layer at each level: rows = level, columns = layer
 const MIX := [
 	[0.0, -60.0, -60.0],
@@ -31,6 +35,8 @@ var sync: AudioStreamSynchronized
 var bus_idx := -1
 var lowpass: AudioEffectLowPassFilter
 var tid := ""
+## Name of the tune now loaded (a throwable id or SHARED)
+var tune := ""
 var level := 0
 var heavy := false
 ## "menu", "run", "sink" or "result"
@@ -71,10 +77,14 @@ func set_throwable(id: String) -> void:
 	if id == tid and player.playing:
 		return
 	tid = id
-	var use := id if has_music(id) else "stone_classic"
+	var use := id if has_music(id) else SHARED
 	if not has_music(use):
 		player.stop()
 		return
+	if use == tune and player.playing:
+		# Same tune for this throwable: keep it playing without a restart
+		return
+	tune = use
 	sync = AudioStreamSynchronized.new()
 	sync.stream_count = LAYERS.size()
 	for i in LAYERS.size():

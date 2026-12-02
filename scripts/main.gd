@@ -26,7 +26,12 @@ const MusicScript := preload("res://scripts/music.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
-const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink"}
+const THR_SFX_FALLBACK := {"throw": "throw", "skip": "skip", "perfect": "perfect", "sink": "sink", "perfect_chain": "perfect"}
+## The game's own per-throwable sounds, audio/stones/<id>_<name>.wav, come first:
+## launch = throw, normal = EARLY/LATE skip, perfect, perfect_chain = 3rd PERFECT in a row and on
+const STONE_SFX := {"throw": "launch", "skip": "normal", "perfect": "perfect", "perfect_chain": "perfect_chain"}
+## PERFECTs in a row before the perfect_chain sound takes over
+const CHAIN_FROM := 3
 const SFX := {
 	"throw": preload("res://audio/throw.wav"),
 	"skip": preload("res://audio/skip.wav"),
@@ -1940,7 +1945,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 		zoom_punch = 0.05
 		flash_alpha = 0.18
 		_shake(0.28 * float(feel["shake"]))
-		_play_thr("perfect", pow(2.0, (perfect_note(feel, combo) + chime_shift(feel)) / 12.0))
+		_play_thr("perfect_chain" if combo >= CHAIN_FROM and thr_sfx.has("perfect_chain") else "perfect",
+				pow(2.0, (perfect_note(feel, combo) + chime_shift(feel)) / 12.0))
 		music.on_perfect(combo)
 		Input.vibrate_handheld(35)
 		if launch:
@@ -2688,7 +2694,13 @@ func _load_thr_feel() -> void:
 	feel = Throwables.feel(tid)
 	music.set_throwable(tid)
 	thr_sfx.clear()
+	for kind in STONE_SFX:
+		var spath := "res://audio/stones/%s_%s.wav" % [tid, STONE_SFX[kind]]
+		if ResourceLoader.exists(spath):
+			thr_sfx[kind] = load(spath)
 	for kind in THR_SFX_KINDS:
+		if thr_sfx.has(kind):
+			continue
 		var path := "res://audio/throwables/%s_%s.wav" % [tid, kind]
 		if ResourceLoader.exists(path):
 			thr_sfx[kind] = load(path)
