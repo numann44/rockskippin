@@ -580,10 +580,7 @@ func _build_world() -> void:
 			theme_layers.append(p)
 
 	buoys = BuoysScript.new()
-	buoys.tex = Art.tex("obstacle_buoy")
-	buoys.record_tex = Art.tex("buoy_record")
-	if buoys.record_tex == null:
-		buoys.record_tex = Art.tex("target_bullseye_buoy")
+	buoys.set_theme(theme_cfg["id"])
 	buoys.font = load("res://art/fonts/LilitaOne-Regular.ttf")
 	buoys.water_color = theme_cfg["liquid"]
 	buoys.start_x = START_POS.x
@@ -1321,6 +1318,8 @@ func _prefetch_neighbors() -> void:
 		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
 		for layer in ["sky", "far", "mid", "liquid"]:
 			ids.append("bg_%s_%s" % [tid, layer])
+		ids.append("buoy_" + tid)
+		ids.append("buoy_%s_best" % tid)
 		var sid: String = things[posmod(throwable_index + d, things.size())]["id"]
 		ids.append(sid)
 		ids.append(sid + "_spin")
@@ -1469,6 +1468,7 @@ func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
 	theme_cfg = Themes.all()[theme_index]
 	buoys.water_color = theme_cfg["liquid"]
+	buoys.set_theme(theme_cfg["id"])
 	if theme_tween:
 		theme_tween.kill()
 	for n in theme_trash:
