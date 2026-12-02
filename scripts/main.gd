@@ -3403,6 +3403,8 @@ func _fly_coins(amount: int) -> void:
 	var n := clampi(2 + amount / 15, 3, 8)
 	var from := result_coin.get_global_rect().get_center()
 	var to := gold_coin.get_global_rect().get_center()
+	var face_tex := Art.tex("ui_coin")
+	var side_tex := Art.tex("ui_coin_side")
 	for i in n:
 		var c := _coin_icon(64)
 		c.top_level = true
@@ -3415,7 +3417,10 @@ func _fly_coins(amount: int) -> void:
 			var a := from.lerp(mid, t)
 			var b := mid.lerp(to, t)
 			c.global_position = a.lerp(b, t) - c.size / 2.0
-			c.scale = Vector2.ONE * lerpf(1.0, 0.7, t), 0.0, 1.0, 0.45).set_ease(Tween.EASE_IN)
+			c.scale = Vector2.ONE * lerpf(1.0, 0.7, t)
+			# Spins on the way: face, edge, face... (art pack 12: ui_coin_side)
+			if c is TextureRect and side_tex:
+				(c as TextureRect).texture = side_tex if int(t * 8.0 + i) % 2 == 1 else face_tex, 0.0, 1.0, 0.45).set_ease(Tween.EASE_IN)
 		tw.tween_callback(c.queue_free)
 
 

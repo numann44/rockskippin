@@ -57,6 +57,10 @@ func _process(_delta: float) -> bool:
 			main.call("_show_result")
 		330:
 			_shot("result_counting")
+		408:
+			_shot("result_coins_a")
+		414:
+			_shot("result_coins_b")
 		460:
 			_shot("result_done")
 			return true
