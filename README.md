@@ -162,6 +162,16 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 - `audio/`: sound effects (synthesized for this game); `audio/throwables/<id>_{throw,skip,perfect,sink}.wav`
   are each throwable's own sounds, made by `tools/make_throwable_sfx.py`. Drop in a WAV with the same name
   to replace one.
+- `scripts/music.gd`: adaptive background music. The game's tune "Pocket Pier" is split into three layers of
+  the same loop that play in sync: `audio/music/pocket_pier_calm.ogg` (tonal part), `_groove.ogg` (drums, joins
+  at 3 PERFECTs in a row) and `_full.ogg` (the rest, joins at 6, and during a RUSH or a long flight; the
+  filter also opens up). An EARLY/LATE tap drops one level, a heavy stone muffles it, sinking slows it down.
+  It is never synced to the skips and never changes gameplay. A throwable can get its own tune by adding
+  `audio/music/<id>_{calm,groove,full}.ogg`.
+- `audio/stones/<id>_{launch,normal,perfect,perfect_chain}.wav`: each throwable's own throw, EARLY/LATE skip
+  and PERFECT sounds (`perfect_chain` from the 3rd PERFECT in a row). They come first; the older synthesized
+  `audio/throwables/` sounds are only used where a file is missing (the sink sounds).
+- `tests/capture_music.gd`: records a run with sound (PERFECT streak, a slip, sinking) to hear the music
 - `art/`: all images, see `art/README.md`
 
 ## Android build
