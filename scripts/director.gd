@@ -1,21 +1,41 @@
 extends RefCounted
 ## Event director: the one place that decides when rhythm events happen (wind gusts, LONG and QUICK
-## rhythm breaks, a small LONG-normal-QUICK pattern and RUSH). Shared by the game (main.gd) and the
-## simulation (tests/adaptive_sim.gd) so both follow the same rules.
+## rhythm breaks, a small LONG-normal-QUICK pattern and RUSH) and when SPEED UP shows. Shared by the
+## game (main.gd) and the simulations (tests/teach_sim.gd, tests/director_sim.gd, tests/adaptive_sim.gd)
+## so all follow the same rules.
 ##
 ## The run is a chain of waves: calm, build-up, peak, rest. A wave is WAVE_SLOW skips while the rhythm
 ## is slow, WAVE_MID in the middle and WAVE_FAST at top tempo. Every wave adds to a budget that grows
 ## with the distance; each event has a cost (COST) and the director spends the budget in the build-up
 ## and the peak. Hard rules on top:
-## - at least GAP calm skips after every event (GAP_PRESSED near the record),
-## - never the same event type twice in a row,
+## - at least GAP calm skips after every event (GAP_PRESSED near the record, one more after a mechanic
+##   this player is weak at and while relaxing),
+## - never the same event type twice in a row, and the same type at most once per wave (twice in a
+##   wave whose budget is WIDE_WAVE or more),
 ## - RUSH only from RUSH_FROM, at least RUSH_GAP skips apart (RUSH_GAP_LATE from RUSH_LATE_LEVEL),
 ## - never longer than DEAD_MAX skips without an event (a LONG or QUICK is forced), and the first
-##   event of a run is always a LONG or QUICK, on the 7th or 8th skip,
-## - a brand-new player's first NEW_RUNS runs get NEW_BUDGET of the budget, nothing before NEW_QUIET
-##   and no forced events.
+##   event of a run is always a LONG or QUICK, on the 7th or 8th skip.
 ## In the rest part of a wave (nothing running) the rhythm breathes: REST_SLOW slower. The first wave
 ## after a level up starts with SPEED UP (only while the rhythm can still get faster).
+##
+## Variety: the type that has gone longest without showing is preferred (STALE_K, over STALE_SPAN skips).
+##
+## Onboarding (teach = true, a new player's first runs, see scripts/skill.gd): the mechanics come one at
+## a time in the order of `unseen` (LONG, QUICK, wind, SPEED UP, pattern, RUSH), each alone with
+## TEACH_GAP calm skips before and after it and at least TEACH_SPACE skips between two firsts. Only
+## mechanics already seen fill the gaps (TEACH_BUDGET of the budget). What a short run did not show
+## comes first in the next run (from TEACH_NEXT). SPEED UP is shown after a short rest, as in normal
+## play. Mechanics that need some distance (SPEED UP from TEACH_SPEED_FROM, RUSH from TEACH_RUSH_FROM)
+## let the next one go first while they wait. Onboarding runs are also a little more relaxed
+## (TEACH_NEAR, TEACH_SLOW, applied by the game) and fill the gaps from TEACH_BUDGET of the budget.
+##
+## Variety comes first: every reachable type comes once per rotation cycle (ROTATION) before any comes
+## again, the type away the longest is preferred, and no type passes SHARE_CAP of a run's events.
+## Skill profile (skill.gd, set per run): only a mild tilt inside the cycle (weak types a little sooner,
+## with one more calm skip after them). The mechanic that ended the last run never opens the next one.
+## In-run tension (0..1, from the game: a long PERFECT streak, a full FLY gauge) adds pressure;
+## relax() (mistakes in a row) drops that and halves the adaptive pressure until the next wave is over.
+##
 ## Hidden adaptive lever "pressure" (0..1, from adaptive.gd): budget x(1 + PRESSURE_BUDGET * pressure),
 ## the gap after events shrinks, and patterns and RUSH are picked more often. It only ever adds.
 
@@ -41,12 +61,12 @@ const FIRST_CALM := 4
 const REST := 2
 const REST_SLOW := 1.05
 ## Chance to start an affordable event on a free skip in the build-up / in the peak
-const START_BUILD := 0.55
+const START_BUILD := 0.7
 const START_PEAK := 0.9
 ## Budget per wave: BUDGET_BASE + BUDGET_STEP * skips, at most BUDGET_MAX; at most CARRY_MAX left over carries on
-const BUDGET_BASE := 1.3
-const BUDGET_STEP := 0.018
-const BUDGET_MAX := 3.6
+const BUDGET_BASE := 1.6
+const BUDGET_STEP := 0.019
+const BUDGET_MAX := 3.8
 const CARRY_MAX := 1.5
 ## Calm skips after every event (GAP_PRESSED once the pressure passes PRESSED_AT)
 const GAP := 2
@@ -62,29 +82,73 @@ const RUSH_GAP_LATE := 16
 const RUSH_LATE_LEVEL := 10
 ## RUSH gap cut at full pressure
 const RUSH_GAP_CUT := 0.15
-const NEW_RUNS := 3
-const NEW_BUDGET := 0.5
-const NEW_QUIET := 8
 const PRESSURE_BUDGET := 0.5
+## Variety: weight x(1 + STALE_K) for a type unseen for STALE_SPAN skips (or not yet this run)
+const STALE_K := 1.5
+const STALE_SPAN := 24
+## A wave with at least this budget may have the same type twice
+const WIDE_WAVE := 2.5
+## Onboarding
+const TEACH_FIRST := 6
+const TEACH_NEXT := 2
+const TEACH_SPACE := 3
+const TEACH_GAP := 2
+const TEACH_BUDGET := 0.8
+const TEACH_RUSH_FROM := 10
+const TEACH_SPEED_FROM := 8  # skip
+## Onboarding runs are a little more relaxed than normal play: the EARLY/LATE window is TEACH_NEAR wider
+## and the rhythm TEACH_SLOW slower (applied by the game)
+const TEACH_NEAR := 1.2
+const TEACH_SLOW := 1.04
+## Skill profile and in-run tension
+## Variety guarantee: every reachable type once per cycle (ROTATION), and no type above SHARE_CAP of
+## the run's events once it has come SHARE_FROM times
+const ROTATION := ["long", "quick", "gust", "pattern", "rush"]
+const SHARE_CAP := 0.4
+const SHARE_FROM := 2
+const TENSION_PRESSURE := 0.35
+const TENSION_START := 0.15  # extra start chance at full tension
+const RELAX_KEEP := 0.5
 
 var rng := RandomNumberGenerator.new()
 ## Test helper: events as often as the gap rules allow (budget and chances ignored)
 var test := false
-## A brand-new player's first runs (set by the game before each run)
-var newbie := false
 ## Test helper (preview captures): no events at all
 var off := false
+## Onboarding run, and the mechanics this player has not seen yet (in order). Set before reset().
+var teach := false
+var unseen: Array = []
+## Set on the landing that showed a mechanic for the first time (the game marks it seen)
+var introduced := ""
+## Skill profile for this run (skill.gd director_weights()): {"w": {}, "weak": {}, "strong": {}}
+var skill := {}
+## The mechanic that ended the last run: never the first event of this one
+var avoid_first := ""
+## In-run tension 0..1 (set by the game every skip)
+var tension := 0.0
 
 var wave_pos := 0
 var wave_len := WAVE_SLOW
 var first_wave := true
 var budget := 0.0
+var wave_budget_now := 0.0
 ## Skips landed so far, and the last skip that had an event running
 var skips := 0
 var last_busy := 0
 var last_type := ""
 var last_rush := -1000
 var events := 0
+var extra_gap := 0
+## Types still due in the current rotation cycle, and how often each came in this run
+var bag: Array = []
+var run_count := {}
+var relax_until := -1
+var intro_at := TEACH_FIRST
+var speed_pending := false
+var speed_now := false
+## Skip each type last started at, and how often it came in this wave
+var last_at := {}
+var wave_count := {}
 ## True on the landing that started a new wave
 var wave_started := false
 ## Highest level announced with SPEED UP
@@ -96,13 +160,27 @@ func reset() -> void:
 	wave_len = WAVE_SLOW
 	first_wave = true
 	budget = 0.0
+	wave_budget_now = 0.0
 	skips = 0
 	last_busy = 0
 	last_type = ""
 	last_rush = -1000
 	events = 0
+	extra_gap = 0
+	bag = []
+	run_count = {}
+	relax_until = -1
+	speed_pending = false
+	speed_now = false
+	last_at = {}
+	wave_count = {}
 	wave_started = false
 	shown_level = 1
+	introduced = ""
+	tension = 0.0
+	unseen = unseen.duplicate()
+	# A first run starts with the usual calm; later onboarding runs bring what is left early
+	intro_at = TEACH_FIRST if "long" in unseen else TEACH_NEXT
 
 
 static func wave_length(base: float) -> int:
@@ -111,13 +189,23 @@ static func wave_length(base: float) -> int:
 	return WAVE_MID if base > MID_ABOVE else WAVE_FAST
 
 
+func relaxing() -> bool:
+	return skips <= relax_until
+
+
+## Adaptive pressure plus in-run tension; halved (and no tension) while relaxing
+func eff_pressure(pressure: float) -> float:
+	var p := clampf(pressure, 0.0, 1.0)
+	if relaxing():
+		return p * RELAX_KEEP
+	return clampf(p + TENSION_PRESSURE * clampf(tension, 0.0, 1.0), 0.0, 1.0)
+
+
 func wave_budget(n: int, pressure: float) -> float:
-	if newbie and n < NEW_QUIET:
-		return 0.0
 	var b := minf(BUDGET_MAX, BUDGET_BASE + BUDGET_STEP * n)
-	if newbie:
-		b *= NEW_BUDGET
-	return b * (1.0 + PRESSURE_BUDGET * clampf(pressure, 0.0, 1.0))
+	if teach:
+		b *= TEACH_BUDGET
+	return b * (1.0 + PRESSURE_BUDGET * eff_pressure(pressure))
 
 
 func _calm_len() -> int:
@@ -129,10 +217,16 @@ func resting() -> bool:
 	return wave_pos > wave_len - REST
 
 
+## Mistakes in a row: no tension, half the adaptive pressure and one more calm skip, until the next wave is over
+func relax() -> void:
+	relax_until = skips + (wave_len - wave_pos) + wave_len
+
+
 ## Call once per landed skip, before picking. n = skips landed, base = the base skip time of the
 ## next hop, busy = an event is running or announced (gust, break, pattern, RUSH or its breather).
 func advance(n: int, base: float, busy: bool, pressure: float) -> void:
 	skips = n
+	introduced = ""
 	if busy:
 		last_busy = n
 	wave_started = false
@@ -143,15 +237,118 @@ func advance(n: int, base: float, busy: bool, pressure: float) -> void:
 	if wave_pos == 1:
 		wave_len = wave_length(base)
 		wave_started = true
-		budget = minf(budget, CARRY_MAX) + wave_budget(n, pressure)
+		wave_budget_now = wave_budget(n, pressure)
+		budget = minf(budget, CARRY_MAX) + wave_budget_now
+		wave_count = {}
+		if speed_pending:
+			# Onboarding: the rest is over, this wave starts with the first SPEED UP
+			speed_pending = false
+			speed_now = true
+			unseen.erase("speed_up")
+			introduced = "speed_up"
+			intro_at = n + TEACH_SPACE
+			last_busy = n
 
 
 ## True when this wave start should say SPEED UP (a new level the rhythm can still feel)
 func speed_up(level: int, base: float, floor_hop: float, busy: bool) -> bool:
+	if speed_now:
+		speed_now = false
+		shown_level = level
+		return true
 	if not wave_started or level <= shown_level or busy or base <= floor_hop + 0.004:
+		return false
+	if teach and "speed_up" in unseen:
+		# Onboarding: SPEED UP waits for its turn (the director sets up a short rest before it)
 		return false
 	shown_level = level
 	return true
+
+
+func _w(kind: String) -> float:
+	return float(skill.get("w", {}).get(kind, 1.0))
+
+
+func _weak(kind: String) -> bool:
+	return bool(skill.get("weak", {}).get(kind, false))
+
+
+## Onboarding: may this mechanic be shown for the first time on this landing?
+func _ready_to_teach(m: String, level: int) -> bool:
+	match m:
+		"speed_up":
+			return skips >= TEACH_SPEED_FROM
+		"rush":
+			return skips + 1 >= TEACH_RUSH_FROM
+		"pattern":
+			return not ("long" in unseen or "quick" in unseen)
+	return true
+
+
+## Starts a new rotation cycle once every reachable type had its turn. Types that cannot come for a
+## while (QUICK once the tempo is too fast, the pattern before its level, RUSH before its distance)
+## are left out so the cycle never waits on them.
+func _refill_bag(quick_share: float, level: int) -> void:
+	var reach := []
+	for k in ROTATION:
+		match k:
+			"quick":
+				if quick_share < 0.05:
+					continue
+			"pattern":
+				if level < PATTERN_LEVEL and not teach:
+					continue
+			"rush":
+				if skips + 1 < RUSH_FROM:
+					continue
+		if teach and k in unseen:
+			continue
+		reach.append(k)
+	var left := bag.filter(func(k): return k in reach)
+	if left.is_empty():
+		bag = reach
+	else:
+		bag = left
+
+
+func _commit(pick: String) -> String:
+	budget = maxf(0.0, budget - float(COST[pick]))
+	last_type = pick
+	last_busy = skips
+	last_at[pick] = skips
+	wave_count[pick] = int(wave_count.get(pick, 0)) + 1
+	events += 1
+	extra_gap = 1 if _weak(pick) else 0
+	bag.erase(pick)
+	run_count[pick] = int(run_count.get(pick, 0)) + 1
+	if pick == "rush":
+		last_rush = skips
+	return pick
+
+
+## Onboarding pick: the next mechanic to show for the first time ("" if none is due).
+func _teach_pick(level: int) -> String:
+	if skips < intro_at:
+		return ""
+	var gap_ok := skips - last_busy > TEACH_GAP or last_busy == 0
+	for m in unseen:
+		if not _ready_to_teach(m, level):
+			continue
+		if m != "speed_up" and not gap_ok:
+			return ""
+		if m == "speed_up":
+			# (the rest before it is calm itself, so it does not wait for the gap)
+			# A short rest, then the wave restarts with SPEED UP
+			if not speed_pending:
+				speed_pending = true
+				if wave_pos < wave_len - REST:
+					wave_pos = wave_len - REST
+			return ""
+		unseen.erase(m)
+		introduced = m
+		intro_at = skips + TEACH_SPACE
+		return _commit(m)
+	return ""
 
 
 ## Picks the event that starts on this landing: "", "long", "quick", "gust", "pattern" or "rush".
@@ -159,14 +356,26 @@ func speed_up(level: int, base: float, floor_hop: float, busy: bool) -> bool:
 ## quick_share = share of breaks that may be QUICK at this tempo; level = speed level;
 ## w = the adaptive per-type weights (break_long, break_quick), pressure 0..1.
 func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary, pressure: float) -> String:
-	if busy or not calm or off:
+	if busy or not calm or off or speed_pending:
 		return ""
-	var gap := GAP_PRESSED if pressure >= PRESSED_AT else GAP
+	var teaching := teach and not unseen.is_empty() and not test
+	if teaching:
+		var t := _teach_pick(level)
+		if t != "" or speed_pending:
+			return t
+		if skips >= intro_at - 1 and unseen.any(func(m): return _ready_to_teach(m, level)):
+			# Nothing else may take the spot of a first time (or the skip right before one)
+			return ""
+	var p := eff_pressure(pressure)
+	var gap := GAP_PRESSED if pressure >= PRESSED_AT and not relaxing() else GAP
+	if teach:
+		gap = maxi(gap, TEACH_GAP)
+	gap += extra_gap
 	if skips - last_busy <= gap and last_busy > 0:
 		return ""
-	var dead := not newbie and skips >= DEAD_FROM - 1 and skips - last_busy >= DEAD_MAX
+	var dead := not teach and skips >= DEAD_FROM - 1 and skips - last_busy >= DEAD_MAX
 	# The first LONG or QUICK of a run is announced by skip FIRST_CALM + 2 at the latest
-	if events == 0 and not newbie and wave_pos >= FIRST_CALM + 2:
+	if events == 0 and not teach and wave_pos >= FIRST_CALM + 2:
 		dead = true
 	var in_build := wave_pos > _calm_len() and wave_pos <= wave_len - REST
 	var in_peak := in_build and wave_pos > wave_len - REST - 2
@@ -176,21 +385,31 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 	if budget >= 1.0 or dead or test:
 		var wl := float(w.get("break_long", 1.0))
 		var wq := float(w.get("break_quick", 1.0))
-		opts["long"] = BREAK_WEIGHT * (1.0 - quick_share) * wl
-		opts["quick"] = BREAK_WEIGHT * quick_share * wq
+		opts["long"] = BREAK_WEIGHT * (1.0 - quick_share) * wl * _w("long")
+		opts["quick"] = BREAK_WEIGHT * quick_share * wq * _w("quick")
 		# Wind fills in for QUICK once the tempo is too fast for it, so the mix stays varied
-		opts["gust"] = GUST_WEIGHT * (1.0 + 2.0 * (0.5 - quick_share))
-	if (budget >= 2.0 or test) and level >= PATTERN_LEVEL:
-		opts["pattern"] = PATTERN_WEIGHT + PATTERN_PRESSED * pressure
+		opts["gust"] = GUST_WEIGHT * (1.0 + 2.0 * (0.5 - quick_share)) * _w("gust")
+	if (budget >= 2.0 or test) and (level >= PATTERN_LEVEL or teach):
+		opts["pattern"] = (PATTERN_WEIGHT + PATTERN_PRESSED * p) * _w("pattern")
 	var rgap := RUSH_GAP_LATE if level >= RUSH_LATE_LEVEL else RUSH_GAP
-	rgap = roundi(rgap * (1.0 - RUSH_GAP_CUT * clampf(pressure, 0.0, 1.0)))
+	rgap = roundi(rgap * (1.0 - RUSH_GAP_CUT * p))
 	if (budget >= 3.0 or test) and skips + 1 >= RUSH_FROM and skips - last_rush >= rgap:
-		opts["rush"] = RUSH_WEIGHT + RUSH_PRESSED * pressure
+		opts["rush"] = (RUSH_WEIGHT + RUSH_PRESSED * p) * _w("rush")
+	if teach:
+		# Onboarding: only mechanics this player has already met
+		for k in opts.keys():
+			if k in unseen:
+				opts.erase(k)
 	opts.erase(last_type)
 	if last_type == "pattern":
 		# A pattern ends on its QUICK
 		opts.erase("quick")
-	if events == 0 and not newbie:
+	# The same type at most once per wave (twice in a big wave)
+	var cap := 2 if wave_budget_now >= WIDE_WAVE else 1
+	for k in opts.keys():
+		if int(wave_count.get(k, 0)) >= cap:
+			opts.erase(k)
+	if events == 0 and not teach:
 		for k in ["gust", "pattern", "rush"]:
 			opts.erase(k)
 	elif dead:
@@ -198,8 +417,28 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		opts.erase("rush")
 		if quick_share >= 0.1:
 			opts.erase("gust")
+	if events == 0 and avoid_first != "" and opts.size() > 1:
+		# What ended the last run does not open this one
+		opts.erase(avoid_first)
+	# No type above SHARE_CAP of this run's events
+	for k in opts.keys():
+		var c := int(run_count.get(k, 0))
+		if c >= SHARE_FROM and float(c + 1) > SHARE_CAP * float(events + 1) and opts.size() > 1:
+			opts.erase(k)
+	# Rotation: types still due in this cycle come first, whatever their weights
+	_refill_bag(quick_share, level)
+	var due := {}
+	for k in opts:
+		# RUSH keeps its own spacing (RUSH_GAP) and may come whenever it is affordable
+		if k in bag or k == "rush":
+			due[k] = opts[k]
+	if not due.is_empty():
+		opts = due
 	var total := 0.0
 	for k in opts:
+		# Variety: the longer a type has been away, the likelier it is
+		var away := float(skips - int(last_at.get(k, -STALE_SPAN)))
+		opts[k] = float(opts[k]) * (1.0 + STALE_K * clampf(away / STALE_SPAN, 0.0, 1.0))
 		total += float(opts[k])
 	if total <= 0.0:
 		if not dead:
@@ -207,6 +446,7 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		opts = {"gust": 1.0} if last_type == "long" else {"long": 1.0}
 		total = 1.0
 	var chance := START_PEAK if in_peak else START_BUILD
+	chance = minf(1.0, chance + TENSION_START * (0.0 if relaxing() else clampf(tension, 0.0, 1.0)))
 	if not dead and not test and rng.randf() >= chance:
 		return ""
 	var x := rng.randf() * total
@@ -216,10 +456,4 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		pick = k
 		if x <= 0.0:
 			break
-	budget = maxf(0.0, budget - float(COST[pick]))
-	last_type = pick
-	last_busy = skips
-	events += 1
-	if pick == "rush":
-		last_rush = skips
-	return pick
+	return _commit(pick)

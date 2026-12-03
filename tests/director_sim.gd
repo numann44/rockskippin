@@ -9,6 +9,7 @@ extends SceneTree
 
 const Main := preload("res://scripts/main.gd")
 const Director := preload("res://scripts/director.gd")
+const Skill := preload("res://scripts/skill.gd")
 const RushScript := preload("res://scripts/rush.gd")
 
 var problems: Array = []
@@ -63,7 +64,9 @@ func _run(n: int, seed: int, newbie: bool, pressure: float) -> Dictionary:
 	rng.seed = seed
 	var d = Director.new()
 	d.rng.seed = seed * 7 + 1
-	d.newbie = newbie
+	# "new player" = a first onboarding run (every mechanic still to show)
+	d.teach = newbie
+	d.unseen = Skill.TEACH_ORDER.duplicate() if newbie else []
 	d.reset()
 	var rush = RushScript.new()
 	rush.rng.seed = seed * 13 + 5

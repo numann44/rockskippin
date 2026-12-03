@@ -38,13 +38,31 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
 - **Event director** (scripts/director.gd): one place decides when LONG/QUICK, wind, a small
   LONG-normal-QUICK pattern and RUSH happen. The run is a chain of waves (calm, build-up, peak, rest;
   10 skips while the rhythm is slow, 9 in the middle, 8 at top tempo). Each wave adds to a budget that
-  grows with distance (1.3 + 0.018 per skip, at most 3.6) and each event has a cost (wind, LONG, QUICK 1,
+  grows with distance (1.6 + 0.019 per skip, at most 3.8) and each event has a cost (wind, LONG, QUICK 1,
   pattern 2, RUSH 3), spent in the build-up and peak. Rules: at least 2 calm skips after every event,
-  never the same type twice in a row, never more than 8 skips without an event, the first event of a run
-  is a LONG or QUICK on the 7th or 8th skip, RUSH from skip 30 and at least 22 skips apart (16 from
-  level 10). In the rest of a wave the rhythm breathes 5% slower, and the first wave after a level up
-  starts with **SPEED UP!** (only while the rhythm can still get faster, never during an event). A
-  brand-new player's first 3 runs get half the budget and nothing before skip 8.
+  never the same type twice in a row and the same type at most once per wave (twice in a big wave),
+  never more than 8 skips without an event, the first event of a run is a LONG or QUICK on the 7th or 8th
+  skip, RUSH from skip 30 and at least 22 skips apart (16 from level 10). The type that has been away the
+  longest is preferred, so every run gets a varied mix. In the rest of a wave the rhythm breathes 5%
+  slower, and the first wave after a level up starts with **SPEED UP!** (only while the rhythm can still
+  get faster, never during an event).
+- **Onboarding** (invisible, no text or tutorial screens): a new player meets the mechanics one at a
+  time, in this order: LONG (7th skip), QUICK, wind, SPEED UP, the LONG-normal-QUICK pattern, RUSH, each
+  alone with calm skips around it. Whatever a short run did not show comes early in the next run, so by
+  run 2 (run 3 at the latest) everything has been seen. These runs are a little more relaxed (EARLY/LATE
+  window 20% wider, rhythm 4% slower); onboarding ends once a run showed everything, or after run 3.
+  Players with an older save of 3+ runs count as already onboarded.
+- **Skill profile** (scripts/skill.gd, hidden, saved locally): PERFECT rate, early/late habit, usual
+  best streak, how often FLY fills and how well this player does in each mechanic (LONG, QUICK,
+  tailwind, headwind, pattern, RUSH, SPEED UP), compared with their own plain skips. It only tilts the
+  mix a little toward what the player does worse (at most 20% more often, at least 90%), with one more
+  calm skip after a weak mechanic, and the mechanic that ended the last run never opens the next one.
+  Variety always wins over it: every reachable type (LONG, QUICK, wind, pattern, RUSH) comes once per
+  rotation before any comes again, and no type passes 40% of a run's events. Inside a run a
+  PERFECT streak past the player's usual one or a filling FLY gauge raises the pressure a little; two
+  slips in a row drop it back to normal until the next wave is over.
+  `tests/teach_sim.gd` plays simulated players (novice, average, strong, weak in wind, weak at LONG, an
+  extreme mix) against the 0.1.12 director and prints each type's share (results in tests/sim_results_teach.txt).
   `tests/director_sim.gd` prints sample timelines and averages; `tests/director_check.gd` logs a real run.
 - **RUSH** (scripts/rush.gd): a short burst of quicker skips worth **double points**, scheduled by the
   director. One skip before

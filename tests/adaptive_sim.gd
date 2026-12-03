@@ -18,6 +18,7 @@ extends SceneTree
 const Main := preload("res://scripts/main.gd")
 const RushScript := preload("res://scripts/rush.gd")
 const Director := preload("res://scripts/director.gd")
+const Skill := preload("res://scripts/skill.gd")
 
 const PRECISION := {"sharp": 14.0, "good": 20.0, "mid": 27.0, "sloppy": 36.0}
 const BIAS := {"none": 0.0, "early": -9.0, "late": 9.0}
@@ -342,7 +343,9 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	# Same event director as the game
 	var director = Director.new()
 	director.rng.seed = rng.randi()
-	director.newbie = int(ad.d["total_runs"]) < Director.NEW_RUNS
+	# Onboarding runs (approximation: everything new on the first run, nothing new after it)
+	director.teach = int(ad.d["total_runs"]) < Skill.TEACH_RUNS
+	director.unseen = Skill.TEACH_ORDER.duplicate() if int(ad.d["total_runs"]) == 0 else []
 	director.reset()
 	var pending := 0
 	var pattern_due := 0

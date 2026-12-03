@@ -3,6 +3,7 @@ extends SceneTree
 ## the rhythm events. Long flights are kept off so the clip shows the event rhythm. A small skip counter
 ## is drawn in the corner (test overlay only). Needs a window (not --headless). Run:
 ##   godot --path . --fixed-fps 60 --script res://tests/capture_director.gd -- --autoplay --out=/tmp/dir/after [--skips=40] [--seed=N]
+## Add --teach-test to record a brand-new player's first (onboarding) run.
 
 var out_dir := "user://director"
 var main: Node
@@ -13,6 +14,8 @@ var done_at := -1.0
 var scale := 0.5
 var counter: Label
 var seed_value := 5
+var last_intro := ""
+var intro_until := 0
 
 
 func _initialize() -> void:
@@ -48,6 +51,12 @@ func _process(_delta: float) -> bool:
 	if main.state == main.State.FLYING:
 		main.energy = 0
 		counter.text = "skip %d" % main.skips
+		# Onboarding runs (--teach-test): name each mechanic's first appearance for a while (test overlay only)
+		if "introduced" in main.director and main.director.introduced != "" and main.director.introduced != last_intro:
+			last_intro = main.director.introduced
+			intro_until = frames + 150
+		if frames < intro_until:
+			counter.text += "   first " + last_intro.replace("_", " ").to_upper()
 		if main.skips >= max_skips and done_at < 0.0:
 			done_at = frames + 40
 	if frames > 30:
