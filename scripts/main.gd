@@ -3276,30 +3276,40 @@ func _fly_tick(at: Vector2) -> void:
 	_pop(score_label, 1.12)
 	var done := FLY_TICKS - fly_ticks_left
 	_play("click", 1.5 + 0.12 * done, -6.0)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 4)
+	var sp := get_viewport().get_canvas_transform() * at
+	# Points: a plain number in the score's lettering, above and behind the stone, drifting up
 	var l := _label(68, Color.WHITE)
 	l.text = "+%d" % fly_tick_points
-	row.add_child(l)
-	var c := _coin_icon(64)
+	_fly_float(l, sp + Vector2(-210.0, -120.0), Vector2(-90.0, -170.0))
+	# Gold: one coin with a gold "+1" of its own, well below the stone, drifting down
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 2)
+	var c := _coin_icon(60)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(c)
-	hud_root.add_child(row)
-	var sz := row.get_combined_minimum_size()
-	row.size = sz
-	row.pivot_offset = sz / 2.0
+	var g := _label(56, GOLD)
+	g.text = "+%d" % (Gold.PER_FLIGHT / FLY_TICKS)
+	row.add_child(g)
+	_fly_float(row, sp + Vector2(-150.0, 130.0), Vector2(-70.0, 110.0))
+
+
+## A flight payout lettering: pops in centered on `center` (kept on screen), moves by `drift`, fades.
+func _fly_float(node: Control, center: Vector2, drift: Vector2) -> void:
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(node)
+	var sz := node.get_combined_minimum_size()
+	node.size = sz
+	node.pivot_offset = sz / 2.0
 	var screen := get_viewport().get_visible_rect().size
-	var sp := get_viewport().get_canvas_transform() * at
-	# Behind the stone (it flies to the right) and a bit above it, drifting up and back
-	var pos := sp + Vector2(-200.0 - sz.x / 2.0, -110.0)
-	row.position = Vector2(clampf(pos.x, 20.0, screen.x - sz.x - 20.0), clampf(pos.y, 640.0, screen.y - 300.0))
-	row.scale = Vector2(0.5, 0.5)
-	var tw := row.create_tween()
-	tw.tween_property(row, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(row, "position", row.position + Vector2(-90.0, -170.0), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(row, "modulate:a", 0.0, 0.25).set_delay(0.28)
-	tw.tween_callback(row.queue_free)
+	var pos := center - sz / 2.0
+	node.position = Vector2(clampf(pos.x, 20.0, screen.x - sz.x - 20.0), clampf(pos.y, 640.0, screen.y - 300.0))
+	node.scale = Vector2(0.5, 0.5)
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "position", node.position + drift, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(node, "modulate:a", 0.0, 0.25).set_delay(0.28)
+	tw.tween_callback(node.queue_free)
 
 
 ## Pays the ticks a flight has left at once (it ended before they all came), so the score always
