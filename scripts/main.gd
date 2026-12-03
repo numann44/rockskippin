@@ -339,6 +339,15 @@ var flash_alpha := 0.0
 var sink_vel := Vector2.ZERO
 var sink_timer := 0.0
 var result_ready_at := 0.0
+## The game over card's count-up (score, gold lines, total, coins). A tap while it runs only
+## fast-forwards it; once everything has landed (settled) the next tap closes the card.
+var result_tween: Tween
+var result_settled := false
+var result_earned := 0
+var result_gold_end := 0.0
+var result_coins_flown := false
+## Short guard after the card settles, so the tap that skipped the count does not also close it
+const RESULT_CLOSE_GUARD := 0.22
 var ui_time := 0.0
 
 var world: Node2D
@@ -1704,6 +1713,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_tap()
 		State.RESULT:
 			if _now() < result_ready_at:
+				return
+			# Still counting: any tap (buttons included) just shows everything at once
+			if not result_settled:
+				_finish_result()
 				return
 			if _hit(btn_home, pos):
 				if adaptive_on:
@@ -3322,6 +3335,9 @@ func _show_result() -> void:
 	# Gold for this run (test runs show it but never keep it)
 	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "new_best": new_best and score > 0})
 	var earned := Gold.total(lines)
+	result_earned = earned
+	result_settled = false
+	result_coins_flown = false
 	shown_gold = gold
 	gold_label.text = str(gold)
 	if not test_run:
@@ -3333,11 +3349,15 @@ func _show_result() -> void:
 	# The run's HUD hides behind the panel so the numbers show only once
 	score_label.visible = false
 	_clear_event()
+	result_gold_end = float(gold) if not test_run else shown_gold + earned
 	# Count the score up, then celebrate a new record
+	if result_tween:
+		result_tween.kill()
 	var count := create_tween()
-	count.tween_interval(0.3)
+	result_tween = count
+	count.tween_interval(0.2)
 	if not demo:
-		count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(score), clampf(0.3 + score * 0.004, 0.4, 1.4))
+		count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(score), clampf(0.25 + score * 0.002, 0.3, 0.8))
 	# Make sure the final number always lands, even if a frame of the count is skipped
 	count.tween_callback(func(): result_score.text = str(score))
 	if new_best and score > 0:
@@ -3352,27 +3372,18 @@ func _show_result() -> void:
 			l.modulate.a = 1.0
 			l.scale = Vector2(1.15, 1.15)
 			_play("click", 1.4, -6.0))
-		count.tween_property(l, "scale", Vector2.ONE, 0.12)
+		count.tween_property(l, "scale", Vector2.ONE, 0.09)
 	count.tween_callback(func() -> void:
 		result_total.modulate.a = 1.0
 		result_total.pivot_offset = result_total.size / 2.0
 		_pop(result_total, 1.25))
-	count.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), 0.0, float(earned), clampf(0.2 + earned * 0.004, 0.3, 0.8))
+	count.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), 0.0, float(earned), clampf(0.15 + earned * 0.002, 0.25, 0.5))
 	count.tween_callback(func() -> void:
 		result_total_label.text = "+%d" % earned
-		_fly_coins(earned)
-		var gold_end := shown_gold + earned
-		if not test_run:
-			gold_end = gold
-		if gold_tween:
-			gold_tween.kill()
-		gold_tween = create_tween()
-		gold_tween.tween_interval(0.35)
-		gold_tween.tween_method(func(v: float) -> void: gold_label.text = str(int(round(v))), shown_gold, gold_end, 0.5)
-		gold_tween.tween_callback(func() -> void:
-			shown_gold = gold_end
-			_pop(gold_coin, 1.3)
-			_play("perfect", 1.5, -8.0)))
+		_result_coins(0.3, 0.4))
+	# The card counts as settled once the coins have reached the counter
+	count.tween_interval(0.75)
+	count.tween_callback(_finish_result)
 	gold_root.visible = true
 	result_root.visible = true
 	result_panel.scale = Vector2(0.6, 0.6)
@@ -3380,6 +3391,53 @@ func _show_result() -> void:
 	var tw2 := create_tween()
 	tw2.tween_property(result_panel, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw2.parallel().tween_property(result_root, "modulate:a", 1.0, 0.2)
+
+
+## Coins fly from the card's total into the counter, which then counts up to the new amount.
+func _result_coins(delay: float, duration: float) -> void:
+	if result_coins_flown:
+		return
+	result_coins_flown = true
+	_fly_coins(result_earned, duration * 0.9)
+	var from := shown_gold
+	var to := result_gold_end
+	if gold_tween:
+		gold_tween.kill()
+	gold_tween = create_tween()
+	gold_tween.tween_interval(delay)
+	gold_tween.tween_method(func(v: float) -> void: gold_label.text = str(int(round(v))), from, to, duration)
+	gold_tween.tween_callback(func() -> void:
+		shown_gold = to
+		gold_label.text = str(int(round(to)))
+		_pop(gold_coin, 1.3)
+		_play("perfect", 1.5, -8.0))
+
+
+## Ends the game over count-up: every line, the score and the total land at once, the coins
+## race to the counter if they had not gone yet. Gold itself was already saved in _show_result.
+## After this a short guard passes, then the next tap closes the card.
+func _finish_result() -> void:
+	if result_settled or state != State.RESULT:
+		return
+	result_settled = true
+	if result_tween:
+		result_tween.kill()
+		result_tween = null
+	result_panel.scale = Vector2.ONE
+	result_root.modulate.a = 1.0
+	result_score.text = str(score)
+	if result_ribbon.visible and result_ribbon.scale != Vector2.ONE:
+		if result_ribbon.scale == Vector2.ZERO:
+			_play("perfect", 1.1)
+		result_ribbon.scale = Vector2.ONE
+	for l in result_lines.get_children():
+		(l as Control).modulate.a = 1.0
+		(l as Control).scale = Vector2.ONE
+	result_total.modulate.a = 1.0
+	result_total.scale = Vector2.ONE
+	result_total_label.text = "+%d" % result_earned
+	_result_coins(0.05, 0.2)
+	result_ready_at = _now() + RESULT_CLOSE_GUARD
 
 
 ## The run's gold lines on the game over card, e.g. "PERFECT x20 ... +20". Hidden until the count reaches them.
@@ -3408,7 +3466,7 @@ func _fill_result_lines(lines: Array) -> void:
 
 
 ## A few coins fly from the total on the card up into the gold counter.
-func _fly_coins(amount: int) -> void:
+func _fly_coins(amount: int, duration := 0.45) -> void:
 	var n := clampi(2 + amount / 15, 3, 8)
 	var from := result_coin.get_global_rect().get_center()
 	var to := gold_coin.get_global_rect().get_center()
@@ -3421,7 +3479,7 @@ func _fly_coins(amount: int) -> void:
 		c.global_position = from - c.size / 2.0
 		var mid := from.lerp(to, 0.5) + Vector2(fx_rng.randf_range(-160.0, 160.0), fx_rng.randf_range(-80.0, 80.0))
 		var tw := create_tween()
-		tw.tween_interval(i * 0.05)
+		tw.tween_interval(i * duration * 0.11)
 		tw.tween_method(func(t: float) -> void:
 			var a := from.lerp(mid, t)
 			var b := mid.lerp(to, t)
@@ -3429,12 +3487,15 @@ func _fly_coins(amount: int) -> void:
 			c.scale = Vector2.ONE * lerpf(1.0, 0.7, t)
 			# Spins on the way: face, edge, face... (art pack 12: ui_coin_side)
 			if c is TextureRect and side_tex:
-				(c as TextureRect).texture = side_tex if int(t * 8.0 + i) % 2 == 1 else face_tex, 0.0, 1.0, 0.45).set_ease(Tween.EASE_IN)
+				(c as TextureRect).texture = side_tex if int(t * 8.0 + i) % 2 == 1 else face_tex, 0.0, 1.0, duration).set_ease(Tween.EASE_IN)
 		tw.tween_callback(c.queue_free)
 
 
 func _reset() -> void:
 	state = State.READY
+	if result_tween:
+		result_tween.kill()
+		result_tween = null
 	music.menu()
 	paused = false
 	Engine.time_scale = 1.0
