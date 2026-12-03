@@ -2382,9 +2382,6 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 	# Hidden adaptive levers: event pressure for the director, RUSH power
 	var pressure := float(adaptive.levers.get("pressure", 0.0)) if adaptive_on else 0.0
 	var rush_lever := float(adaptive.levers.get("rush", 0.0)) if adaptive_on else 0.0
-	if bool(director.skill.get("strong", {}).get("rush", false)):
-		# Strong at RUSH (skill profile): it may come a little harder
-		rush_lever = maxf(rush_lever, 0.6)
 	director.test = rhythm_test
 	if launch:
 		if gust_left > 0:

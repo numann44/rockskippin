@@ -10,10 +10,11 @@ extends RefCounted
 ## - which mechanics the player has seen (the onboarding order, TEACH_ORDER) and whether onboarding is done.
 ##
 ## What the event director gets from it (scripts/director.gd):
-## - weight(m): mechanics the player handles well come more often (up to W_MAX), weak ones less often
-##   (down to W_MIN). A continuous slope, no steps.
-## - weak(m): weak mechanics come alone (an extra calm skip around them, never inside a pattern).
-## - strong(m): strong mechanics may come harder (patterns, a stronger RUSH).
+## - weight(m): a mild tilt toward what this player does worse than their own plain skips (up to
+##   W_MAX more often), and a little away from what they do best (down to W_MIN). A continuous slope.
+##   The director's rotation (every type once per cycle) always wins over it: the tilt only changes the
+##   order inside a cycle, never whether a type shows.
+## - weak(m): weak mechanics get one more calm skip after them (never back to back, gaps stay).
 ## - streak_from(): the PERFECT streak where in-run pressure starts, relative to this player's usual streak.
 ## - the killer of the last run never opens the next run.
 
@@ -34,10 +35,10 @@ const PRIOR_N := 4.0
 const OFFSET_PRIOR := 0.004  # mastery per ms of early/late offset (at most 0.08)
 ## Mechanics are judged against this player's own plain-skip level (relative mastery = mastery /
 ## own level), so a novice is not "weak at everything" and an expert can still have a weak spot.
-## weight = 1 + W_SLOPE * (relative - 1), clamped to W_MIN..W_MAX
-const W_SLOPE := 2.5
-const W_MIN := 0.5
-const W_MAX := 1.4
+## weight = 1 + W_SLOPE * (1 - relative), clamped to W_MIN..W_MAX (weak = slightly more often)
+const W_SLOPE := 1.0
+const W_MIN := 0.9
+const W_MAX := 1.2
 const WEAK_BELOW := 0.88
 const STRONG_ABOVE := 1.04
 const STRONG_ABS := 0.8
@@ -158,7 +159,7 @@ func relative(m: String) -> float:
 
 
 func weight(m: String) -> float:
-	return clampf(1.0 + W_SLOPE * (relative(m) - 1.0), W_MIN, W_MAX)
+	return clampf(1.0 + W_SLOPE * (1.0 - relative(m)), W_MIN, W_MAX)
 
 
 func weak(m: String) -> bool:

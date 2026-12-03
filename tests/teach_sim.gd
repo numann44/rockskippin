@@ -33,7 +33,14 @@ const PROFILES := {
 	"average": {"sd": 24.0, "learn": 0.35, "weak": {}},
 	"strong": {"sd": 15.0, "learn": 0.25, "weak": {}},
 	"wind weak": {"sd": 22.0, "learn": 0.35, "weak": {"tailwind": 1.9, "headwind": 1.9}},
+	"long weak": {"sd": 22.0, "learn": 0.35, "weak": {"long": 1.9}},
+	## Extreme: weak at LONG and wind, strong at QUICK, and the record system leaning hard toward QUICK
+	## (its worst case: x7.5 for QUICK) every run
+	"extreme": {"sd": 20.0, "learn": 0.35, "weak": {"long": 2.0, "tailwind": 1.8, "headwind": 1.8, "quick": 0.8},
+			"w": {"break_long": 1.0, "break_quick": 7.5}},
 }
+## Event kinds counted for the mix table
+const KINDS := ["long", "quick", "gust", "pattern", "rush"]
 ## Everyone finds events a bit harder than plain skips (timing spread multiplier)
 const EVENT_SD := {"long": 1.15, "quick": 1.25, "tailwind": 1.1, "headwind": 1.1, "rush": 1.2, "pattern": 1.1, "speed_up": 1.05}
 ## The first hops of a never-met mechanic
@@ -41,6 +48,7 @@ const SURPRISE := 1.45
 const SURPRISE_HOPS := 2
 
 var rng := RandomNumberGenerator.new()
+var mix_rows: Array = []
 ## --trace prints the first-time timeline of the first players of each type (new director)
 var trace := false
 var line := ""
@@ -64,7 +72,7 @@ func _init() -> void:
 	print("%-10s %-4s | %-16s | %-6s %-5s | %-5s %-9s %-8s %-6s | %-10s %-6s" % ["player", "dir", "all seen r1/r2/r3", "skips", "r4+", "ev/40", "types/run", "surprise", "peak10", "wind share", "wdeath"])
 	for name in PROFILES:
 		for mode in ["old", "norm", "new"]:
-			var acc := {"seen": [0.0, 0.0, 0.0], "sk_early": [], "sk_late": [], "ev": 0.0, "ev_skips": 0.0,
+			var acc := {"mix": {}, "mix_n": 0.0, "max_share": [], "miss": {}, "miss_runs": 0.0, "seen": [0.0, 0.0, 0.0], "sk_early": [], "sk_late": [], "ev": 0.0, "ev_skips": 0.0,
 					"types": [], "surprise": 0.0, "runs": 0.0, "peak": [], "gust": 0.0, "events": 0.0, "wdeath": 0.0, "late_runs": 0.0}
 			for i in players:
 				rng.seed = seed * 100003 + i * 31 + name.length()
@@ -77,6 +85,14 @@ func _init() -> void:
 				_mean(acc["sk_early"]), _mean(acc["sk_late"]), 40.0 * acc["ev"] / maxf(1.0, acc["ev_skips"]),
 				_mean(acc["types"]), 100.0 * acc["surprise"] / acc["runs"], acc["peak"][int(acc["peak"].size() * 0.9)],
 				100.0 * acc["gust"] / maxf(1.0, acc["events"]), 100.0 * acc["wdeath"] / maxf(1.0, acc["late_runs"])])
+			if mode == "new":
+				mix_rows.append(_mix_row(name, acc))
+	print("")
+	print("Event mix, runs 4+ (current director). share = share of all events; top = 90th percentile of the")
+	print("biggest single-type share in a run with 6+ events; missing = runs of 40+ skips without that type")
+	print("%-10s | %-38s | %-5s | %s" % ["player", "share LONG QUICK wind pattern RUSH", "top", "missing LONG / QUICK / wind"])
+	for r in mix_rows:
+		print(r)
 	quit()
 
 
@@ -111,6 +127,7 @@ func _player(p: Dictionary, runs: int, new_dir: bool, acc: Dictionary) -> void:
 			if res["cause"] in ["tailwind", "headwind"]:
 				acc["wdeath"] += 1.0
 			acc["gust"] += res["gusts"]
+			_mix(acc, res)
 			acc["events"] += res["events"]
 		acc["runs"] += 1.0
 		if res["surprise"]:
@@ -154,6 +171,7 @@ func _run(p: Dictionary, sd_run: float, sk, met: Dictionary, seen: Dictionary, n
 	var event := ""
 	var starts: Array = []
 	var types := {}
+	var kinds := {}
 	var ev60 := 0
 	var gusts := 0
 	var events := 0
@@ -203,7 +221,7 @@ func _run(p: Dictionary, sd_run: float, sk, met: Dictionary, seen: Dictionary, n
 					if s2 >= s and s2 < s + 10:
 						c += 1
 				peak = maxi(peak, c)
-			return {"skips": skips, "ev60": ev60, "types": types.size(), "surprise": skips - surprise_at <= 2,
+			return {"kinds": kinds, "skips": skips, "ev60": ev60, "types": types.size(), "surprise": skips - surprise_at <= 2,
 					"peak": peak, "gusts": gusts, "events": events, "cause": event}
 		skips += 1
 		var perfect := grade == 2
@@ -275,7 +293,7 @@ func _run(p: Dictionary, sd_run: float, sk, met: Dictionary, seen: Dictionary, n
 		var picked := ""
 		if not busy:
 			var qs := Main.quick_share(Main.base_hop_time(skips + 1))
-			picked = String(d.pick(near_streak < 2, false, qs, level, {}, 0.0))
+			picked = String(d.pick(near_streak < 2, false, qs, level, p.get("w", {}), 0.0))
 			match picked:
 				"long":
 					pending = 1
@@ -314,6 +332,7 @@ func _run(p: Dictionary, sd_run: float, sk, met: Dictionary, seen: Dictionary, n
 			if skips <= 60:
 				ev60 += 1
 				types[picked] = true
+			kinds[picked] = int(kinds.get(picked, 0)) + 1
 			starts.append(skips)
 		if event == "break_quick":
 			hop = Main.quick_hop_time(hop, base_hop)
@@ -324,3 +343,35 @@ func _run(p: Dictionary, sd_run: float, sk, met: Dictionary, seen: Dictionary, n
 		if new_dir and d.teach:
 			hop *= Director.TEACH_SLOW
 	return {}
+
+
+func _mix(acc: Dictionary, res: Dictionary) -> void:
+	var k: Dictionary = res["kinds"]
+	var total := 0
+	for x in k:
+		total += int(k[x])
+		acc["mix"][x] = int(acc["mix"].get(x, 0)) + int(k[x])
+	acc["mix_n"] += total
+	if total >= 6:
+		var top := 0
+		for x in k:
+			top = maxi(top, int(k[x]))
+		acc["max_share"].append(float(top) / float(total))
+	if int(res["skips"]) >= 40:
+		acc["miss_runs"] += 1.0
+		for x in ["long", "quick", "gust"]:
+			if int(k.get(x, 0)) == 0:
+				acc["miss"][x] = float(acc["miss"].get(x, 0.0)) + 1.0
+
+
+func _mix_row(name: String, acc: Dictionary) -> String:
+	var parts := []
+	for x in KINDS:
+		parts.append("%4.0f%%" % (100.0 * float(acc["mix"].get(x, 0)) / maxf(1.0, acc["mix_n"])))
+	var ms: Array = acc["max_share"]
+	ms.sort()
+	var top := float(ms[int(ms.size() * 0.9)]) if not ms.is_empty() else 0.0
+	var miss := []
+	for x in ["long", "quick", "gust"]:
+		miss.append("%.1f%%" % (100.0 * float(acc["miss"].get(x, 0.0)) / maxf(1.0, acc["miss_runs"])))
+	return "%-10s | %s | %4.0f%% | %s" % [name, " ".join(parts), 100.0 * top, " / ".join(miss)]

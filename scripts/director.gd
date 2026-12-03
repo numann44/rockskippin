@@ -29,9 +29,10 @@ extends RefCounted
 ## let the next one go first while they wait. Onboarding runs are also a little more relaxed
 ## (TEACH_NEAR, TEACH_SLOW, applied by the game) and fill the gaps from TEACH_BUDGET of the budget.
 ##
-## Skill profile (skill.gd, set per run with set_skill): per-type weights (good = more often, weak =
-## less often), weak types come alone (one more calm skip, never inside a pattern), strong LONG and QUICK
-## make patterns more common. The mechanic that ended the last run never opens the next one.
+## Variety comes first: every reachable type comes once per rotation cycle (ROTATION) before any comes
+## again, the type away the longest is preferred, and no type passes SHARE_CAP of a run's events.
+## Skill profile (skill.gd, set per run): only a mild tilt inside the cycle (weak types a little sooner,
+## with one more calm skip after them). The mechanic that ended the last run never opens the next one.
 ## In-run tension (0..1, from the game: a long PERFECT streak, a full FLY gauge) adds pressure;
 ## relax() (mistakes in a row) drops that and halves the adaptive pressure until the next wave is over.
 ##
@@ -100,8 +101,11 @@ const TEACH_SPEED_FROM := 8  # skip
 const TEACH_NEAR := 1.2
 const TEACH_SLOW := 1.04
 ## Skill profile and in-run tension
-const WEAK_PATTERN := 0.3  # pattern weight when LONG or QUICK is weak
-const STRONG_PATTERN := 0.5  # extra pattern weight when both are strong
+## Variety guarantee: every reachable type once per cycle (ROTATION), and no type above SHARE_CAP of
+## the run's events once it has come SHARE_FROM times
+const ROTATION := ["long", "quick", "gust", "pattern", "rush"]
+const SHARE_CAP := 0.4
+const SHARE_FROM := 2
 const TENSION_PRESSURE := 0.35
 const TENSION_START := 0.15  # extra start chance at full tension
 const RELAX_KEEP := 0.5
@@ -135,6 +139,9 @@ var last_type := ""
 var last_rush := -1000
 var events := 0
 var extra_gap := 0
+## Types still due in the current rotation cycle, and how often each came in this run
+var bag: Array = []
+var run_count := {}
 var relax_until := -1
 var intro_at := TEACH_FIRST
 var speed_pending := false
@@ -160,6 +167,8 @@ func reset() -> void:
 	last_rush = -1000
 	events = 0
 	extra_gap = 0
+	bag = []
+	run_count = {}
 	relax_until = -1
 	speed_pending = false
 	speed_now = false
@@ -264,10 +273,6 @@ func _weak(kind: String) -> bool:
 	return bool(skill.get("weak", {}).get(kind, false))
 
 
-func _strong(kind: String) -> bool:
-	return bool(skill.get("strong", {}).get(kind, false))
-
-
 ## Onboarding: may this mechanic be shown for the first time on this landing?
 func _ready_to_teach(m: String, level: int) -> bool:
 	match m:
@@ -280,6 +285,32 @@ func _ready_to_teach(m: String, level: int) -> bool:
 	return true
 
 
+## Starts a new rotation cycle once every reachable type had its turn. Types that cannot come for a
+## while (QUICK once the tempo is too fast, the pattern before its level, RUSH before its distance)
+## are left out so the cycle never waits on them.
+func _refill_bag(quick_share: float, level: int) -> void:
+	var reach := []
+	for k in ROTATION:
+		match k:
+			"quick":
+				if quick_share < 0.05:
+					continue
+			"pattern":
+				if level < PATTERN_LEVEL and not teach:
+					continue
+			"rush":
+				if skips + 1 < RUSH_FROM:
+					continue
+		if teach and k in unseen:
+			continue
+		reach.append(k)
+	var left := bag.filter(func(k): return k in reach)
+	if left.is_empty():
+		bag = reach
+	else:
+		bag = left
+
+
 func _commit(pick: String) -> String:
 	budget = maxf(0.0, budget - float(COST[pick]))
 	last_type = pick
@@ -288,8 +319,8 @@ func _commit(pick: String) -> String:
 	wave_count[pick] = int(wave_count.get(pick, 0)) + 1
 	events += 1
 	extra_gap = 1 if _weak(pick) else 0
-	if pick == "pattern" and (_weak("long") or _weak("quick")):
-		extra_gap = 1
+	bag.erase(pick)
+	run_count[pick] = int(run_count.get(pick, 0)) + 1
 	if pick == "rush":
 		last_rush = skips
 	return pick
@@ -359,12 +390,7 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		# Wind fills in for QUICK once the tempo is too fast for it, so the mix stays varied
 		opts["gust"] = GUST_WEIGHT * (1.0 + 2.0 * (0.5 - quick_share)) * _w("gust")
 	if (budget >= 2.0 or test) and (level >= PATTERN_LEVEL or teach):
-		var pw := (PATTERN_WEIGHT + PATTERN_PRESSED * p) * _w("pattern")
-		if _weak("long") or _weak("quick"):
-			pw *= WEAK_PATTERN
-		elif _strong("long") and _strong("quick"):
-			pw += STRONG_PATTERN
-		opts["pattern"] = pw
+		opts["pattern"] = (PATTERN_WEIGHT + PATTERN_PRESSED * p) * _w("pattern")
 	var rgap := RUSH_GAP_LATE if level >= RUSH_LATE_LEVEL else RUSH_GAP
 	rgap = roundi(rgap * (1.0 - RUSH_GAP_CUT * p))
 	if (budget >= 3.0 or test) and skips + 1 >= RUSH_FROM and skips - last_rush >= rgap:
@@ -391,9 +417,23 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		opts.erase("rush")
 		if quick_share >= 0.1:
 			opts.erase("gust")
-	if events < 2 and avoid_first != "" and opts.size() > 1:
+	if events == 0 and avoid_first != "" and opts.size() > 1:
 		# What ended the last run does not open this one
 		opts.erase(avoid_first)
+	# No type above SHARE_CAP of this run's events
+	for k in opts.keys():
+		var c := int(run_count.get(k, 0))
+		if c >= SHARE_FROM and float(c + 1) > SHARE_CAP * float(events + 1) and opts.size() > 1:
+			opts.erase(k)
+	# Rotation: types still due in this cycle come first, whatever their weights
+	_refill_bag(quick_share, level)
+	var due := {}
+	for k in opts:
+		# RUSH keeps its own spacing (RUSH_GAP) and may come whenever it is affordable
+		if k in bag or k == "rush":
+			due[k] = opts[k]
+	if not due.is_empty():
+		opts = due
 	var total := 0.0
 	for k in opts:
 		# Variety: the longer a type has been away, the likelier it is

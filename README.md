@@ -54,13 +54,15 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   Players with an older save of 3+ runs count as already onboarded.
 - **Skill profile** (scripts/skill.gd, hidden, saved locally): PERFECT rate, early/late habit, usual
   best streak, how often FLY fills and how well this player does in each mechanic (LONG, QUICK,
-  tailwind, headwind, pattern, RUSH, SPEED UP), compared with their own plain skips. Mechanics they
-  handle well come more often (patterns and slightly stronger RUSHes for the strong), weak ones less
-  often and alone, and the mechanic that ended the last run never opens the next one. Inside a run a
+  tailwind, headwind, pattern, RUSH, SPEED UP), compared with their own plain skips. It only tilts the
+  mix a little toward what the player does worse (at most 20% more often, at least 90%), with one more
+  calm skip after a weak mechanic, and the mechanic that ended the last run never opens the next one.
+  Variety always wins over it: every reachable type (LONG, QUICK, wind, pattern, RUSH) comes once per
+  rotation before any comes again, and no type passes 40% of a run's events. Inside a run a
   PERFECT streak past the player's usual one or a filling FLY gauge raises the pressure a little; two
   slips in a row drop it back to normal until the next wave is over.
-  `tests/teach_sim.gd` plays simulated players (novice, average, strong, weak in wind) against the
-  0.1.12 director (results in tests/sim_results_teach.txt).
+  `tests/teach_sim.gd` plays simulated players (novice, average, strong, weak in wind, weak at LONG, an
+  extreme mix) against the 0.1.12 director and prints each type's share (results in tests/sim_results_teach.txt).
   `tests/director_sim.gd` prints sample timelines and averages; `tests/director_check.gd` logs a real run.
 - **RUSH** (scripts/rush.gd): a short burst of quicker skips worth **double points**, scheduled by the
   director. One skip before
