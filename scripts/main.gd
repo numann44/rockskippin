@@ -147,6 +147,7 @@ const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
 const SAVE_PATH := "user://save.cfg"
+const SFX_BUS := "SFX"
 
 ## Scoring: PERFECT is worth more than EARLY/LATE, and a PERFECT streak raises the multiplier.
 const POINTS_PERFECT := 3
@@ -212,7 +213,9 @@ static var theme_index := 0
 static var throwable_index := 0
 ## Which screen the scene starts on: "title" (first launch), "menu" or "play"
 static var screen := "title"
-static var sound_on := true
+## Music and sound effects are switched off separately (menu buttons, kept in the save)
+static var music_on := true
+static var sfx_on := true
 ## Test helper (--demo): a scripted tour for a gameplay video. It walks the menu (every
 ## throwable, every background), starts a run and plays it with planned PERFECTs, EARLY and LATE taps and a miss.
 static var demo_step := 0
@@ -427,6 +430,7 @@ var menu_logo: TextureRect
 var tap_label: Label
 var hint_label: Label
 var btn_play: Control
+var btn_music: Control
 var btn_sound: Control
 var btn_help: Control
 var stone_prev: Control
@@ -512,7 +516,7 @@ func _ready() -> void:
 	teach_test = "--teach-test" in args
 	adaptive_debug = "--adaptive-debug" in args and OS.is_debug_build()
 	adaptive_rng.randomize()
-	AudioServer.set_bus_mute(0, not sound_on)
+	_apply_audio()
 	if autoplay:
 		screen = "play"
 	# New-player assist: only in the very first game after install
@@ -525,6 +529,7 @@ func _ready() -> void:
 	_build_hud()
 	for i in 8:
 		var p := AudioStreamPlayer.new()
+		p.bus = SFX_BUS
 		add_child(p)
 		sfx_players.append(p)
 	_reset()
@@ -773,6 +778,67 @@ func _button(art_id: String, fallback_text: String, size_px: float) -> Control:
 	c.custom_minimum_size = Vector2(size_px, size_px)
 	c.pivot_offset = Vector2(size_px, size_px) / 2.0
 	return c
+
+
+## A square menu button from art (audio pack 14: ui_button_music_on/off, ui_button_sound_on/off,
+## ui_button_help). Until the art arrives a plain teal button with a drawn icon stands in;
+## its "on" meta picks the crossed-out look for music/sound.
+func _icon_button(art_id: String, icon: String, on: bool) -> Control:
+	var tex := Art.tex(art_id)
+	var c: Control
+	if tex:
+		c = _image(tex)
+	else:
+		c = Control.new()
+		c.set_meta("on", on)
+		c.draw.connect(func() -> void: _draw_icon_placeholder(c, icon, bool(c.get_meta("on"))))
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.custom_minimum_size = Vector2(150, 150)
+	c.pivot_offset = Vector2(75, 75)
+	return c
+
+
+func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
+	var s := c.size
+	var w := maxf(4.0, s.x * 0.045)
+	var body := Color("#5bb8b0") if on else Color("#8fa3a1")
+	var rect := Rect2(s * 0.04, s * 0.92)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = body
+	sb.set_corner_radius_all(int(s.x * 0.24))
+	sb.border_color = TEXT_DARK
+	sb.set_border_width_all(int(w))
+	sb.border_width_bottom = int(w * 2.2)
+	c.draw_style_box(sb, rect)
+	var ink := Color("#f7e4c3")
+	var o := s / 2.0
+	var u := s.x / 150.0
+	match icon:
+		"sound":
+			var cone := PackedVector2Array([o + Vector2(-34, -12) * u, o + Vector2(-18, -12) * u,
+				o + Vector2(2, -30) * u, o + Vector2(2, 30) * u, o + Vector2(-18, 12) * u, o + Vector2(-34, 12) * u])
+			c.draw_colored_polygon(cone, ink)
+			c.draw_polyline(cone + PackedVector2Array([cone[0]]), TEXT_DARK, w * 0.8, true)
+			if on:
+				c.draw_arc(o + Vector2(6, 0) * u, 18 * u, -0.9, 0.9, 12, ink, w * 1.1, true)
+				c.draw_arc(o + Vector2(6, 0) * u, 32 * u, -0.9, 0.9, 16, ink, w * 1.1, true)
+		"music":
+			var stem_x := [-14.0, 22.0]
+			c.draw_line(o + Vector2(stem_x[0], 20) * u, o + Vector2(stem_x[0], -28) * u, ink, w * 1.2)
+			c.draw_line(o + Vector2(stem_x[1], 12) * u, o + Vector2(stem_x[1], -36) * u, ink, w * 1.2)
+			c.draw_line(o + Vector2(stem_x[0], -28) * u, o + Vector2(stem_x[1], -36) * u, ink, w * 2.4)
+			c.draw_circle(o + Vector2(stem_x[0] - 10, 22) * u, 13 * u, ink)
+			c.draw_circle(o + Vector2(stem_x[1] - 10, 14) * u, 13 * u, ink)
+		"help":
+			var l := _label(int(70 * u), ink)
+			l.text = "?"
+			l.size = s
+			if c.get_child_count() == 0:
+				c.add_child(l)
+			return
+	if not on:
+		c.draw_line(o + Vector2(-38, -38) * u, o + Vector2(38, 38) * u, TEXT_DARK, w * 2.6, true)
+		c.draw_line(o + Vector2(-38, -38) * u, o + Vector2(38, 38) * u, Color("#e76f51"), w * 1.3, true)
 
 
 ## The gold coin (art pack 12: ui_coin). Until the art arrives a plain placeholder coin is drawn.
@@ -1313,12 +1379,15 @@ func _build_menu() -> void:
 	buy_row.add_child(buy_price)
 	_refresh_lock()
 
-	# Sound and how-to-play
-	btn_sound = _button("ui_button_sound_on" if sound_on else "ui_button_sound_off", "SND" if sound_on else "OFF", 150)
-	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-250, 1470, -100, 1620))
+	# Music on/off, sound effects on/off and how-to-play, in one row under PLAY
+	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
+	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-315, 1470, -165, 1620))
+	mbox.add_child(btn_music)
+	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
+	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-75, 1470, 75, 1620))
 	mbox.add_child(btn_sound)
-	btn_help = _button("ui_button_help", "?", 150)
-	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(100, 1470, 250, 1620))
+	btn_help = _icon_button("ui_button_help", "help", true)
+	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(165, 1470, 315, 1620))
 	mbox.add_child(btn_help)
 
 
@@ -1422,17 +1491,43 @@ func _show_screen(which: String) -> void:
 		tw.parallel().tween_property(logo, "scale", Vector2.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
-func _toggle_sound() -> void:
-	sound_on = not sound_on
-	AudioServer.set_bus_mute(0, not sound_on)
-	_save()
-	var tex := Art.tex("ui_button_sound_on" if sound_on else "ui_button_sound_off")
-	if btn_sound is TextureRect and tex:
-		(btn_sound as TextureRect).texture = tex
+## Art id of a music/sound toggle: ui_button_music_on/off, ui_button_sound_on/off
+func _audio_art(kind: String, on: bool) -> String:
+	return "ui_button_%s_%s" % [kind, "on" if on else "off"]
+
+
+## Mutes the Music and SFX buses on their own. The music keeps playing while muted, so its
+## layers, intensity and timing carry on exactly as with sound (only the bus output is silent).
+func _apply_audio() -> void:
+	var sfx := AudioServer.get_bus_index(SFX_BUS)
+	if sfx < 0:
+		sfx = AudioServer.bus_count
+		AudioServer.add_bus(sfx)
+		AudioServer.set_bus_name(sfx, SFX_BUS)
+		AudioServer.set_bus_send(sfx, "Master")
+	AudioServer.set_bus_mute(sfx, not sfx_on)
+	var mus := AudioServer.get_bus_index("Music")
+	if mus >= 0:
+		AudioServer.set_bus_mute(mus, not music_on)
+	# Older builds muted everything on the master bus
+	AudioServer.set_bus_mute(0, false)
+
+
+func _toggle_audio(kind: String) -> void:
+	if kind == "music":
+		music_on = not music_on
 	else:
-		for ch in btn_sound.get_children():
-			if ch is Label:
-				(ch as Label).text = "SND" if sound_on else "OFF"
+		sfx_on = not sfx_on
+	_apply_audio()
+	_save()
+	var on := music_on if kind == "music" else sfx_on
+	var btn := btn_music if kind == "music" else btn_sound
+	var tex := Art.tex(_audio_art(kind, on))
+	if btn is TextureRect and tex:
+		(btn as TextureRect).texture = tex
+	else:
+		btn.set_meta("on", on)
+		btn.queue_redraw()
 	_play("click")
 
 
@@ -1598,7 +1693,10 @@ func _load_save() -> void:
 		best_combo = _save_best(cf, "combo")
 		best_score = _save_best(cf, "score")
 		best_meters = int(cf.get_value("record", "meters", 0))
-		sound_on = bool(cf.get_value("settings", "sound", true))
+		# Saves from before the split had one switch for everything
+		var old_sound := bool(cf.get_value("settings", "sound", true))
+		music_on = bool(cf.get_value("settings", "music", old_sound))
+		sfx_on = bool(cf.get_value("settings", "sfx", old_sound))
 		# Saves from before this flag existed already have a played game behind them
 		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
 		gold = maxi(0, int(cf.get_value("gold", "coins", 0)))
@@ -1657,7 +1755,10 @@ func _save() -> void:
 	cf.set_value("record", "combo", best_combo)
 	cf.set_value("record", "score", best_score)
 	cf.set_value("record", "meters", best_meters)
-	cf.set_value("settings", "sound", sound_on)
+	cf.set_value("settings", "music", music_on)
+	cf.set_value("settings", "sfx", sfx_on)
+	if cf.has_section_key("settings", "sound"):
+		cf.erase_section_key("settings", "sound")
 	cf.set_value("progress", "first_game_done", first_game_done)
 	cf.set_value("gold", "coins", gold)
 	cf.set_value("gold", "owned", owned.keys())
@@ -1716,9 +1817,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_press(btn_play)
 					_play("throw", 1.3, -6.0)
 					_show_screen("play")
+				elif _hit(btn_music, pos):
+					_press(btn_music)
+					_toggle_audio("music")
 				elif _hit(btn_sound, pos):
+					_toggle_audio("sound")
 					_press(btn_sound)
-					_toggle_sound()
 				elif _hit(btn_help, pos):
 					_press(btn_help)
 					howto_root.visible = true
