@@ -28,7 +28,7 @@ const QUICK_SCALE := 0.55
 const QUICK_GAP := 92.0
 
 ## kind: "long" or "quick"; hang: true when it hangs from a rope/branch (QUICK only);
-## scale: QUICK only, draws a small critter bigger (it grows upward, the gap under it stays)
+## scale: QUICK only, draw size by what the creature is (it grows or shrinks upward, the gap under it stays)
 const ALL := {
 	"obs_log": {"kind": "long", "fallback": "obstacle_log"},
 	"obs_lilypads": {"kind": "long", "fallback": "obstacle_croc"},
@@ -52,24 +52,27 @@ const ALL := {
 	"obs_mini_ufo": {"kind": "quick", "hang": false},
 	"obs_space_jelly": {"kind": "quick", "hang": false},
 	"obs_sprinkle_birds": {"kind": "quick", "hang": false},
-	# Art pack 13: single flying characters (nothing hangs on a rope any more)
-	"obs_kingfisher": {"kind": "quick", "hang": false},
-	"obs_dandelion_ride": {"kind": "quick", "hang": false},
-	"obs_bumblebee": {"kind": "quick", "hang": false},
-	"obs_firefly": {"kind": "quick", "hang": false},
+	# Art pack 13: single flying characters (nothing hangs on a rope any more). Their art fills the
+	# canvas, so "scale" sizes each one by what it is: small critters (bee, firefly, kingfisher) well
+	# under 1, big ones (heron, UFO-sized things) near or above 1. Presentation only: the lowest point
+	# always sits QUICK_GAP above the water, so hops and timing do not change.
+	"obs_kingfisher": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_dandelion_ride": {"kind": "quick", "scale": 0.75, "hang": false},
+	"obs_bumblebee": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_firefly": {"kind": "quick", "scale": 0.65, "hang": false},
 	"obs_heron": {"kind": "quick", "scale": 1.2, "hang": false},
-	"obs_seagull": {"kind": "quick", "hang": false},
-	"obs_parrot_flight": {"kind": "quick", "hang": false},
-	"obs_flying_fish": {"kind": "quick", "hang": false},
-	"obs_owl_flight": {"kind": "quick", "hang": false},
-	"obs_puffin": {"kind": "quick", "hang": false},
-	"obs_ember_bat_flight": {"kind": "quick", "hang": false},
-	"obs_phoenix_chick": {"kind": "quick", "hang": false},
-	"obs_gummy_balloons": {"kind": "quick", "hang": false},
-	"obs_bonbon_butterfly": {"kind": "quick", "hang": false},
-	"obs_astro_cat": {"kind": "quick", "hang": false},
-	"obs_cream_cloud": {"kind": "quick", "hang": false},
-	"obs_wrapper_plane": {"kind": "quick", "hang": false},
+	"obs_seagull": {"kind": "quick", "scale": 0.85, "hang": false},
+	"obs_parrot_flight": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_flying_fish": {"kind": "quick", "scale": 0.75, "hang": false},
+	"obs_owl_flight": {"kind": "quick", "scale": 0.85, "hang": false},
+	"obs_puffin": {"kind": "quick", "scale": 0.75, "hang": false},
+	"obs_ember_bat_flight": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_phoenix_chick": {"kind": "quick", "scale": 0.85, "hang": false},
+	"obs_gummy_balloons": {"kind": "quick", "scale": 0.9, "hang": false},
+	"obs_bonbon_butterfly": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_astro_cat": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_cream_cloud": {"kind": "quick", "scale": 0.85, "hang": false},
+	"obs_wrapper_plane": {"kind": "quick", "scale": 0.8, "hang": false},
 }
 
 ## Alpha bounding box of the older obstacle art (512x512): left, top, right, bottom
