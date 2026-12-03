@@ -21,6 +21,7 @@ const GhostScript := preload("res://scripts/ghost.gd")
 const Obstacles := preload("res://scripts/obstacles.gd")
 const ObstacleScript := preload("res://scripts/obstacle.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
+const SkillScript := preload("res://scripts/skill.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const MusicScript := preload("res://scripts/music.gd")
@@ -217,6 +218,8 @@ static var sound_on := true
 static var demo_step := 0
 ## Hidden adaptive record system (scripts/adaptive.gd): the player profile, kept across scene reloads
 static var adaptive: RefCounted = null
+## Hidden skill profile (scripts/skill.gd): onboarding progress and what this player is good and weak at
+static var skill: RefCounted = null
 
 var theme_cfg: Dictionary
 var thr: Dictionary
@@ -247,6 +250,8 @@ var demo_end_t := 0.0
 ## The adaptive system is on for real play; test runs (autoplay, demo) leave it off unless
 ## --adaptive-test is given, and then nothing is saved. --adaptive-debug prints its decisions (debug builds only).
 var adaptive_on := false
+## Test helper (--teach-test): the run is a brand-new player's first onboarding run (nothing saved)
+var teach_test := false
 var adaptive_debug := false
 var adaptive_rng := RandomNumberGenerator.new()
 ## Randomness for looks and sounds only, so presentation never shifts the gameplay random stream
@@ -310,6 +315,11 @@ var rushing := false
 var rush: RefCounted = RushScript.new()
 ## Decides when rhythm events happen (waves, budget, spacing rules)
 var director: RefCounted = DirectorScript.new()
+## Skill profile bookkeeping for this run: breaks left in the current pattern, the pattern flag of the
+## hop in the air, and judged hops left after a SPEED UP
+var pattern_breaks := 0
+var cur_pattern := false
+var speed_up_hops := 0
 ## True when the hop in the air is a rhythm event hop or one is announced (set each landing)
 var events_busy := false
 ## RUSH tag in the water under the stone (same look as the wind tag)
@@ -499,6 +509,7 @@ func _ready() -> void:
 			gold = int(a.get_slice("=", 1))
 			shown_gold = gold
 	adaptive_on = not (autoplay or demo) or "--adaptive-test" in args
+	teach_test = "--teach-test" in args
 	adaptive_debug = "--adaptive-debug" in args and OS.is_debug_build()
 	adaptive_rng.randomize()
 	AudioServer.set_bus_mute(0, not sound_on)
@@ -1606,6 +1617,13 @@ func _load_save() -> void:
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
 		adaptive.load_from(cf, best_score, best_skips)
+	if skill == null:
+		skill = SkillScript.new()
+		var rates := {}
+		for k in [["long", "break_long"], ["quick", "break_quick"], ["tailwind", "tailwind"], ["headwind", "headwind"], ["rush", "rush"]]:
+			rates[k[0]] = adaptive.event_rate(k[1])
+		# Saves from before the skill profile: players with a few runs count as already onboarded
+		skill.load_from(cf, int(adaptive.d["total_runs"]), rates)
 
 
 func _has_arg_throwable() -> bool:
@@ -1646,6 +1664,7 @@ func _save() -> void:
 	if is_owned(thr):
 		cf.set_value("settings", "throwable", thr["id"])
 	adaptive.save_to(cf)
+	skill.save_to(cf)
 	latency.save_to(cf)
 	cf.save(SAVE_PATH)
 
@@ -1852,8 +1871,22 @@ func _throw() -> void:
 	cur_base_hop = START_HOP
 	cur_event = ""
 	adaptive.begin_run(adaptive_rng, Time.get_unix_time_from_system(), adaptive_on)
-	# A brand-new player's first runs stay calm (half the event budget)
-	director.newbie = not (autoplay or demo) and int(adaptive.d["total_runs"]) < DirectorScript.NEW_RUNS
+	# Onboarding (a new player's first runs: the mechanics one at a time) and the skill profile
+	var learn := _learning()
+	director.teach = learn and skill.teaching()
+	director.unseen = skill.unseen() if director.teach else []
+	director.skill = skill.director_weights() if learn else {}
+	director.avoid_first = String(skill.d["killer"]) if learn else ""
+	if teach_test:
+		director.teach = true
+		director.unseen = SkillScript.TEACH_ORDER.duplicate()
+	director.reset()
+	skill.begin_run()
+	pattern_breaks = 0
+	cur_pattern = false
+	speed_up_hops = 0
+	if adaptive_debug:
+		print(skill.debug_line())
 	if adaptive_debug:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
@@ -1931,6 +1964,7 @@ func _on_tap(sub_frame := true) -> void:
 		grade = Grade.NEAR
 	if adaptive_on:
 		adaptive.record_tap(err, 2 if grade == Grade.PERFECT else (1 if grade == Grade.NEAR else 0), cur_base_hop, cur_event, score)
+	_skill_tap(2 if grade == Grade.PERFECT else (1 if grade == Grade.NEAR else 0), err)
 	if grade == Grade.NONE:
 		# Tapped far too early: the stone is doomed and belly-flops when it lands
 		pending = Grade.DOOMED
@@ -1959,6 +1993,7 @@ func _update_flight(delta: float) -> void:
 		if contact_real - _latency_offset() > _near_window():
 			if adaptive_on:
 				adaptive.record_tap(contact_real - _latency_offset(), 0, cur_base_hop, cur_event, score)
+			_skill_tap(0, contact_real - _latency_offset())
 			_sink("SUNK!")
 	else:
 		hop_t += delta
@@ -2086,6 +2121,9 @@ func _near_window() -> float:
 	var w := maxf(NEAR_WINDOW_MIN, NEAR_WINDOW - NEAR_STEP * maxi(0, speed_level - TIGHTEN_FROM + 1))
 	if adaptive_on and state == State.FLYING:
 		w *= float(adaptive.levers["near"])
+	if director.teach and state == State.FLYING:
+		# Onboarding runs are a little more relaxed
+		w *= DirectorScript.TEACH_NEAR
 	return w
 
 
@@ -2160,6 +2198,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 	hop_time *= float(HEAVY_TIME[near_streak])
 	if adaptive_on:
 		hop_time *= float(adaptive.levers["speed"])
+	if director.teach:
+		hop_time *= DirectorScript.TEACH_SLOW
+	_update_tension()
 	var rf := _rhythm_events(launch, perfect)
 	if rhythm_break < 0:
 		hop_time = quick_hop_time(hop_time, cur_base_hop)
@@ -2182,10 +2223,14 @@ func _skip(grade: Grade, leftover: float) -> void:
 		else:
 			hop_height = minf(hop_height, (break_obstacle.gap_height() - QUICK_CLEAR) / arc)
 	cur_event = ""
+	cur_pattern = false
 	if landed_flight:
 		cur_event = "after_flight"
 	elif rhythm_break != 0:
 		cur_event = "break_long" if rhythm_break > 0 else "break_quick"
+		if pattern_breaks > 0:
+			pattern_breaks -= 1
+			cur_pattern = true
 	elif gust_dir != 0 and gust_root.visible:
 		cur_event = "tailwind" if gust_dir > 0 else "headwind"
 	elif rushing:
@@ -2275,12 +2320,58 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP, events_busy):
 		# A new wave after a level up: the rhythm comes back from the rest a step faster
 		_event("SPEED UP!", SPEED_UP_COLOR, PRIO_RHYTHM)
+		speed_up_hops = 3
+		if director.introduced != "" and _learning():
+			skill.mark_seen(director.introduced)
 		_play("throw", 1.4 + 0.05 * speed_level, -3.0)
 	if not was_best and best_score > 0 and score > best_score:
 		_event("NEW BEST!", GOLD, PRIO_BEST)
 		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
+
+
+## Real runs teach and update the skill profile; test runs (demo, autoplay) never touch it
+func _learning() -> bool:
+	return not (demo or autoplay) and skill != null
+
+
+## The mechanics the hop in the air belongs to (for the skill profile); a pattern first, then its part
+func _skill_mechs() -> Array:
+	var m := []
+	if cur_pattern:
+		m.append("pattern")
+	match cur_event:
+		"break_long":
+			m.append("long")
+		"break_quick":
+			m.append("quick")
+		"tailwind", "headwind", "rush":
+			m.append(cur_event)
+	if speed_up_hops > 0:
+		m.append("speed_up")
+	return m
+
+
+## A judged hop for the skill profile: grade 2 PERFECT, 1 EARLY/LATE, 0 sink; err in seconds (< 0 early)
+func _skill_tap(grade: int, err: float) -> void:
+	if not _learning():
+		return
+	skill.record(grade, err * 1000.0, _skill_mechs())
+	if speed_up_hops > 0 and grade > 0:
+		speed_up_hops -= 1
+
+
+## In-run tension for the director: a PERFECT streak past this player's usual one and a filling FLY
+## gauge add pressure; two slips in a row relax it for the rest of this wave and the next.
+func _update_tension() -> void:
+	var from: int = skill.streak_from() if _learning() else 10
+	var t := clampf(float(combo - from) / 10.0, 0.0, 1.0)
+	if energy >= ENERGY_SHOW:
+		t = maxf(t, 0.8 * float(energy - ENERGY_SHOW) / float(ENERGY_FULL - ENERGY_SHOW))
+	director.tension = t
+	if near_streak == 2:
+		director.relax()
 
 
 ## Rhythm events (rhythm breaks, patterns, wind gusts, RUSH), scheduled by the event director.
@@ -2291,6 +2382,9 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 	# Hidden adaptive levers: event pressure for the director, RUSH power
 	var pressure := float(adaptive.levers.get("pressure", 0.0)) if adaptive_on else 0.0
 	var rush_lever := float(adaptive.levers.get("rush", 0.0)) if adaptive_on else 0.0
+	if bool(director.skill.get("strong", {}).get("rush", false)):
+		# Strong at RUSH (skill profile): it may come a little harder
+		rush_lever = maxf(rush_lever, 0.6)
 	director.test = rhythm_test
 	if launch:
 		if gust_left > 0:
@@ -2370,7 +2464,12 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			# Hidden: the adaptive system may lean the type toward this player's fair challenges
 			w = adaptive.event_weights()
 		var qs := quick_share(base_hop_time(skips + 1))
-		match String(director.pick(calm, false, qs, speed_level, w, pressure)):
+		var picked := String(director.pick(calm, false, qs, speed_level, w, pressure))
+		if director.introduced != "" and _learning():
+			skill.mark_seen(director.introduced)
+		if picked == "pattern":
+			pattern_breaks = 2
+		match picked:
 			"long":
 				# Decided now for the NEXT hop: its obstacle shows up one skip ahead
 				pending_break = 1
@@ -2449,6 +2548,8 @@ func _place_break_obstacle() -> void:
 		var t := base_hop_time(n)
 		if adaptive_on:
 			t *= float(adaptive.levers["speed"])
+		if director.teach:
+			t *= DirectorScript.TEACH_SLOW
 		var base := t
 		t = t * BREAK_LONG if pending_break > 0 else quick_hop_time(t, base)
 		var speed := minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * n))
@@ -2522,7 +2623,9 @@ func _start_gust() -> void:
 	gust_dir = 1 if randf() < 0.5 else -1
 	if adaptive_on:
 		var w: Dictionary = adaptive.event_weights()
-		gust_dir = 1 if randf() < float(w["tailwind"]) / (float(w["tailwind"]) + float(w["headwind"])) else -1
+		var tw_w: float = float(w["tailwind"]) * (skill.weight("tailwind") if _learning() else 1.0)
+		var hw_w: float = float(w["headwind"]) * (skill.weight("headwind") if _learning() else 1.0)
+		gust_dir = 1 if randf() < tw_w / (tw_w + hw_w) else -1
 	if demo:
 		# The demo shows both: a headwind first, then a tailwind
 		gust_dir = -1 if demo_gusts % 2 == 0 else 1
@@ -2548,6 +2651,8 @@ func _end_gust() -> void:
 
 
 func _start_flight(gained: int) -> void:
+	if _learning():
+		skill.flight()
 	flying_long = true
 	stone.flying_long = true
 	energy = 0
@@ -2685,7 +2790,7 @@ func _sink(msg: String) -> void:
 	pending_break = 0
 	break_obstacle = null
 	rushing = false
-	rush.abort(speed_level, 0.0)
+	rush.abort()
 	_hide_rush_tag()
 	if gust_left > 0:
 		_end_gust()
@@ -3325,6 +3430,14 @@ func _show_result() -> void:
 	var test_run := demo or autoplay
 	if adaptive_on:
 		adaptive.end_run(score, skips, _stage_for(skips), best_combo_run, fail_msg, Time.get_unix_time_from_system())
+	if _learning():
+		var killer := ""
+		var mechs := _skill_mechs()
+		if not mechs.is_empty():
+			killer = {"tailwind": "gust", "headwind": "gust"}.get(mechs[0], mechs[0])
+		skill.end_run(best_combo_run, killer)
+		if adaptive_debug:
+			print(skill.debug_line())
 		if adaptive_debug:
 			print("[adaptive] run ended: score %d skips %d %s" % [score, skips, fail_msg])
 	if not test_run:
