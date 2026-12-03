@@ -45,7 +45,7 @@ func _init() -> void:
 	for kind in KINDS:
 		var per_span := []
 		for s in SPANS:
-			per_span.append({"n": 0.0, "skips": 0.0, "perfects": 0.0, "rush": 0.0, "best": 0.0, "gold": 0.0, "zero_p": 0.0, "golds": []})
+			per_span.append({"n": 0.0, "skips": 0.0, "perfects": 0.0, "rush": 0.0, "fly": 0.0, "best": 0.0, "gold": 0.0, "zero_p": 0.0, "golds": []})
 		var unlock_at := {}
 		for t in things:
 			unlock_at[t["id"]] = []
@@ -70,6 +70,7 @@ func _init() -> void:
 						acc["skips"] += float(r["skips"])
 						acc["perfects"] += float(r["perfects"])
 						acc["rush"] += float(r["rush_clears"])
+						acc["fly"] += float(r["flights"])
 						acc["best"] += 1.0 if r["new_best"] else 0.0
 						acc["gold"] += float(g)
 						acc["zero_p"] += 1.0 if int(r["perfects"]) == 0 else 0.0
@@ -87,8 +88,8 @@ func _init() -> void:
 			var n: float = maxf(1.0, acc["n"])
 			var gs: Array = acc["golds"]
 			gs.sort()
-			print("  runs %3d-%3d: skips %5.1f  PERFECT %5.1f  RUSH %.2f  new best %4.1f%%  no PERFECT %4.1f%% | gold avg %5.1f  median %d  p10 %d  p90 %d" % [
-				SPANS[si][0] + 1, SPANS[si][1], acc["skips"] / n, acc["perfects"] / n, acc["rush"] / n, 100.0 * acc["best"] / n, 100.0 * acc["zero_p"] / n,
+			print("  runs %3d-%3d: skips %5.1f  PERFECT %5.1f  RUSH %.2f  FLY %.2f  new best %4.1f%%  no PERFECT %4.1f%% | gold avg %5.1f  median %d  p10 %d  p90 %d" % [
+				SPANS[si][0] + 1, SPANS[si][1], acc["skips"] / n, acc["perfects"] / n, acc["rush"] / n, acc["fly"] / n, 100.0 * acc["best"] / n, 100.0 * acc["zero_p"] / n,
 				acc["gold"] / n, gs[gs.size() / 2], gs[gs.size() / 10], gs[gs.size() * 9 / 10]])
 		var tot := 0.0
 		for k in line_gold:

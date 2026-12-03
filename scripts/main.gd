@@ -170,8 +170,13 @@ const FLIGHT_TIME := 2.6
 const FLIGHT_HEIGHT := 430.0
 const FLIGHT_SPEED := 1.5
 const FLIGHT_ZOOM := 1.1
-## Flight bonus points, times the multiplier
-const FLIGHT_BONUS := 25
+## Flight bonus points, times the multiplier. They are not paid at liftoff: they tick in while the
+## stone is in the air, FLY_TICKS times, each tick with its points and one gold coin (Gold.PER_FLIGHT).
+const FLIGHT_BONUS := 50
+const FLY_TICKS := 5
+## Where in the flight (0 = liftoff, 1 = touchdown) the first and the last tick come
+const FLY_TICK_FROM := 0.14
+const FLY_TICK_TO := 0.74
 ## After landing, this many skips get a slower, easier rhythm (a breather)
 const BREATHER_HOPS := 3
 const BREATHER_SLOW := 1.3
@@ -266,6 +271,10 @@ var best_combo_run := 0
 var perfects := 0
 ## RUSHes cleared this run (3 PERFECTs in a row inside one), paid out in gold at the end
 var rush_clears := 0
+## Long flights this run (each one pays Gold.PER_FLIGHT at the end) and the flight's ticks still to pay
+var flights := 0
+var fly_ticks_left := 0
+var fly_tick_points := 0
 ## The player's gold and the throwables they own (id -> true). Saved in the profile.
 var gold := 0
 var owned := {}
@@ -2031,6 +2040,10 @@ func _update_flight(delta: float) -> void:
 		if flight_fx_t <= 0.0:
 			flight_fx_t = 0.08
 			_sparkles(drawn)
+		# The flight pays out while it lasts: points and a coin at even steps along the arc
+		var done := FLY_TICKS - fly_ticks_left
+		if fly_ticks_left > 0 and stone.hop_u >= lerpf(FLY_TICK_FROM, FLY_TICK_TO, float(done) / float(FLY_TICKS - 1)):
+			_fly_tick(drawn)
 	var vel := drawn - prev
 	if flight_trail:
 		var target_a := 0.85 if flying_long else 0.0
@@ -2185,8 +2198,6 @@ func _skip(grade: Grade, leftover: float) -> void:
 		adaptive.step(score + gained, perfect_win)
 	if clutch:
 		gained += CLUTCH_BONUS * mult
-	if launch:
-		gained += FLIGHT_BONUS * mult
 	var was_best := score > best_score
 	score += gained
 	var at := Vector2(stone.position.x, WATER_Y)
@@ -2652,6 +2663,9 @@ func _start_flight(gained: int) -> void:
 		skill.flight()
 	flying_long = true
 	stone.flying_long = true
+	flights += 1
+	fly_ticks_left = FLY_TICKS
+	fly_tick_points = FLIGHT_BONUS / FLY_TICKS * mult
 	energy = 0
 	breather_left = BREATHER_HOPS
 	flight_fx_t = 0.0
@@ -2681,6 +2695,7 @@ func _start_flight(gained: int) -> void:
 
 
 func _end_flight() -> void:
+	_fly_flush()
 	flying_long = false
 	stone.flying_long = false
 	stone.spin_speed = 26.0
@@ -3253,6 +3268,57 @@ func _pop(c: Control, amount: float) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## One payout of a long flight: its points go on the score at once and a small "+N" with a coin
+## floats off behind the stone (never on it, so the landing ring stays clear).
+func _fly_tick(at: Vector2) -> void:
+	fly_ticks_left -= 1
+	score += fly_tick_points
+	_pop(score_label, 1.12)
+	var done := FLY_TICKS - fly_ticks_left
+	_play("click", 1.5 + 0.12 * done, -6.0)
+	var sp := get_viewport().get_canvas_transform() * at
+	# Points: a plain number in the score's lettering, above and behind the stone, drifting up
+	var l := _label(68, Color.WHITE)
+	l.text = "+%d" % fly_tick_points
+	_fly_float(l, sp + Vector2(-210.0, -120.0), Vector2(-90.0, -170.0))
+	# Gold: one coin with a gold "+1" of its own, well below the stone, drifting down
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 2)
+	var c := _coin_icon(60)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(c)
+	var g := _label(56, GOLD)
+	g.text = "+%d" % (Gold.PER_FLIGHT / FLY_TICKS)
+	row.add_child(g)
+	_fly_float(row, sp + Vector2(-150.0, 130.0), Vector2(-70.0, 110.0))
+
+
+## A flight payout lettering: pops in centered on `center` (kept on screen), moves by `drift`, fades.
+func _fly_float(node: Control, center: Vector2, drift: Vector2) -> void:
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(node)
+	var sz := node.get_combined_minimum_size()
+	node.size = sz
+	node.pivot_offset = sz / 2.0
+	var screen := get_viewport().get_visible_rect().size
+	var pos := center - sz / 2.0
+	node.position = Vector2(clampf(pos.x, 20.0, screen.x - sz.x - 20.0), clampf(pos.y, 640.0, screen.y - 300.0))
+	node.scale = Vector2(0.5, 0.5)
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "position", node.position + drift, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(node, "modulate:a", 0.0, 0.25).set_delay(0.28)
+	tw.tween_callback(node.queue_free)
+
+
+## Pays the ticks a flight has left at once (it ended before they all came), so the score always
+## holds the whole flight bonus
+func _fly_flush() -> void:
+	score += fly_ticks_left * fly_tick_points
+	fly_ticks_left = 0
+
+
 ## A rounded colored chip with dark text and a dark rim (same look as the multiplier badge)
 func _chip(text: String, color: Color, font_size: int) -> PanelContainer:
 	var pc := PanelContainer.new()
@@ -3443,7 +3509,7 @@ func _show_result() -> void:
 		assist = false
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
-	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "new_best": new_best and score > 0})
+	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "new_best": new_best and score > 0})
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false
@@ -3659,6 +3725,8 @@ func _reset() -> void:
 		flight_trail.modulate.a = 0.0
 	perfects = 0
 	rush_clears = 0
+	flights = 0
+	fly_ticks_left = 0
 	in_contact = false
 	pending = Grade.NONE
 	stone.position = START_POS
