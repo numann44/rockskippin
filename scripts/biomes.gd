@@ -160,9 +160,6 @@ const PROFILES := {
 		},
 	},
 	"chocolate_factory": {
-		# The top of the screen is an open sky, not the factory: pack 18's sky art is the factory's
-		# ceiling, so a warm caramel gradient stands in until the new chocolate sky arrives
-		"use_sky": false, "sky_gradient": [Color("#d9925f"), Color("#f6d3a4")],
 		# A thick plop: chocolate gloops up short and falls back heavily
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.6, "rise": 1.0, "speed": [110.0, 200.0], "gravity": 2000.0,
 			"spread": 22.0, "life": 0.55},
