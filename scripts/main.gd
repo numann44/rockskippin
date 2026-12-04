@@ -389,6 +389,7 @@ var world: Node2D
 ## Theme visuals, swapped in place with a crossfade when the background changes
 var bg_layer: CanvasLayer
 var sky: Control
+var sky_life: Node2D
 var theme_layers: Array[Node2D] = []
 var water: ColorRect
 var theme_trash: Array[Node] = []
@@ -619,12 +620,15 @@ func _build_background() -> void:
 
 
 const SKY_SHADER := preload("res://shaders/sky_scroll.gdshader")
-## Sky scroll as a share of the camera speed (the far layer moves at 0.2). A map can set its own
-## in biomes.gd ("sky_scroll"), e.g. a factory wall that is nearer than an open sky.
-const SKY_SCROLL := 0.04
+const SkyFxScript := preload("res://scripts/sky_fx.gd")
+## Sky scroll as a share of the camera speed. Skies are very far away: they stay still and only
+## separate pieces drift (scripts/sky_fx.gd). A map can set its own in biomes.gd ("sky_scroll").
+const SKY_SCROLL := 0.0
 
 
 func _scroll_sky() -> void:
+	if is_instance_valid(sky_life) and sky_life.cam == null:
+		sky_life.cam = cam
 	if not (sky is TextureRect) or cam == null:
 		return
 	var k := SKY_SCROLL
@@ -635,6 +639,21 @@ func _scroll_sky() -> void:
 
 func _make_sky() -> Control:
 	var sky_tex := Art.tex(_tid("sky"))
+	var bprof := Biomes.profile(theme_cfg["id"])
+	# (a v2 sky, recognised by its separate sky_<map>_body, is always used)
+	var v2_sky := Art.tex("sky_%s_body" % theme_cfg["id"]) != null
+	if bprof.has("sky_gradient") and not bool(bprof.get("use_sky", true)) and not v2_sky:
+		# The pack's sky art is switched off: a plain gradient in the map's colors stands in
+		var g := Gradient.new()
+		g.set_color(0, bprof["sky_gradient"][0])
+		g.set_color(1, bprof["sky_gradient"][1])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		gt.width = 8
+		gt.height = 256
+		sky_tex = gt
 	var c: Control
 	if sky_tex:
 		var rect := TextureRect.new()
@@ -654,6 +673,11 @@ func _make_sky() -> Control:
 		c = cr
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The sky's own sun/moon and drifting clouds (only when the map has them)
+	var life := SkyFxScript.new()
+	c.add_child(life)
+	life.setup(theme_cfg["id"], cam, bprof)
+	sky_life = life
 	return c
 
 

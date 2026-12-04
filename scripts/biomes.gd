@@ -33,7 +33,10 @@ const MATERIAL := {
 ##   floater_cells           which cells of liq_<map>_floaters may drift by (only liquid-like ones)
 ##   floater_scale / _alpha  their size and opacity; bubble_life = seconds before a bubble pops;
 ##                           all_bubbles = every cell is a bubble that pops (v2 sheets)
-##   sky_scroll              how fast the sky drifts with the camera (default 0.04)
+##   sky_scroll              how fast the sky picture moves with the camera (default 0: still)
+##   use_sky / sky_gradient  switch off the pack's sky art and use a plain gradient instead
+##   sky_body_at / _scale    where the map's one sun/moon/planet (sky_<map>_body) sits on screen
+##   sky_cloud_band          screen heights (share of the screen) the sky_<map>_cloud_n drift in
 ##   slip                    EARLY / LATE answer: puffs (slip_bits) and drops thrown forward (EARLY) or back
 ##                           (LATE): lean = sideways share, rise = upward share, speed, gravity, spread
 ##   use_<art>               false switches off one piece of pack art (surface, mark, splash, sink,
@@ -168,9 +171,9 @@ const PROFILES := {
 		},
 	},
 	"chocolate_factory": {
-		# The "sky" is the factory's back wall and ceiling: nearer than an open sky, still behind the
-		# far machines (0.2)
-		"sky_scroll": 0.1,
+		# The top of the screen is an open sky, not the factory: pack 18's sky art is the factory's
+		# ceiling, so a warm caramel gradient stands in until the v2 sky arrives
+		"use_sky": false, "sky_gradient": [Color("#d9925f"), Color("#f6d3a4")],
 		# A thick plop: chocolate gloops up short and falls back heavily
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.6, "rise": 1.0, "speed": [110.0, 200.0], "gravity": 2000.0,
 			"spread": 22.0, "life": 0.55},
@@ -191,6 +194,9 @@ const PROFILES := {
 			{"n": 1, "layer": "mid", "mode": "spin", "at": [[710, 285]], "every": [999.0, 999.0], "scale": 0.2, "speed": 0.5},
 			{"n": 3, "layer": "far", "mode": "cross", "every": [5.0, 9.0], "scale": 0.11, "life": 14.0,
 				"y_art": 585.0},
+			# Cream steam clouds drifting through the open caramel sky
+			{"n": 2, "layer": "far", "mode": "cross", "every": [5.0, 9.0], "scale": 0.4, "life": 20.0,
+				"y": [-1000.0, -640.0], "alpha": 0.85},
 		],
 		"react": {
 			"rock": {"coat": 0.25, "coat_max": 0.8, "tint": Color("#5a3626"), "tint_step": 0.1, "tint_max": 0.45,
