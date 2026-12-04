@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5or860pv6qie"
-path="res://.godot/imported/fx_lava_volcano_perfect.png-8259a37ebd337fc2951f70999293bf16.ctex"
+uid="uid://5n1d8eltbsfd"
+path="res://.godot/imported/amb_chocolate_factory_3.png-e94b685ea29fd99fddd003e4f4e04b25.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/biomes/lava_volcano/fx_lava_volcano_perfect.png"
-dest_files=["res://.godot/imported/fx_lava_volcano_perfect.png-8259a37ebd337fc2951f70999293bf16.ctex"]
+source_file="res://art/biomes/chocolate_factory/amb_chocolate_factory_3.png"
+dest_files=["res://.godot/imported/amb_chocolate_factory_3.png-e94b685ea29fd99fddd003e4f4e04b25.ctex"]
 
 [params]
 

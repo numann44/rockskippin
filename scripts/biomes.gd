@@ -30,6 +30,11 @@ const MATERIAL := {
 ##   floater_gap             world px between drifting floaters; floater_drift px/s (negative = left)
 ##   mid_haze                [color, amount] pushes the shore layer back so creatures stand out
 ##   ambient                 moving background props, see biome_fx.gd
+##   floater_cells           which cells of liq_<map>_floaters may drift by (only liquid-like ones)
+##   slip                    EARLY / LATE answer: puffs (slip_bits) and drops thrown forward (EARLY) or back
+##                           (LATE): lean = sideways share, rise = upward share, speed, gravity, spread
+##   use_<art>               false switches off one piece of pack art (surface, mark, splash, sink,
+##                           floaters...) that does not read as liquid; the shared shape is used
 ##   sink_slow               the sinking throwable goes down slower and shallower in a thick liquid
 ##   react                   per material class, what each touch of the liquid does to the throwable:
 ##     coat      overlay (coat_<map>) added per skip, up to coat_max
@@ -39,14 +44,22 @@ const MATERIAL := {
 ##     sink_*    the same, reached while it sinks
 const PROFILES := {
 	"lava_volcano": {
+		# Heavy molten blobs lurch out in an arc and drop back fast, with a puff of heat
+		"slip": {"puffs": 3, "drops": 5, "lean": 0.9, "rise": 1.0, "speed": [170.0, 300.0], "gravity": 1800.0,
+			"spread": 25.0, "life": 0.6},
 		"wave_speed": 0.45, "wave_len": 1.8, "wave_amp": 0.9, "tex_speed": 3.5,
 		"splash_k": 1.05,
 		"drops": [0.45, 0.7, 2100.0, 0.55],
 		"float_up": false,
 		"mark_time": 2.2, "mark_cool": Color("#5a3d48"),
 		"ring_flat": 0.26,
-		"floater_gap": [260.0, 520.0], "floater_drift": -9.0,
+		"floater_gap": [320.0, 620.0], "floater_drift": -9.0,
 		"bubble_cell": 2,
+		# Only the lava bubble floats: crust plates and pumice read as rock to skip on
+		"floater_cells": [2],
+		# The stone must always land on liquid. Pack 15's surface strip, skip mark, splash and sink strip
+		# are drawn with crust plates on the line, so the shared shapes in lava colors are used instead
+		"use_surface": false, "use_mark": false, "use_splash": false, "use_sink": false,
 		"sink_slow": 1.7,
 		# Heat haze over the shore layer, so creatures in front of the basalt read clearly
 		"mid_haze": [Color("#f2a57c"), 0.3],
@@ -73,6 +86,121 @@ const PROFILES := {
 			"toy": {"coat": 0.06, "coat_max": 0.25, "tint": Color("#ffcf9a"), "tint_step": 0.08, "tint_max": 0.3,
 				"glow": 0.3, "melt": 0.06, "melt_max": 0.3, "bits": 3,
 				"sink_coat": 0.4, "sink_tint": 0.5, "sink_melt": 0.55},
+		},
+	},
+	"frozen_lake": {
+		# A skid: a low, fast spray of icy water and frost skims along the surface
+		"slip": {"puffs": 4, "drops": 8, "lean": 1.0, "rise": 0.35, "speed": [240.0, 420.0], "gravity": 900.0,
+			"spread": 14.0, "life": 0.5},
+		# Cold, calm water: slow small waves, crisp drops, frost on everything it touches
+		"wave_speed": 0.6, "wave_len": 1.3, "wave_amp": 0.6, "tex_speed": 4.0,
+		"splash_k": 1.0,
+		"drops": [0.9, 1.0, 1500.0, 0.6],
+		"float_up": false,
+		"mark_time": 1.6, "mark_cool": Color("#d9ecf5"),
+		"ring_flat": 0.3,
+		"floater_gap": [400.0, 700.0], "floater_drift": -6.0,
+		"sink_slow": 1.15,
+		# Pack 16's surface strip, floaters, crack mark and sink ring are ice plates: the stone would
+		# land on ice, not water. The water stays open; its splash (water with ice bits) is kept
+		"use_surface": false, "use_floaters": false, "use_mark": false, "use_sink": false,
+		"ambient": [
+			{"n": 1, "layer": "far", "mode": "fall", "every": [0.25, 0.5], "scale": [0.035, 0.08], "life": 9.0},
+			{"n": 2, "layer": "far", "mode": "cross", "every": [9.0, 14.0], "scale": 0.5, "life": 16.0,
+				"y": [-760.0, -560.0], "speed": 0.5, "alpha": 0.55},
+			{"n": 3, "layer": "mid", "mode": "cross", "every": [6.0, 10.0], "scale": 0.55, "life": 14.0,
+				"y": [-30.0, -10.0], "alpha": 0.6},
+			{"n": 4, "layer": "far", "mode": "cross", "every": [14.0, 22.0], "scale": 0.12, "life": 9.0,
+				"y": [-520.0, -380.0], "bob": 10.0},
+		],
+		"react": {
+			"rock": {"coat": 0.2, "coat_max": 0.75, "tint": Color("#e3f4ff"), "tint_step": 0.08, "tint_max": 0.3,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 1.0, "sink_tint": 0.5, "sink_melt": 0.0},
+			"gem": {"coat": 0.14, "coat_max": 0.55, "tint": Color("#c4efff"), "tint_step": 0.12, "tint_max": 0.5,
+				"glow": 0.4, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.8, "sink_tint": 0.7, "sink_melt": 0.0},
+			"food": {"coat": 0.25, "coat_max": 0.9, "tint": Color("#eaf7ff"), "tint_step": 0.12, "tint_max": 0.5,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 1.0, "sink_tint": 0.7, "sink_melt": 0.0},
+			"toy": {"coat": 0.15, "coat_max": 0.55, "tint": Color("#d4eaff"), "tint_step": 0.08, "tint_max": 0.3,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.8, "sink_tint": 0.45, "sink_melt": 0.0},
+		},
+	},
+	"candy_land": {
+		# Sticky: a few syrup drops stretch up slowly and sag back
+		"slip": {"puffs": 3, "drops": 4, "lean": 0.35, "rise": 1.0, "speed": [80.0, 160.0], "gravity": 500.0,
+			"spread": 30.0, "life": 0.8},
+		# Thick pink syrup: lazy waves, sticky drops that fall back fast, glaze on everything
+		"wave_speed": 0.55, "wave_len": 1.5, "wave_amp": 0.8, "tex_speed": 5.0,
+		"splash_k": 1.1,
+		"drops": [0.7, 0.85, 1800.0, 0.6],
+		"float_up": false,
+		"mark_time": 1.6, "mark_cool": Color("#f7b6c8"),
+		"ring_flat": 0.3,
+		# Only the floating sprinkles drift by (the gumdrop, candy disc and donut read as solid)
+		"floater_cells": [1],
+		"floater_gap": [380.0, 720.0], "floater_drift": -7.0,
+		"sink_slow": 1.4,
+		"ambient": [
+			{"n": 1, "layer": "far", "mode": "rise", "at": [[160, 420], [520, 380], [930, 430]], "every": [6.0, 10.0],
+				"scale": [0.07, 0.09], "life": 12.0, "rise": 700.0, "drift": 60.0},
+			{"n": 3, "layer": "far", "mode": "cross", "every": [8.0, 13.0], "scale": 0.3, "life": 22.0,
+				"y": [-820.0, -560.0], "alpha": 0.9},
+			{"n": 4, "layer": "far", "mode": "twinkle", "every": [0.35, 0.7], "scale": [0.03, 0.06], "life": 1.6,
+				"y": [-900.0, -380.0]},
+		],
+		"react": {
+			"rock": {"coat": 0.2, "coat_max": 0.7, "tint": Color("#ffb3cf"), "tint_step": 0.1, "tint_max": 0.35,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 1.0, "sink_tint": 0.6, "sink_melt": 0.0},
+			"gem": {"coat": 0.1, "coat_max": 0.4, "tint": Color("#ff9ed8"), "tint_step": 0.15, "tint_max": 0.55,
+				"glow": 0.3, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.6, "sink_tint": 0.8, "sink_melt": 0.0},
+			"food": {"coat": 0.25, "coat_max": 0.9, "tint": Color("#fff0f6"), "tint_step": 0.1, "tint_max": 0.3,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 4,
+				"sink_coat": 1.0, "sink_tint": 0.5, "sink_melt": 0.0},
+			"toy": {"coat": 0.2, "coat_max": 0.7, "tint": Color("#ffc0dd"), "tint_step": 0.1, "tint_max": 0.4,
+				"glow": 0.0, "melt": 0.02, "melt_max": 0.08, "bits": 3,
+				"sink_coat": 1.0, "sink_tint": 0.6, "sink_melt": 0.15},
+		},
+	},
+	"chocolate_factory": {
+		# A thick plop: chocolate gloops up short and falls back heavily
+		"slip": {"puffs": 3, "drops": 4, "lean": 0.6, "rise": 1.0, "speed": [110.0, 200.0], "gravity": 2000.0,
+			"spread": 22.0, "life": 0.55},
+		# Warm melted chocolate: heavy slow swells, few thick drops, everything comes out dipped
+		"wave_speed": 0.5, "wave_len": 1.7, "wave_amp": 0.85, "tex_speed": 4.0,
+		"splash_k": 1.05,
+		"drops": [0.6, 0.8, 1900.0, 0.6],
+		"float_up": false,
+		"mark_time": 1.8, "mark_cool": Color("#6b4232"),
+		"ring_flat": 0.28,
+		# Only the marshmallow and the caramel swirl drift by (wafer and cocoa beans read as solid)
+		"floater_cells": [1, 2],
+		"floater_gap": [420.0, 760.0], "floater_drift": -8.0,
+		"sink_slow": 1.5,
+		"ambient": [
+			{"n": 2, "layer": "far", "mode": "rise", "at": [[262, 380], [115, 500], [700, 470], [948, 440], [1005, 460]],
+				"every": [0.9, 1.6], "scale": [0.06, 0.22], "life": 5.0, "rise": 220.0, "drift": 50.0},
+			{"n": 1, "layer": "mid", "mode": "spin", "at": [[710, 285]], "every": [999.0, 999.0], "scale": 0.2, "speed": 0.5},
+			{"n": 3, "layer": "far", "mode": "cross", "every": [5.0, 9.0], "scale": 0.11, "life": 14.0,
+				"y_art": 585.0},
+		],
+		"react": {
+			"rock": {"coat": 0.25, "coat_max": 0.8, "tint": Color("#5a3626"), "tint_step": 0.1, "tint_max": 0.45,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 1.0, "sink_tint": 0.6, "sink_melt": 0.0},
+			"gem": {"coat": 0.15, "coat_max": 0.6, "tint": Color("#8a5a3c"), "tint_step": 0.12, "tint_max": 0.5,
+				"glow": 0.2, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.9, "sink_tint": 0.7, "sink_melt": 0.0},
+			"food": {"coat": 0.3, "coat_max": 1.0, "tint": Color("#4a2b1f"), "tint_step": 0.14, "tint_max": 0.6,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 4,
+				"sink_coat": 1.0, "sink_tint": 0.8, "sink_melt": 0.0},
+			"toy": {"coat": 0.25, "coat_max": 0.9, "tint": Color("#6b4232"), "tint_step": 0.1, "tint_max": 0.5,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 1.0, "sink_tint": 0.7, "sink_melt": 0.0},
 		},
 	},
 }

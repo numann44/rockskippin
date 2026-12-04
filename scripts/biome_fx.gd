@@ -1,6 +1,6 @@
 extends Node2D
 ## One map's own effects (art packs 15-22, settings in scripts/biomes.gd): the liquid's splash,
-## skip marks, rings, drops, hop trail, flight trail, launch, PERFECT burst, EARLY/LATE bits,
+## skip marks, rings, drops, hop trail, flight trail, launch, PERFECT bits, EARLY/LATE bits,
 ## sinking, what the liquid does to each material, floating bits on the surface and the moving
 ## background props (smoke, lava bombs, fountains, embers...).
 ##
@@ -30,7 +30,7 @@ var _floaters: Array = []
 var _next_floater_x := -INF
 var _amb_timers: Array = []
 
-const NAMES := ["splash", "mark", "ring", "perfect_ring", "drops", "trail", "fly", "launch", "perfect",
+const NAMES := ["splash", "mark", "ring", "perfect_ring", "drops", "trail", "fly", "launch",
 	"perfect_bits", "slip_bits", "sink", "sink_bits", "react_rock", "react_gem", "react_food", "react_toy"]
 
 
@@ -46,12 +46,18 @@ func setup(id: String, layers: Array, camera: Camera2D) -> void:
 	tex["floaters"] = Art.tex("liq_%s_floaters" % id)
 	for i in range(1, 5):
 		tex["amb_%d" % i] = Art.tex("amb_%s_%d" % [id, i])
-	active = not prof.is_empty() and tex["splash"] != null
+	# A profile can switch off pack art that does not read as liquid (use_<name>: false); the shared
+	# shape in the map's colors is used instead. The stone must always land on liquid.
+	for k in ["splash", "mark", "sink", "surface", "ring", "perfect_ring", "floaters", "launch", "fly"]:
+		if not bool(prof.get("use_" + k, true)):
+			tex[k] = null
+	active = not prof.is_empty() and tex["drops"] != null
 	far_layer = layers[0] if layers.size() > 0 else null
 	mid_layer = layers[1] if layers.size() > 1 else null
 	_amb_timers.clear()
 	for a in prof.get("ambient", []):
-		_amb_timers.append(_rng.randf_range(0.2, float(a["every"][0])))
+		# Spinning props stand in place from the start; the rest come and go
+		_amb_timers.append(0.0 if String(a["mode"]) == "spin" else _rng.randf_range(0.2, float(a["every"][0])))
 	z_index = 1
 
 
@@ -105,6 +111,14 @@ func apply_layers() -> void:
 func splash(at: Vector2, strength: float, drops_k := 1.0) -> bool:
 	if not active:
 		return false
+	var d: Array = prof["drops"]
+	var up := -160.0 if bool(prof["float_up"]) else float(d[2])
+	if tex["splash"] == null:
+		# The shared splash shape in the map's colors (main.gd) plus this liquid's own drops
+		_burst(tex["drops"], at + Vector2(0, -6), maxi(3, int((6 + 9 * strength) * drops_k * float(d[0]))),
+				Vector2(0.15, -1.0), 32.0, 170.0 * float(d[1]), (330.0 * strength + 170.0) * float(d[1]),
+				up, float(d[3]), 0.18, 0.3)
+		return false
 	var sc := (0.42 * strength + 0.18) * 0.62 * float(prof["splash_k"])
 	var spr := Sprite2D.new()
 	spr.texture = tex["splash"]
@@ -117,10 +131,9 @@ func splash(at: Vector2, strength: float, drops_k := 1.0) -> bool:
 	var tw := spr.create_tween()
 	tw.tween_property(spr, "frame", 7, 0.42)
 	tw.tween_callback(spr.queue_free)
-	var d: Array = prof["drops"]
 	_burst(tex["drops"], at + Vector2(0, -6), maxi(2, int((8 + 12 * strength) * drops_k * float(d[0]))),
 			Vector2(0.15, -1.0), 38.0, 150.0 * float(d[1]), (300.0 * strength + 140.0) * float(d[1]),
-			-160.0 if bool(prof["float_up"]) else float(d[2]), float(d[3]), 0.2, 0.32)
+			up, float(d[3]), 0.2, 0.32)
 	return true
 
 
@@ -226,12 +239,19 @@ func perfect_bits(at: Vector2) -> bool:
 	return true
 
 
-## A puff of the map's material on an EARLY or LATE tap, tinted with the grade's color
-func slip_bits(at: Vector2, color: Color) -> void:
-	if t("slip_bits") == null:
+## An EARLY or LATE tap: each liquid answers in its own way (biomes.gd "slip"). EARLY throws it
+## forward, LATE back. The word's color already says which one; the bits keep the map's colors
+## (never blue or red water).
+func slip_bits(at: Vector2, early: bool) -> void:
+	if not active:
 		return
-	_burst(tex["slip_bits"], at + Vector2(0, -12), 6, Vector2(0, -1), 60.0, 70.0, 170.0, -40.0, 0.7, 0.16, 0.28,
-			color.lerp(Color.WHITE, 0.35))
+	var sp: Dictionary = prof.get("slip", {})
+	var dir := Vector2(float(sp.get("lean", 0.5)) * (1.0 if early else -1.0), -float(sp.get("rise", 1.0))).normalized()
+	var v: Array = sp.get("speed", [70.0, 170.0])
+	_burst(tex["slip_bits"], at + Vector2(0, -12), int(sp.get("puffs", 4)), dir, float(sp.get("spread", 50.0)),
+			float(v[0]) * 0.6, float(v[1]) * 0.6, -40.0, 0.7, 0.16, 0.26)
+	_burst(tex["drops"], at + Vector2(0, -6), int(sp.get("drops", 5)), dir, float(sp.get("spread", 50.0)),
+			float(v[0]), float(v[1]), float(sp.get("gravity", 1200.0)), float(sp.get("life", 0.6)), 0.14, 0.24)
 
 
 ## What touching the liquid shakes off this material (smoke from food, red-hot chips from rock...)
@@ -247,6 +267,9 @@ func react_bits(at: Vector2, material: String, n: int) -> void:
 func sink(at: Vector2, material: String) -> bool:
 	if not active:
 		return false
+	var dk: Array = prof["drops"]
+	_burst(tex["drops"], at + Vector2(0, -6), 7, Vector2(0, -1.0), 35.0, 170.0 * float(dk[1]), 360.0 * float(dk[1]),
+			-160.0 if bool(prof["float_up"]) else float(dk[2]), float(dk[3]), 0.16, 0.28)
 	var st: Texture2D = tex["sink"]
 	if st:
 		var sc := 0.42
@@ -376,7 +399,8 @@ func _spawn_floater(x: float) -> void:
 	spr.texture = tex["floaters"]
 	spr.hframes = CELLS
 	var bubble := int(prof.get("bubble_cell", -1))
-	spr.frame = _rng.randi_range(0, CELLS - 1)
+	var cells: Array = prof.get("floater_cells", [0, 1, 2, 3])
+	spr.frame = int(cells[_rng.randi_range(0, cells.size() - 1)])
 	var s := _rng.randf_range(0.42, 0.6)
 	spr.scale = Vector2(s, s)
 	spr.flip_h = _rng.randf() < 0.5
@@ -422,6 +446,15 @@ func _update_ambient(delta: float) -> void:
 				_amb_spurt(layer, at, a)
 			"drift":
 				_amb_drift(layer, at, a)
+			"fall":
+				_amb_fall(layer, at, a)
+			"cross":
+				_amb_cross(layer, at, a)
+			"twinkle":
+				_amb_twinkle(layer, at, a)
+			"spin":
+				_amb_spin(layer, at, a)
+				_amb_timers[i] = INF
 
 
 ## A point of the layer's art (art pixels) in the layer's own space
@@ -516,3 +549,92 @@ func _amb_drift(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
 		spr.position = from + Vector2(sin(u * 6.0 + ph) * 26.0, -rise * u)
 		spr.modulate.a = minf(1.0, u * 6.0) * (1.0 - smoothstep(0.6, 1.0, u)), 0.0, 1.0, life)
 	tw.tween_callback(spr.queue_free)
+
+
+## Snowflakes: fall slowly across the whole view, swaying
+func _amb_fall(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = at
+	var sc: Array = a["scale"]
+	var s := _rng.randf_range(float(sc[0]), float(sc[1]))
+	spr.scale = Vector2(s, s)
+	var from := Vector2(_rng.randf_range(-60.0, 780.0), WATER_Y - _rng.randf_range(900.0, 1100.0))
+	spr.position = from
+	spr.modulate.a = 0.0
+	layer.add_child(spr)
+	var life := float(a["life"]) * _rng.randf_range(0.8, 1.2)
+	var ph := _rng.randf_range(0.0, TAU)
+	var dist := -from.y + WATER_Y
+	var tw := spr.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		spr.position = from + Vector2(sin(u * 7.0 + ph) * 22.0 - 40.0 * u, dist * u)
+		spr.rotation = sin(u * 3.0 + ph) * 0.6
+		spr.modulate.a = minf(1.0, u * 8.0) * (1.0 - smoothstep(0.85, 1.0, u)), 0.0, 1.0, life)
+	tw.tween_callback(spr.queue_free)
+
+
+## Something passing through: a cloud, an aurora ribbon, low mist, an owl, a cart on a conveyor.
+## y: height range above the liquid (world), or y_art: a line of the layer's art
+func _amb_cross(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = at
+	var s := float(a["scale"]) * _rng.randf_range(0.85, 1.15)
+	spr.scale = Vector2(s, s)
+	var y := 0.0
+	if a.has("y_art"):
+		y = _layer_point(layer, Vector2(0.0, float(a["y_art"]))).y - at.get_height() * s * 0.45
+	else:
+		var yr: Array = a["y"]
+		y = WATER_Y + _rng.randf_range(float(yr[0]), float(yr[1]))
+	var ltr := _rng.randf() < 0.5
+	var half := at.get_width() * s * 0.5 + 40.0
+	var x0 := -half if ltr else 720.0 + half
+	var x1 := 720.0 + half if ltr else -half
+	spr.flip_h = not ltr
+	spr.position = Vector2(x0, y)
+	var alpha := float(a.get("alpha", 1.0))
+	spr.modulate.a = 0.0
+	layer.add_child(spr)
+	var life := float(a["life"]) * _rng.randf_range(0.85, 1.15)
+	var bob := float(a.get("bob", 0.0))
+	var ph := _rng.randf_range(0.0, TAU)
+	var tw := spr.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		spr.position = Vector2(lerpf(x0, x1, u), y + sin(u * 14.0 + ph) * bob)
+		spr.modulate.a = alpha * minf(1.0, u * 10.0) * (1.0 - smoothstep(0.9, 1.0, u)), 0.0, 1.0, life)
+	tw.tween_callback(spr.queue_free)
+
+
+## Little stars: pop in, twinkle and fade somewhere in the sky
+func _amb_twinkle(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = at
+	var sc: Array = a["scale"]
+	var s := _rng.randf_range(float(sc[0]), float(sc[1]))
+	var yr: Array = a["y"]
+	spr.position = Vector2(_rng.randf_range(0.0, 720.0), WATER_Y + _rng.randf_range(float(yr[0]), float(yr[1])))
+	spr.scale = Vector2.ZERO
+	layer.add_child(spr)
+	var life := float(a["life"])
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "scale", Vector2(s, s), life * 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(spr, "rotation", _rng.randf_range(-0.6, 0.6), life)
+	tw.tween_interval(life * 0.3)
+	tw.tween_property(spr, "scale", Vector2.ZERO, life * 0.4).set_ease(Tween.EASE_IN)
+	tw.tween_callback(spr.queue_free)
+
+
+## Gears and wheels: turn in place for good, at fixed points of the layer's art
+func _amb_spin(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var k := 0
+	for p in a.get("at", []):
+		var spr := Sprite2D.new()
+		spr.texture = at
+		var s := float(a["scale"])
+		spr.scale = Vector2(s, s)
+		spr.position = _layer_point(layer, Vector2(float(p[0]), float(p[1])))
+		layer.add_child(spr)
+		var dir := 1.0 if k % 2 == 0 else -1.0
+		var tw := spr.create_tween().set_loops()
+		tw.tween_property(spr, "rotation", dir * TAU, TAU / maxf(0.05, float(a.get("speed", 0.5)))).as_relative()
+		k += 1

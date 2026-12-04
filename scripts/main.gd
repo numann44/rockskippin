@@ -716,6 +716,7 @@ func _apply_biome_stone() -> void:
 	if biome.active:
 		react = biome.prof["react"].get(Biomes.material_of(stone.id), {})
 	stone.set_biome(react, biome.t("coat"), float(biome.prof.get("sink_slow", 1.0)) if biome.active else 1.0)
+	stone.liquid_swap = {"drops": biome.t("drops"), "bubbles": biome.t("sink_bits")} if biome.active else {}
 
 
 func _build_world() -> void:
@@ -3018,7 +3019,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		music.on_slip()
 		Input.vibrate_handheld(18)
 		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
-		biome.slip_bits(at, EARLY_COLOR if tap_early else LATE_COLOR)
+		biome.slip_bits(at, tap_early)
 		# Drag: a short hitch, the stone dips and the water grabs it
 		_start_slowmo(0.22 + 0.08 * near_streak, 0.55)
 		stone.rotation = 0.35
@@ -4082,28 +4083,6 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	var l := _label(font_size, color, true, rim)
 	l.text = text
 	box.add_child(l)
-	var burst_tex: Texture2D = biome.t("perfect") if biome and text in ["PERFECT!", "NICE LANDING!"] else null
-	if burst_tex:
-		# The map's PERFECT burst (flame crown, snowflake...) behind the word, around its empty middle
-		var bt := TextureRect.new()
-		bt.texture = burst_tex
-		bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bt.stretch_mode = TextureRect.STRETCH_SCALE
-		bt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bt.show_behind_parent = true
-		var bs := 430.0 if text == "PERFECT!" else 560.0
-		bt.set_anchors_preset(Control.PRESET_CENTER)
-		bt.offset_left = -bs / 2.0
-		bt.offset_right = bs / 2.0
-		bt.offset_top = -bs * 0.5
-		bt.offset_bottom = bs * 0.5
-		bt.pivot_offset = Vector2(bs, bs) / 2.0
-		bt.scale = Vector2(0.7, 0.7)
-		bt.modulate.a = 0.9
-		l.add_child(bt)
-		var btw := bt.create_tween()
-		btw.tween_property(bt, "scale", Vector2(1.0, 1.0), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		btw.parallel().tween_property(bt, "rotation", 0.06, 0.5)
 	if points != "":
 		var pl := _label(48, points_color)
 		pl.text = points

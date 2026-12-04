@@ -54,8 +54,9 @@ func _process(_delta: float) -> bool:
 		shot += 1
 	if sk != last_skips:
 		last_skips = sk
-		# Grade moments: 2 PERFECT, 3 EARLY, 5 LATE (saved a few frames after the touch)
-		if sk in [2, 3, 5, 8]:
+		# Grade moments, saved a few frames after the touch. A tap planned while the count is N lands
+		# on skip N + 1: 2 PERFECT, 4 EARLY, 6 LATE, 11 EARLY
+		if sk in [2, 4, 6, 11]:
 			pending[frames + 5] = "k_skip_%02d" % sk
 	if pending.has(frames):
 		_save(pending[frames], false)

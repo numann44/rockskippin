@@ -80,6 +80,10 @@ var _grump_t := 2.5
 var biome_react: Dictionary = {}
 ## Thick liquids: the sinking motion runs this many times slower (and so stays shallower)
 var sink_slow := 1.0
+## The liquid's own particles for this throwable's watery ones (droplets, bubbles): sheet name -> texture.
+## Set on maps with their own liquid, so a stone never throws water drops out of lava.
+var liquid_swap: Dictionary = {}
+const WATERY := ["fx_classic_drops", "fx_pebble_drops", "fx_duck_bubbles", "fx_sink_bubbles"]
 ## How far the liquid has marked it: coat overlay, tint (red-hot, charred) and melt (droop)
 var coat := 0.0
 var tint := 0.0
@@ -500,6 +504,12 @@ func _fx(sheet: String, at: Vector2, color: Color, n: int, mode: String) -> void
 	if fx_parent == null or sheet == "" or n <= 0:
 		return
 	var tex: Texture2D = fx_tex.get(sheet)
+	if sheet in WATERY and not liquid_swap.is_empty():
+		var bubbles := sheet.ends_with("bubbles")
+		var swap: Texture2D = liquid_swap.get("bubbles" if bubbles else "drops")
+		if swap:
+			StoneFx.burst(fx_parent, at, swap, dot_tex, Color(1, 1, 1, color.a), n, mode, false)
+		return
 	var fb := sparkle_tex if (bool(feel["sparkly"]) and sparkle_tex) else dot_tex
 	if sheet in ["fx_hearts", "fx_notes"] and sparkle_tex:
 		fb = sparkle_tex

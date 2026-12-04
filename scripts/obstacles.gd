@@ -83,6 +83,33 @@ const ALL := {
 	"obs_ember_dragonling": {"kind": "quick", "scale": 0.85, "hang": false},
 	"obs_smoke_puffling": {"kind": "quick", "scale": 0.8, "hang": false},
 	"obs_cinder_hummingbird": {"kind": "quick", "scale": 0.7, "hang": false},
+	# Frozen Lake (pack 16)
+	"obs_narwhal": {"kind": "long", "fallback": "obstacle_iceberg"},
+	"obs_penguin_floe": {"kind": "long", "fallback": "obstacle_iceberg"},
+	"obs_walrus_nap": {"kind": "long", "fallback": "obstacle_iceberg"},
+	"obs_igloo_floe": {"kind": "long", "fallback": "obstacle_iceberg"},
+	"obs_arctic_tern": {"kind": "quick", "scale": 0.75, "hang": false},
+	"obs_aurora_ray": {"kind": "quick", "scale": 0.9, "hang": false},
+	"obs_frost_fairy": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_snow_cloudlet": {"kind": "quick", "scale": 0.7, "hang": false},
+	# Candy Land (pack 17)
+	"obs_jelly_whale": {"kind": "long", "fallback": "obstacle_gummy_bear"},
+	"obs_marshmallow_hippo": {"kind": "long", "fallback": "obstacle_gummy_bear"},
+	"obs_licorice_serpent": {"kind": "long", "fallback": "obstacle_gummy_bear"},
+	"obs_ice_cream_iceberg": {"kind": "long", "fallback": "obstacle_gummy_bear"},
+	"obs_caramel_balloon": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_cotton_candy_cloud": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_macaron_moth": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_peppermint_bird": {"kind": "quick", "scale": 0.75, "hang": false},
+	# Chocolate Factory (pack 18)
+	"obs_bonbon_sub": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_praline_hippo": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_toffee_snail": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_whisk_robot": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_foil_bird": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_cream_puff_ghost": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_steam_puff_chef": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_sugar_drone": {"kind": "quick", "scale": 0.75, "hang": false},
 }
 
 ## Alpha bounding box of the older obstacle art (512x512): left, top, right, bottom
@@ -104,18 +131,24 @@ const BY_THEME := {
 		["obs_dragonflies", "obs_seagull", "obs_parrot_flight", "obs_flying_fish"]],
 	"swamp": [["obs_log", "obs_lilypads", "obs_turtle", "obs_ducks"],
 		["obs_dragonflies", "obs_kingfisher", "obs_firefly", "obs_heron"]],
-	"frozen_lake": [["obs_seal_floe", "obs_rowboat"],
-		["obs_snow_sprites", "obs_owl_flight", "obs_puffin"]],
+	# Pack 16: the rowboat was a lake boat; the seal, sprites, owl and puffin are native here
+	"frozen_lake": [["obs_narwhal", "obs_penguin_floe", "obs_walrus_nap", "obs_igloo_floe", "obs_seal_floe"],
+		["obs_arctic_tern", "obs_aurora_ray", "obs_frost_fairy", "obs_snow_cloudlet", "obs_snow_sprites",
+		"obs_owl_flight", "obs_puffin"]],
 	# Pack 15: only creatures native to the volcano (the tortoise and the bat were lake animals in costume)
 	"lava_volcano": [["obs_magma_blob", "obs_basalt_trio", "obs_lava_serpent", "obs_pumice_toad", "obs_salamander_rock"],
 		["obs_flame_wisp", "obs_ember_dragonling", "obs_smoke_puffling", "obs_cinder_hummingbird",
 		"obs_cinder_moths", "obs_phoenix_chick"]],
-	"candy_land": [["obs_gummy_donut", "obs_cupcake_boat"],
-		["obs_candy_bees", "obs_gummy_balloons", "obs_bonbon_butterfly"]],
+	"candy_land": [["obs_jelly_whale", "obs_marshmallow_hippo", "obs_licorice_serpent", "obs_ice_cream_iceberg",
+		"obs_gummy_donut", "obs_cupcake_boat"],
+		["obs_caramel_balloon", "obs_cotton_candy_cloud", "obs_macaron_moth", "obs_peppermint_bird",
+		"obs_candy_bees", "obs_gummy_balloons", "obs_bonbon_butterfly"]],
 	"space": [["obs_asteroid_buddy", "obs_astro_duck"],
 		["obs_mini_ufo", "obs_space_jelly", "obs_astro_cat"]],
-	"chocolate_factory": [["obs_wafer_raft", "obs_marshmallow_ducks"],
-		["obs_sprinkle_birds", "obs_cream_cloud", "obs_wrapper_plane"]],
+	# Pack 18: the wafer raft and marshmallow ducks were the lake's rowboat and ducks in costume
+	"chocolate_factory": [["obs_bonbon_sub", "obs_praline_hippo", "obs_toffee_snail", "obs_whisk_robot"],
+		["obs_foil_bird", "obs_cream_puff_ghost", "obs_steam_puff_chef", "obs_sugar_drone",
+		"obs_sprinkle_birds", "obs_cream_cloud", "obs_wrapper_plane"]],
 }
 
 
