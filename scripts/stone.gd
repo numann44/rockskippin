@@ -86,6 +86,14 @@ var liquid_swap: Dictionary = {}
 const WATERY := ["fx_classic_drops", "fx_pebble_drops", "fx_duck_bubbles", "fx_sink_bubbles"]
 ## How far the liquid has marked it: coat overlay, tint (red-hot, charred) and melt (droop)
 var coat := 0.0
+## Touches of the liquid this run: the first skip leaves nothing, so the throw always shows the
+## throwable's own art; after that the liquid builds up gently
+var biome_touches := 0
+## The throwable must stay readable while it skips: the liquid only ever marks it lightly
+const COAT_K := 0.5
+const COAT_CAP := 0.3
+const TINT_CAP := 0.22
+const MELT_K := 0.5
 var tint := 0.0
 var melt := 0.0
 var _coat_at_sink := 0.0
@@ -141,6 +149,7 @@ func reset_feel() -> void:
 	coat = 0.0
 	tint = 0.0
 	melt = 0.0
+	biome_touches = 0
 	if _water_mat:
 		_water_mat.set_shader_parameter("active", false)
 	_apply_material()
@@ -214,6 +223,7 @@ func set_biome(react: Dictionary, coat_tex: Texture2D, slow: float) -> void:
 	coat = 0.0
 	tint = 0.0
 	melt = 0.0
+	biome_touches = 0
 	_apply_material()
 
 
@@ -221,9 +231,12 @@ func set_biome(react: Dictionary, coat_tex: Texture2D, slow: float) -> void:
 func biome_touch() -> void:
 	if biome_react.is_empty():
 		return
-	coat = minf(float(biome_react["coat_max"]), coat + float(biome_react["coat"]))
-	tint = minf(float(biome_react["tint_max"]), tint + float(biome_react["tint_step"]))
-	melt = minf(float(biome_react["melt_max"]), melt + float(biome_react["melt"]))
+	biome_touches += 1
+	if biome_touches < 2:
+		return
+	coat = minf(minf(float(biome_react["coat_max"]), COAT_CAP), coat + float(biome_react["coat"]) * COAT_K)
+	tint = minf(minf(float(biome_react["tint_max"]), TINT_CAP), tint + float(biome_react["tint_step"]) * COAT_K)
+	melt = minf(float(biome_react["melt_max"]) * MELT_K, melt + float(biome_react["melt"]) * MELT_K)
 	_apply_material()
 
 
@@ -508,7 +521,8 @@ func _fx(sheet: String, at: Vector2, color: Color, n: int, mode: String) -> void
 		var bubbles := sheet.ends_with("bubbles")
 		var swap: Texture2D = liquid_swap.get("bubbles" if bubbles else "drops")
 		if swap:
-			StoneFx.burst(fx_parent, at, swap, dot_tex, Color(1, 1, 1, color.a), n, mode, false)
+			# Fewer and smaller than the throwable's own water drops: they stay out of the way
+			StoneFx.burst(fx_parent, at, swap, dot_tex, Color(1, 1, 1, color.a), maxi(1, n / 2), mode, false, 0.55)
 		return
 	var fb := sparkle_tex if (bool(feel["sparkly"]) and sparkle_tex) else dot_tex
 	if sheet in ["fx_hearts", "fx_notes"] and sparkle_tex:

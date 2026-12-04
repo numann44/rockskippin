@@ -31,6 +31,7 @@ const MATERIAL := {
 ##   mid_haze                [color, amount] pushes the shore layer back so creatures stand out
 ##   ambient                 moving background props, see biome_fx.gd
 ##   floater_cells           which cells of liq_<map>_floaters may drift by (only liquid-like ones)
+##   floater_scale / _alpha  their size and opacity; bubble_life = seconds before a bubble pops
 ##   slip                    EARLY / LATE answer: puffs (slip_bits) and drops thrown forward (EARLY) or back
 ##                           (LATE): lean = sideways share, rise = upward share, speed, gravity, spread
 ##   use_<art>               false switches off one piece of pack art (surface, mark, splash, sink,
@@ -53,7 +54,9 @@ const PROFILES := {
 		"float_up": false,
 		"mark_time": 2.2, "mark_cool": Color("#5a3d48"),
 		"ring_flat": 0.26,
-		"floater_gap": [320.0, 620.0], "floater_drift": -9.0,
+		# Small, soft bubbles swell and pop all over the surface, never big enough to hide the line
+		"floater_gap": [70.0, 170.0], "floater_drift": -9.0,
+		"floater_scale": [0.13, 0.22], "floater_alpha": 0.8, "bubble_life": [0.5, 1.6],
 		"bubble_cell": 2,
 		# Only the lava bubble floats: crust plates and pumice read as rock to skip on
 		"floater_cells": [2],
@@ -139,8 +142,9 @@ const PROFILES := {
 		"float_up": false,
 		"mark_time": 1.6, "mark_cool": Color("#f7b6c8"),
 		"ring_flat": 0.3,
-		# Only the floating sprinkles drift by (the gumdrop, candy disc and donut read as solid)
-		"floater_cells": [1],
+		# Nothing floats on the syrup and its surface strip stays off: the pack's strip has sprinkles
+		# lying on the skip line, and floating candy reads as solid. A clean strip is on the regen list
+		"use_floaters": false, "use_surface": false,
 		"floater_gap": [380.0, 720.0], "floater_drift": -7.0,
 		"sink_slow": 1.4,
 		"ambient": [
@@ -177,8 +181,8 @@ const PROFILES := {
 		"float_up": false,
 		"mark_time": 1.8, "mark_cool": Color("#6b4232"),
 		"ring_flat": 0.28,
-		# Only the marshmallow and the caramel swirl drift by (wafer and cocoa beans read as solid)
-		"floater_cells": [1, 2],
+		# Nothing floats on the chocolate: floating sweets blur where the stone will land
+		"use_floaters": false,
 		"floater_gap": [420.0, 760.0], "floater_drift": -8.0,
 		"sink_slow": 1.5,
 		"ambient": [

@@ -142,16 +142,18 @@ func mark(at: Vector2, strength: float) -> void:
 	var mt := t("mark")
 	if mt == null:
 		return
-	var sc := 0.27 * (0.75 + 0.35 * strength)
+	# Kept small and faint: the surface around the skip line must stay easy to read
+	var sc := 0.2 * (0.75 + 0.35 * strength)
 	var spr := Sprite2D.new()
 	spr.texture = mt
 	spr.scale = Vector2(sc, sc)
 	# Surface line of the art: y = 160 of 256
 	spr.position = at + Vector2(0, -(160.0 - 128.0) * sc + 2.0)
+	spr.modulate.a = 0.65
 	add_child(spr)
 	var life := float(prof["mark_time"])
 	var tw := spr.create_tween()
-	tw.tween_property(spr, "modulate", Color(prof["mark_cool"]).lightened(0.25), life * 0.6).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "modulate", Color(Color(prof["mark_cool"]).lightened(0.25), 0.65), life * 0.6).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(spr, "scale", Vector2(sc * 0.92, sc * 0.85), life)
 	tw.tween_property(spr, "modulate:a", 0.0, life * 0.4)
 	tw.tween_callback(spr.queue_free)
@@ -251,7 +253,7 @@ func slip_bits(at: Vector2, early: bool) -> void:
 	_burst(tex["slip_bits"], at + Vector2(0, -12), int(sp.get("puffs", 4)), dir, float(sp.get("spread", 50.0)),
 			float(v[0]) * 0.6, float(v[1]) * 0.6, -40.0, 0.7, 0.16, 0.26)
 	_burst(tex["drops"], at + Vector2(0, -6), int(sp.get("drops", 5)), dir, float(sp.get("spread", 50.0)),
-			float(v[0]), float(v[1]), float(sp.get("gravity", 1200.0)), float(sp.get("life", 0.6)), 0.14, 0.24)
+			float(v[0]), float(v[1]), float(sp.get("gravity", 1200.0)), float(sp.get("life", 0.6)), 0.1, 0.18)
 
 
 ## What touching the liquid shakes off this material (smoke from food, red-hot chips from rock...)
@@ -259,7 +261,8 @@ func react_bits(at: Vector2, material: String, n: int) -> void:
 	var rt := t("react_" + material)
 	if rt == null or n <= 0:
 		return
-	_burst(rt, at + Vector2(0, -14), n, Vector2(0, -1), 55.0, 90.0, 220.0, 380.0, 0.75, 0.16, 0.27)
+	# Small and few: they must never cover the throwable or the spot where it lands
+	_burst(rt, at + Vector2(0, -14), maxi(1, n - 1), Vector2(0, -1), 55.0, 90.0, 220.0, 380.0, 0.6, 0.1, 0.17)
 
 
 # ----------------------------------------------------------------- sinking
@@ -388,6 +391,8 @@ func _update_floaters(delta: float) -> void:
 				f["popped"] = true
 				_pop_bubble(spr)
 				_floaters.erase(f)
+				# Another one swells up somewhere else, so the surface keeps simmering
+				_spawn_floater(_rng.randf_range(v.x + 60.0, v.y - 60.0))
 				continue
 		if spr.position.x < v.x - 200.0:
 			spr.queue_free()
@@ -401,15 +406,18 @@ func _spawn_floater(x: float) -> void:
 	var bubble := int(prof.get("bubble_cell", -1))
 	var cells: Array = prof.get("floater_cells", [0, 1, 2, 3])
 	spr.frame = int(cells[_rng.randi_range(0, cells.size() - 1)])
-	var s := _rng.randf_range(0.42, 0.6)
+	var fs: Array = prof.get("floater_scale", [0.42, 0.6])
+	var s := _rng.randf_range(float(fs[0]), float(fs[1]))
 	spr.scale = Vector2(s, s)
+	spr.modulate.a = float(prof.get("floater_alpha", 1.0))
 	spr.flip_h = _rng.randf() < 0.5
 	spr.z_index = -1
 	add_child(spr)
 	var f := {"node": spr, "x": x, "ph": _rng.randf_range(0.0, TAU)}
 	if spr.frame == bubble:
 		# A bubble swells up and pops after a moment
-		f["pop"] = _rng.randf_range(1.2, 3.5)
+		var pr: Array = prof.get("bubble_life", [1.2, 3.5])
+		f["pop"] = _rng.randf_range(float(pr[0]), float(pr[1]))
 		spr.scale = Vector2(s, s) * 0.3
 		spr.create_tween().tween_property(spr, "scale", Vector2(s, s), 0.8).set_ease(Tween.EASE_OUT)
 	_floaters.append(f)
@@ -421,7 +429,10 @@ func _pop_bubble(spr: Sprite2D) -> void:
 	tw.tween_property(spr, "scale", spr.scale * 1.35, 0.12)
 	tw.tween_property(spr, "modulate:a", 0.0, 0.12)
 	tw.chain().tween_callback(spr.queue_free)
-	_burst(tex["sink_bits"], at, 3, Vector2(0, -1), 30.0, 30.0, 90.0, -50.0, 1.0, 0.12, 0.22)
+	# The pop's bits match the bubble's size (small bubbles give a tiny, soft pop)
+	var k := clampf(spr.scale.x / 0.5, 0.3, 1.0)
+	_burst(tex["sink_bits"], at, 2 if k < 0.6 else 3, Vector2(0, -1), 30.0, 20.0, 70.0, -50.0, 0.8, 0.12 * k, 0.22 * k,
+			Color(1, 1, 1, 0.8))
 
 
 ## Background props, each one animated by its mode (see biomes.gd "ambient")
