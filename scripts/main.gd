@@ -461,8 +461,8 @@ var theme_caption: Label
 var menu_best: Label
 var stone_img: TextureRect
 var stone_name: Label
-var theme_prev: Control
-var theme_next: Control
+## Opens the WORLDS screen (the map name next to it opens it too)
+var btn_maps: Control
 # Map cards screen
 var maps_root: Control
 var maps_strip: Control
@@ -868,6 +868,15 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 			c.draw_line(o + Vector2(stem_x[0], -28) * u, o + Vector2(stem_x[1], -36) * u, ink, w * 2.4)
 			c.draw_circle(o + Vector2(stem_x[0] - 10, 22) * u, 13 * u, ink)
 			c.draw_circle(o + Vector2(stem_x[1] - 10, 14) * u, 13 * u, ink)
+		"map":
+			# A folded paper map with a little route and a dot
+			var m := PackedVector2Array([o + Vector2(-38, -26) * u, o + Vector2(-13, -34) * u, o + Vector2(13, -26) * u,
+				o + Vector2(38, -34) * u, o + Vector2(38, 26) * u, o + Vector2(13, 34) * u, o + Vector2(-13, 26) * u, o + Vector2(-38, 34) * u])
+			c.draw_colored_polygon(m, ink)
+			c.draw_polyline(m + PackedVector2Array([m[0]]), TEXT_DARK, w * 0.8, true)
+			c.draw_line(o + Vector2(-13, -34) * u, o + Vector2(-13, 26) * u, TEXT_DARK, w * 0.6, true)
+			c.draw_line(o + Vector2(13, -26) * u, o + Vector2(13, 34) * u, TEXT_DARK, w * 0.6, true)
+			c.draw_circle(o + Vector2(22, -8) * u, 7 * u, Color("#e76f51"))
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -1332,14 +1341,12 @@ func _build_menu() -> void:
 	_refresh_menu_best()
 
 	# Theme row
-	theme_prev = _button("ui_button_next", "<", 110)
-	if theme_prev is TextureRect:
-		(theme_prev as TextureRect).flip_h = true
-	_anchor(theme_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 620, -390, 730))
-	mbox.add_child(theme_prev)
-	theme_next = _button("ui_button_next", ">", 110)
-	_anchor(theme_next, Vector4(0.5, 0, 0.5, 0), Vector4(390, 620, 500, 730))
-	mbox.add_child(theme_next)
+	# Maps are picked on the WORLDS screen: this button (and the name) opens it
+	btn_maps = _icon_button("ui_button_maps", "map", true)
+	btn_maps.custom_minimum_size = Vector2(110, 110)
+	btn_maps.pivot_offset = Vector2(55, 55)
+	_anchor(btn_maps, Vector4(0.5, 0, 0.5, 0), Vector4(325, 625, 435, 735))
+	mbox.add_child(btn_maps)
 	theme_caption = _label(30, Color(1, 1, 1, 0.85))
 	_anchor(theme_caption, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
 	mbox.add_child(theme_caption)
@@ -2334,12 +2341,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
 			elif screen == "menu":
-				if _hit(theme_prev, pos):
-					_press(theme_prev)
-					_open_maps(-1)
-				elif _hit(theme_next, pos):
-					_press(theme_next)
-					_open_maps(1)
+				if _hit(btn_maps, pos):
+					_press(btn_maps)
+					_open_maps(0)
 				elif _hit(theme_label, pos) or _hit(theme_caption, pos):
 					_play("click")
 					_open_maps(0)
@@ -3536,7 +3540,7 @@ func _demo_tick(real_dt: float) -> void:
 			_play("click")
 			_show_screen("menu")
 		"stone+", "stone-", "theme+":
-			var b: Control = {"stone+": stone_next, "stone-": stone_prev, "theme+": theme_next}[step[1]]
+			var b: Control = {"stone+": stone_next, "stone-": stone_prev, "theme+": btn_maps}[step[1]]
 			_press(b)
 			await get_tree().create_timer(0.15).timeout
 			if step[1] == "theme+":
