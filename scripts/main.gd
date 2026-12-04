@@ -286,7 +286,7 @@ var owned := {}
 var owned_maps := {}
 var map_best := {}
 var map_meters := {}
-## The highest best score over all maps: the record the hidden adaptive system paces
+## The highest best score over all maps: the record the hidden adaptive profile tracks (each run is paced against the current map's best)
 var overall_best := 0
 ## The map that is picked for play (theme_index may show a locked one on the map cards)
 var map_selected := 0
@@ -2519,7 +2519,7 @@ func _throw() -> void:
 	stone.spin_speed = 26.0
 	cur_base_hop = START_HOP
 	cur_event = ""
-	adaptive.begin_run(adaptive_rng, Time.get_unix_time_from_system(), adaptive_on)
+	adaptive.begin_run(adaptive_rng, Time.get_unix_time_from_system(), adaptive_on, best_score)
 	# Onboarding (a new player's first runs: the mechanics one at a time) and the skill profile
 	var learn := _learning()
 	director.teach = learn and skill.teaching()
