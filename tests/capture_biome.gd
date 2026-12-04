@@ -58,6 +58,10 @@ func _process(_delta: float) -> bool:
 		# on skip N + 1: 2 PERFECT, 4 EARLY, 6 LATE, 11 EARLY
 		if sk in [2, 4, 6, 11]:
 			pending[frames + 5] = "k_skip_%02d" % sk
+			pending[frames + 11] = "k_skip_%02db" % sk
+	# --grades: stop once the grade stills are taken (a short clip for the skip effect review)
+	if sk >= 12 and OS.get_cmdline_user_args().has("--grades"):
+		quit()
 	if pending.has(frames):
 		_save(pending[frames], false)
 	var o: Node2D = main.break_obstacle

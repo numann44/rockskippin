@@ -2745,12 +2745,6 @@ func _update_flight(delta: float) -> void:
 	trail.add_point(drawn)
 	while trail.get_point_count() > (40 if flying_long else 20):
 		trail.remove_point(0)
-	if stone.airborne and biome.t("trail"):
-		# The map's own bits shed in the air (embers, snowflakes, sprinkles...)
-		biome_trail_t -= delta
-		if biome_trail_t <= 0.0:
-			biome_trail_t = 0.035 if flying_long else 0.06
-			biome.trail_bit(drawn, (drawn - prev) / maxf(delta, 0.001))
 	if flying_long:
 		flight_fx_t -= delta
 		if flight_fx_t <= 0.0:
@@ -2986,21 +2980,15 @@ func _skip(grade: Grade, leftover: float) -> void:
 
 	# Juice
 	var strength := 1.0 if perfect else 0.6
-	# An EARLY tap splashes ahead of the stone, a LATE one behind it
-	_splash(at, strength * float(feel["splash"]), 0.0 if perfect else (1.0 if tap_early else -1.0), float(feel["drops"]))
-	_ripple(at, strength * float(feel["ripple"]), int(feel["rings"]), bool(feel["thin"]))
+	# The only thing a skip throws up is a small squirt of the map's own liquid: an EARLY tap squirts
+	# forward (ahead of the stone), a LATE one backward, a PERFECT one to both sides
+	_squirt(at, 0.0 if perfect else (1.0 if tap_early else -1.0), perfect)
 	stone.on_skip(perfect, near_streak)
 	if biome.active:
-		# The liquid marks the surface and the throwable's material (presentation only)
-		biome.mark(at, strength)
+		# The liquid lightly coats the throwable (presentation only)
 		stone.biome_touch()
-		var mat_id := Biomes.material_of(stone.id)
-		biome.react_bits(at, mat_id, int(biome.prof["react"].get(mat_id, {}).get("bits", 0)))
 	_pop(score_label, 1.35)
 	if perfect:
-		if not biome.perfect_bits(at):
-			_sparkles(at)
-		biome.perfect_ring(at)
 		_hitstop(0.05)
 		zoom_punch = 0.05
 		flash_alpha = 0.18
@@ -3034,7 +3022,6 @@ func _skip(grade: Grade, leftover: float) -> void:
 		music.on_slip()
 		Input.vibrate_handheld(18)
 		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
-		biome.slip_bits(at, tap_early)
 		# Drag: a short hitch, the stone dips and the water grabs it
 		_start_slowmo(0.22 + 0.08 * near_streak, 0.55)
 		stone.rotation = 0.35
@@ -3396,7 +3383,6 @@ func _start_flight(gained: int) -> void:
 	breather_left = BREATHER_HOPS
 	flight_fx_t = 0.0
 	stone.spin_speed = 45.0
-	biome.launch(Vector2(stone.position.x, WATER_Y))
 	trail.width = 26.0
 	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % gained, GOLD, 100)
 	_pop(mult_badge, 1.5)
@@ -3887,6 +3873,39 @@ func _ramp(c: Color) -> Gradient:
 	return g
 
 
+## The skip's only effect: a few small drops of the map's liquid, in its color. side: 1 = forward
+## (EARLY), -1 = backward (LATE), 0 with both = PERFECT (a matching squirt to each side). The liquid
+## sets how the drops move (biomes.gd "drops": count, speed, gravity, lifetime; float_up for goo
+## in space): thin water is light and quick, lava and chocolate fewer, slower and heavier.
+func _squirt(at: Vector2, side: float, both: bool) -> void:
+	var d := [1.0, 1.0, 1400.0, 0.5]
+	var up := false
+	if biome and biome.active:
+		d = biome.prof.get("drops", d)
+		up = bool(biome.prof.get("float_up", false))
+	# A touch lighter than the liquid, so the drops read against it (still the liquid's own color)
+	var col: Color = Color(theme_cfg["splash"]).lightened(0.3)
+	if biome and biome.active and biome.prof.has("squirt_col"):
+		col = biome.prof["squirt_col"]
+	# Thick liquids throw fewer, fatter drops
+	var fat := 1.25 if float(d[0]) < 0.8 else 1.0
+	var sides := [-1.0, 1.0] if both else [side]
+	for sd in sides:
+		var p := _particles(at + Vector2(sd * 8.0, -2.0), dot_tex)
+		p.amount = maxi(4, int(round((6.0 if both else 9.0) * float(d[0]))))
+		p.lifetime = clampf(float(d[3]), 0.35, 0.55)
+		p.direction = Vector2(0.75 * sd, -1.0)
+		p.spread = 16.0
+		p.initial_velocity_min = 210.0 * float(d[1])
+		p.initial_velocity_max = 360.0 * float(d[1])
+		p.gravity = Vector2(0, -60.0 if up else float(d[2]))
+		p.scale_amount_min = 0.22 * fat
+		p.scale_amount_max = 0.42 * fat
+		p.color_ramp = _ramp(col)
+		p.z_index = 3
+		_emit(p)
+
+
 ## lean: 0 = under the stone, 1 = ahead of it (tapped EARLY), -1 = behind it (tapped LATE)
 func _splash(at: Vector2, strength: float, lean := 0.0, drops_k := 1.0) -> void:
 	at.x += lean * 46.0
@@ -3928,10 +3947,6 @@ func _ripple(at: Vector2, strength: float, rings := 2, thin := false) -> void:
 	var flat := 1.0
 	if thin and thin_ring_tex:
 		tex = thin_ring_tex
-	if biome and biome.ring_tex():
-		# The map's own ring art is a circle: lay it flat on the surface
-		tex = biome.ring_tex()
-		flat = biome.ring_flat()
 	for i in rings:
 		var spr := Sprite2D.new()
 		spr.texture = tex

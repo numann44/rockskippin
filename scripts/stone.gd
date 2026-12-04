@@ -191,19 +191,7 @@ func on_skip(perfect: bool, heavy: int) -> void:
 	_happy_t = 0.42 if perfect else 0.0
 	if perfect:
 		_glow = 1.0
-	var at := Vector2(position.x, WATER_Y)
-	var sheet := String(feel["skip_fx"])
-	var n := int(feel["skip_n"])
-	if heavy >= 2:
-		n = int(n * 0.6)
-	_fx(sheet, at, feel["skip_col"], n, "skip")
-	if perfect:
-		var ps := String(feel["perfect_fx"])
-		if ps != "":
-			var mode := "float" if ps in ["fx_hearts", "fx_notes"] else "perfect"
-			_fx(ps, at, feel["perfect_col"], int(feel["perfect_n"]), mode)
-		if id == "stone_heart" and fx_tex.get("fx_heart_ring"):
-			_heart_ring(at + Vector2(0, -40))
+	# No bursts at the skip point: the skip shows only the map's liquid squirting (main.gd _squirt)
 
 
 ## A wasted tap: the stone is doomed and shudders

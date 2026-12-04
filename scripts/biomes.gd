@@ -30,6 +30,7 @@ const MATERIAL := {
 ##   floater_gap             world px between drifting floaters; floater_drift px/s (negative = left)
 ##   mid_haze                [color, amount] pushes the shore layer back so creatures stand out
 ##   ambient                 moving background props, see biome_fx.gd
+##   squirt_col              color of the skip squirt's drops (default: the theme's splash, lighter)
 ##   floater_cells           which cells of liq_<map>_floaters may drift by (only liquid-like ones)
 ##   floater_scale / _alpha  their size and opacity; bubble_life = seconds before a bubble pops;
 ##                           all_bubbles = every cell is a bubble that pops (v2 sheets)
@@ -47,6 +48,8 @@ const MATERIAL := {
 ##     sink_*    the same, reached while it sinks
 const PROFILES := {
 	"lava_volcano": {
+		# The skip squirt's drops: the liquid's own color, picked to read against it
+		"squirt_col": Color("#ffc067"),
 		# Heavy molten blobs lurch out in an arc and drop back fast, with a puff of heat
 		"slip": {"puffs": 3, "drops": 5, "lean": 0.9, "rise": 1.0, "speed": [170.0, 300.0], "gravity": 1800.0,
 			"spread": 25.0, "life": 0.6},
@@ -126,6 +129,8 @@ const PROFILES := {
 		},
 	},
 	"candy_land": {
+		# The skip squirt's drops: the liquid's own color, picked to read against it
+		"squirt_col": Color("#ffd3e2"),
 		# Sticky: a few syrup drops stretch up slowly and sag back
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.35, "rise": 1.0, "speed": [80.0, 160.0], "gravity": 500.0,
 			"spread": 30.0, "life": 0.8},
@@ -160,6 +165,8 @@ const PROFILES := {
 		},
 	},
 	"chocolate_factory": {
+		# The skip squirt's drops: the liquid's own color, picked to read against it
+		"squirt_col": Color("#5a3626"),
 		# A thick plop: chocolate gloops up short and falls back heavily
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.6, "rise": 1.0, "speed": [110.0, 200.0], "gravity": 2000.0,
 			"spread": 22.0, "life": 0.55},
@@ -197,6 +204,8 @@ const PROFILES := {
 		},
 	},
 	"space": {
+		# The skip squirt's drops: the liquid's own color, picked to read against it
+		"squirt_col": Color("#e0c8ff"),
 		# Weightless: the stone pushes off the goo and glowing drops float up and away slowly
 		"slip": {"puffs": 3, "drops": 5, "lean": 0.6, "rise": 0.8, "speed": [90.0, 170.0], "gravity": 120.0,
 			"spread": 30.0, "life": 0.9},
@@ -235,6 +244,8 @@ const PROFILES := {
 		},
 	},
 	"swamp": {
+		# The skip squirt's drops: the liquid's own color, picked to read against it
+		"squirt_col": Color("#b9cf9a"),
 		# A heavy bog plop: a dull glug and a few murky drops that drop back fast
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.5, "rise": 0.9, "speed": [110.0, 200.0], "gravity": 1700.0,
 			"spread": 24.0, "life": 0.55},
