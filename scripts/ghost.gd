@@ -2,7 +2,7 @@ extends Node2D
 ## The ghost of your best: a faint stone that only shows up when the best score is a few
 ## skips away. It skips just ahead of the real stone, the gap shrinking as you close in,
 ## and bows out when you pass the best score. If you sink first, it fades away.
-## The throwable used for the best run is saved, so the ghost looks like that run.
+## The throwable used for the best run is saved per map, so the ghost looks like that map's best run.
 
 const StoneScript := preload("res://scripts/stone.gd")
 const SAVE_PATH := "user://ghost.cfg"
@@ -19,6 +19,8 @@ const LANE_SCALE := 0.82
 
 ## Throwable id of the best run ("" if none saved yet)
 var thr_id := ""
+## The map whose best run this ghost stands for (set by the game before load_run)
+var map_id := "lake_morning"
 ## True during a run; the ghost can only show while this is set
 var active := false
 ## True once the player passed the best score in this run
@@ -44,8 +46,15 @@ func load_run() -> String:
 	var cf := ConfigFile.new()
 	thr_id = ""
 	if cf.load(SAVE_PATH) == OK:
-		thr_id = str(cf.get_value(SECTION, "thr", ""))
+		thr_id = str(cf.get_value(SECTION, _key(), ""))
+		# Before per-map records the one best run belonged to Morning Lake
+		if thr_id == "" and map_id == "lake_morning":
+			thr_id = str(cf.get_value(SECTION, "thr", ""))
 	return thr_id
+
+
+func _key() -> String:
+	return "thr_" + map_id
 
 
 ## Builds the faint stone from a throwable's look. Called again, it only changes the look.
@@ -98,9 +107,7 @@ func finish(new_best: bool) -> void:
 		return
 	var cf := ConfigFile.new()
 	cf.load(SAVE_PATH)
-	if cf.has_section(SECTION):
-		cf.erase_section(SECTION)
-	cf.set_value(SECTION, "thr", _run_thr)
+	cf.set_value(SECTION, _key(), _run_thr)
 	cf.save(SAVE_PATH)
 
 

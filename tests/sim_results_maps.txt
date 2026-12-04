@@ -1,0 +1,23 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+== beginner (60 players x 900 runs)
+  runs   1- 10: skips   8.2  PERFECT   4.3  RUSH 0.00  FLY 0.00  new best 42.8%  no PERFECT 15.3% | gold avg  28.0  median 9  p10 2  p90 63
+  runs  11- 50: skips  12.1  PERFECT   6.7  RUSH 0.00  FLY 0.00  new best  9.2%  no PERFECT  9.5% | gold avg  14.1  median 7  p10 3  p90 28
+  runs  51-200: skips  28.3  PERFECT  18.3  RUSH 0.05  FLY 0.14  new best  8.8%  no PERFECT  2.0% | gold avg  29.1  median 23  p10 6  p90 62
+  runs 201-600: skips  38.1  PERFECT  26.0  RUSH 0.12  FLY 0.32  new best  4.0%  no PERFECT  0.6% | gold avg  37.5  median 33  p10 11  p90 66
+  gold share: SKIPS 19%  PERFECT 68%  NEW BEST 7%  RUSH 1%  FLY 4%  
+  unlock run (median, cheapest first):  classic 0=1  map:lake_morning 0=1  map:tropical_beach 120=4  pebble_small 150=10  pancake 300=31  heart 500=64  map:swamp 500=90  cookie 800=116  map:frozen_lake 1000=152  pizza_slice 1200=182  map:candy_land 1800=237  heavy 1800=284  map:chocolate_factory 2500=358  frisbee 2500=421  map:lava_volcano 3500=517  rubber_duck_flat 3500=612  map:space 5000=754  vinyl 5000=882  crystal_shard 7000=>900  golden_stone 10000=>900
+== average (60 players x 900 runs)
+  runs   1- 10: skips  25.4  PERFECT  16.3  RUSH 0.03  FLY 0.13  new best 47.7%  no PERFECT  1.0% | gold avg  45.9  median 41  p10 7  p90 88
+  runs  11- 50: skips  51.5  PERFECT  37.8  RUSH 0.30  FLY 0.91  new best 21.1%  no PERFECT  0.3% | gold avg  64.3  median 55  p10 20  p90 123
+  runs  51-200: skips  65.8  PERFECT  49.7  RUSH 0.55  FLY 1.43  new best  9.0%  no PERFECT  0.1% | gold avg  76.9  median 69  p10 33  p90 133
+  runs 201-600: skips  66.7  PERFECT  50.4  RUSH 0.56  FLY 1.46  new best  3.0%  no PERFECT  0.1% | gold avg  75.0  median 69  p10 32  p90 125
+  gold share: SKIPS 17%  PERFECT 67%  NEW BEST 3%  FLY 9%  RUSH 4%  
+  unlock run (median, cheapest first):  classic 0=1  map:lake_morning 0=1  map:tropical_beach 120=3  pebble_small 150=6  pancake 300=13  heart 500=24  map:swamp 500=32  cookie 800=43  map:frozen_lake 1000=57  pizza_slice 1200=73  map:candy_land 1800=98  heavy 1800=120  map:chocolate_factory 2500=155  frisbee 2500=188  map:lava_volcano 3500=238  rubber_duck_flat 3500=282  map:space 5000=353  vinyl 5000=418  crystal_shard 7000=515  golden_stone 10000=652
+== strong (60 players x 900 runs)
+  runs   1- 10: skips 113.2  PERFECT  92.6  RUSH 1.93  FLY 3.98  new best 47.8%  no PERFECT  0.2% | gold avg 168.3  median 153  p10 71  p90 282
+  runs  11- 50: skips 128.5  PERFECT 105.2  RUSH 2.43  FLY 4.59  new best 22.3%  no PERFECT  0.1% | gold avg 176.8  median 163  p10 71  p90 307
+  runs  51-200: skips 132.8  PERFECT 108.9  RUSH 2.59  FLY 4.73  new best  9.0%  no PERFECT  0.2% | gold avg 176.1  median 160  p10 71  p90 305
+  runs 201-600: skips 133.7  PERFECT 109.6  RUSH 2.62  FLY 4.75  new best  0.7%  no PERFECT  0.2% | gold avg 173.1  median 159  p10 69  p90 300
+  gold share: SKIPS 15%  PERFECT 63%  FLY 14%  RUSH 7%  NEW BEST 1%  
+  unlock run (median, cheapest first):  classic 0=1  map:lake_morning 0=1  map:tropical_beach 120=1  pebble_small 150=2  pancake 300=4  heart 500=7  map:swamp 500=11  cookie 800=16  map:frozen_lake 1000=22  pizza_slice 1200=29  map:candy_land 1800=40  heavy 1800=50  map:chocolate_factory 2500=65  frisbee 2500=81  map:lava_volcano 3500=100  rubber_duck_flat 3500=121  map:space 5000=153  vinyl 5000=182  crystal_shard 7000=226  golden_stone 10000=288

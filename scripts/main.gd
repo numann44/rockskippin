@@ -26,6 +26,7 @@ const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const MusicScript := preload("res://scripts/music.gd")
 const Gold := preload("res://scripts/gold.gd")
+const TestGrant := preload("res://scripts/test_grant.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -147,6 +148,7 @@ const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
 const SAVE_PATH := "user://save.cfg"
+const SFX_BUS := "SFX"
 
 ## Scoring: PERFECT is worth more than EARLY/LATE, and a PERFECT streak raises the multiplier.
 const POINTS_PERFECT := 3
@@ -170,8 +172,13 @@ const FLIGHT_TIME := 2.6
 const FLIGHT_HEIGHT := 430.0
 const FLIGHT_SPEED := 1.5
 const FLIGHT_ZOOM := 1.1
-## Flight bonus points, times the multiplier
-const FLIGHT_BONUS := 25
+## Flight bonus points, times the multiplier. They are not paid at liftoff: they tick in while the
+## stone is in the air, FLY_TICKS times, each tick with its points and one gold coin (Gold.PER_FLIGHT).
+const FLIGHT_BONUS := 50
+const FLY_TICKS := 5
+## Where in the flight (0 = liftoff, 1 = touchdown) the first and the last tick come
+const FLY_TICK_FROM := 0.14
+const FLY_TICK_TO := 0.74
 ## After landing, this many skips get a slower, easier rhythm (a breather)
 const BREATHER_HOPS := 3
 const BREATHER_SLOW := 1.3
@@ -212,7 +219,9 @@ static var theme_index := 0
 static var throwable_index := 0
 ## Which screen the scene starts on: "title" (first launch), "menu" or "play"
 static var screen := "title"
-static var sound_on := true
+## Music and sound effects are switched off separately (menu buttons, kept in the save)
+static var music_on := true
+static var sfx_on := true
 ## Test helper (--demo): a scripted tour for a gameplay video. It walks the menu (every
 ## throwable, every background), starts a run and plays it with planned PERFECTs, EARLY and LATE taps and a miss.
 static var demo_step := 0
@@ -266,9 +275,23 @@ var best_combo_run := 0
 var perfects := 0
 ## RUSHes cleared this run (3 PERFECTs in a row inside one), paid out in gold at the end
 var rush_clears := 0
+## Long flights this run (each one pays Gold.PER_FLIGHT at the end) and the flight's ticks still to pay
+var flights := 0
+var fly_ticks_left := 0
+var fly_tick_points := 0
 ## The player's gold and the throwables they own (id -> true). Saved in the profile.
 var gold := 0
 var owned := {}
+## Maps bought with gold (the free one is always open), and each map's own records
+var owned_maps := {}
+var map_best := {}
+var map_meters := {}
+## The highest best score over all maps: the record the hidden adaptive system paces
+var overall_best := 0
+## The map that is picked for play (theme_index may show a locked one on the map cards)
+var map_selected := 0
+## Screenshot scripts set this so they never write the player's save
+var save_disabled := false
 ## Gold the counter shows right now (it counts up when a run pays out)
 var shown_gold := 0.0
 var best_skips := 0
@@ -427,6 +450,7 @@ var menu_logo: TextureRect
 var tap_label: Label
 var hint_label: Label
 var btn_play: Control
+var btn_music: Control
 var btn_sound: Control
 var btn_help: Control
 var stone_prev: Control
@@ -437,8 +461,25 @@ var theme_caption: Label
 var menu_best: Label
 var stone_img: TextureRect
 var stone_name: Label
-var theme_prev: Control
-var theme_next: Control
+## Opens the WORLDS screen (the map name next to it opens it too)
+var btn_maps: Control
+# Map cards screen
+var maps_root: Control
+var maps_strip: Control
+var map_cards: Array[Control] = []
+var map_dots: Array[Control] = []
+var map_back: Control
+var map_prev: Control
+var map_next: Control
+var map_play: Control
+var map_buy: Control
+var map_buy_price: Label
+var map_scroll := 0.0
+var map_drag := 0.0
+var map_dragging := false
+var map_touch_down := false
+var map_scroll_tween: Tween
+var map_lock_tween: Tween
 var result_root: Control
 var result_panel: Control
 var result_ribbon: Control
@@ -454,7 +495,6 @@ var gold_tween: Tween
 var card_lock: Control
 var btn_buy: Control
 var buy_price: Label
-var buy_coin: Control
 ## In-run callouts. Grades (PERFECT / EARLY / LATE and their points) pop above the stone,
 ## events (wind, rhythm breaks, RUSH, HEAVY...) show as one colored chip in the water under the
 ## landing spot. Only one of each shows at a time: a new one replaces the old, unless the old
@@ -503,6 +543,9 @@ func _ready() -> void:
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
 	_load_save()
+	theme_cfg = themes[theme_index]
+	map_selected = theme_index
+	_apply_map_records()
 	for a in args:
 		# Screenshots and tests: start with this much gold (never saved by test runs)
 		if a.begins_with("--gold="):
@@ -512,7 +555,7 @@ func _ready() -> void:
 	teach_test = "--teach-test" in args
 	adaptive_debug = "--adaptive-debug" in args and OS.is_debug_build()
 	adaptive_rng.randomize()
-	AudioServer.set_bus_mute(0, not sound_on)
+	_apply_audio()
 	if autoplay:
 		screen = "play"
 	# New-player assist: only in the very first game after install
@@ -525,6 +568,7 @@ func _ready() -> void:
 	_build_hud()
 	for i in 8:
 		var p := AudioStreamPlayer.new()
+		p.bus = SFX_BUS
 		add_child(p)
 		sfx_players.append(p)
 	_reset()
@@ -775,6 +819,76 @@ func _button(art_id: String, fallback_text: String, size_px: float) -> Control:
 	return c
 
 
+## A square menu button from art (audio pack 14: ui_button_music_on/off, ui_button_sound_on/off,
+## ui_button_help). Until the art arrives a plain teal button with a drawn icon stands in;
+## its "on" meta picks the crossed-out look for music/sound.
+func _icon_button(art_id: String, icon: String, on: bool) -> Control:
+	var tex := Art.tex(art_id)
+	var c: Control
+	if tex:
+		c = _image(tex)
+	else:
+		c = Control.new()
+		c.set_meta("on", on)
+		c.draw.connect(func() -> void: _draw_icon_placeholder(c, icon, bool(c.get_meta("on"))))
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.custom_minimum_size = Vector2(150, 150)
+	c.pivot_offset = Vector2(75, 75)
+	return c
+
+
+func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
+	var s := c.size
+	var w := maxf(4.0, s.x * 0.045)
+	var body := Color("#5bb8b0") if on else Color("#8fa3a1")
+	var rect := Rect2(s * 0.04, s * 0.92)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = body
+	sb.set_corner_radius_all(int(s.x * 0.24))
+	sb.border_color = TEXT_DARK
+	sb.set_border_width_all(int(w))
+	sb.border_width_bottom = int(w * 2.2)
+	c.draw_style_box(sb, rect)
+	var ink := Color("#f7e4c3")
+	var o := s / 2.0
+	var u := s.x / 150.0
+	match icon:
+		"sound":
+			var cone := PackedVector2Array([o + Vector2(-34, -12) * u, o + Vector2(-18, -12) * u,
+				o + Vector2(2, -30) * u, o + Vector2(2, 30) * u, o + Vector2(-18, 12) * u, o + Vector2(-34, 12) * u])
+			c.draw_colored_polygon(cone, ink)
+			c.draw_polyline(cone + PackedVector2Array([cone[0]]), TEXT_DARK, w * 0.8, true)
+			if on:
+				c.draw_arc(o + Vector2(6, 0) * u, 18 * u, -0.9, 0.9, 12, ink, w * 1.1, true)
+				c.draw_arc(o + Vector2(6, 0) * u, 32 * u, -0.9, 0.9, 16, ink, w * 1.1, true)
+		"music":
+			var stem_x := [-14.0, 22.0]
+			c.draw_line(o + Vector2(stem_x[0], 20) * u, o + Vector2(stem_x[0], -28) * u, ink, w * 1.2)
+			c.draw_line(o + Vector2(stem_x[1], 12) * u, o + Vector2(stem_x[1], -36) * u, ink, w * 1.2)
+			c.draw_line(o + Vector2(stem_x[0], -28) * u, o + Vector2(stem_x[1], -36) * u, ink, w * 2.4)
+			c.draw_circle(o + Vector2(stem_x[0] - 10, 22) * u, 13 * u, ink)
+			c.draw_circle(o + Vector2(stem_x[1] - 10, 14) * u, 13 * u, ink)
+		"map":
+			# A folded paper map with a little route and a dot
+			var m := PackedVector2Array([o + Vector2(-38, -26) * u, o + Vector2(-13, -34) * u, o + Vector2(13, -26) * u,
+				o + Vector2(38, -34) * u, o + Vector2(38, 26) * u, o + Vector2(13, 34) * u, o + Vector2(-13, 26) * u, o + Vector2(-38, 34) * u])
+			c.draw_colored_polygon(m, ink)
+			c.draw_polyline(m + PackedVector2Array([m[0]]), TEXT_DARK, w * 0.8, true)
+			c.draw_line(o + Vector2(-13, -34) * u, o + Vector2(-13, 26) * u, TEXT_DARK, w * 0.6, true)
+			c.draw_line(o + Vector2(13, -26) * u, o + Vector2(13, 34) * u, TEXT_DARK, w * 0.6, true)
+			c.draw_circle(o + Vector2(22, -8) * u, 7 * u, Color("#e76f51"))
+		"help":
+			var l := _label(int(70 * u), ink)
+			l.text = "?"
+			l.size = s
+			if c.get_child_count() == 0:
+				c.add_child(l)
+			return
+	if not on:
+		c.draw_line(o + Vector2(-38, -38) * u, o + Vector2(38, 38) * u, TEXT_DARK, w * 2.6, true)
+		c.draw_line(o + Vector2(-38, -38) * u, o + Vector2(38, 38) * u, Color("#e76f51"), w * 1.3, true)
+
+
 ## The gold coin (art pack 12: ui_coin). Until the art arrives a plain placeholder coin is drawn.
 func _coin_icon(size_px: float) -> Control:
 	var tex := Art.tex("ui_coin")
@@ -971,6 +1085,7 @@ func _build_hud() -> void:
 	hud_root.add_child(ready_root)
 	_build_title()
 	_build_menu()
+	_build_maps()
 	_build_hint()
 	_build_howto()
 
@@ -1226,14 +1341,12 @@ func _build_menu() -> void:
 	_refresh_menu_best()
 
 	# Theme row
-	theme_prev = _button("ui_button_next", "<", 110)
-	if theme_prev is TextureRect:
-		(theme_prev as TextureRect).flip_h = true
-	_anchor(theme_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 620, -390, 730))
-	mbox.add_child(theme_prev)
-	theme_next = _button("ui_button_next", ">", 110)
-	_anchor(theme_next, Vector4(0.5, 0, 0.5, 0), Vector4(390, 620, 500, 730))
-	mbox.add_child(theme_next)
+	# Maps are picked on the WORLDS screen: this button (and the name) opens it
+	btn_maps = _icon_button("ui_button_maps", "map", true)
+	btn_maps.custom_minimum_size = Vector2(110, 110)
+	btn_maps.pivot_offset = Vector2(55, 55)
+	_anchor(btn_maps, Vector4(0.5, 0, 0.5, 0), Vector4(325, 625, 435, 735))
+	mbox.add_child(btn_maps)
 	theme_caption = _label(30, Color(1, 1, 1, 0.85))
 	_anchor(theme_caption, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
 	mbox.add_child(theme_caption)
@@ -1289,37 +1402,483 @@ func _build_menu() -> void:
 	_anchor(btn_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1210, 310, 1420))
 	mbox.add_child(btn_play)
 	# In place of PLAY while a locked throwable is shown: UNLOCK, the coin and the price
-	btn_buy = _wide_button("ui_button_buy_wide", "", GOLD, 620, 210)
+	var buy := _buy_button()
+	btn_buy = buy[0]
+	buy_price = buy[1]
 	_anchor(btn_buy, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1210, 310, 1420))
 	mbox.add_child(btn_buy)
-	var buy_row := HBoxContainer.new()
-	buy_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	buy_row.add_theme_constant_override("separation", 14)
-	buy_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buy_row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	buy_row.offset_bottom = -12
-	btn_buy.add_child(buy_row)
-	var buy_word := _label(62, Color.WHITE)
-	buy_word.text = "UNLOCK"
-	buy_row.add_child(buy_word)
-	var buy_gap := Control.new()
-	buy_gap.custom_minimum_size = Vector2(10, 0)
-	buy_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buy_row.add_child(buy_gap)
-	buy_coin = _coin_icon(66)
-	buy_coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	buy_row.add_child(buy_coin)
-	buy_price = _label(62, Color.WHITE)
-	buy_row.add_child(buy_price)
 	_refresh_lock()
 
-	# Sound and how-to-play
-	btn_sound = _button("ui_button_sound_on" if sound_on else "ui_button_sound_off", "SND" if sound_on else "OFF", 150)
-	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-250, 1470, -100, 1620))
+	# Music on/off, sound effects on/off and how-to-play, in one row under PLAY
+	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
+	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-315, 1470, -165, 1620))
+	mbox.add_child(btn_music)
+	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
+	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-75, 1470, 75, 1620))
 	mbox.add_child(btn_sound)
-	btn_help = _button("ui_button_help", "?", 150)
-	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(100, 1470, 250, 1620))
+	btn_help = _icon_button("ui_button_help", "help", true)
+	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(165, 1470, 315, 1620))
 	mbox.add_child(btn_help)
+
+
+# ================================================================= map cards
+
+const MAP_CARD_W := 700.0
+const MAP_CARD_H := 1000.0
+const MAP_SPACING := 780.0
+## Picture on a map card: the map's own background art, cropped from the 1080x1920 scene
+const MAP_PIC := Vector2(640, 760)
+const MAP_CROP_TOP := 380.0
+const MAP_LOCKED_TINT := Color(0.36, 0.32, 0.44)
+const MAP_SWIPE := 110.0
+
+
+## The map screen: one big card per map in a row the player swipes through. A card shows the map's
+## picture, name and best score; a locked map is dimmed with a padlock and the big button below
+## shows UNLOCK and its price (PLAY once it is open). The world behind switches with the card.
+## Art (all optional, placeholders until then): ui_card_map (card frame), map_card_<id> (picture).
+func _build_maps() -> void:
+	maps_root = _full(Control.new())
+	ready_root.add_child(maps_root)
+	_menu_shade(maps_root, 0.45, 0.6)
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
+	maps_root.add_child(box)
+	var title := _label(84, Color.WHITE)
+	title.text = "WORLDS"
+	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 170))
+	box.add_child(title)
+
+	maps_strip = Control.new()
+	maps_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(maps_strip, Vector4(0, 0, 1, 0), Vector4(0, 210, 0, 210 + MAP_CARD_H))
+	maps_strip.pivot_offset = Vector2(540, MAP_CARD_H / 2.0)
+	box.add_child(maps_strip)
+	map_cards.clear()
+	for t in Themes.all():
+		var card := _map_card(t)
+		maps_strip.add_child(card)
+		map_cards.append(card)
+
+	# Where you are in the row: small dots, the current one bigger and gold
+	var dots := HBoxContainer.new()
+	dots.alignment = BoxContainer.ALIGNMENT_CENTER
+	dots.add_theme_constant_override("separation", 22)
+	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(dots, Vector4(0, 0, 1, 0), Vector4(0, 1235, 0, 1275))
+	box.add_child(dots)
+	map_dots.clear()
+	for i in Themes.all().size():
+		var d := Control.new()
+		d.custom_minimum_size = Vector2(26, 26)
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		d.set_meta("on", false)
+		d.draw.connect(func() -> void:
+			var on := bool(d.get_meta("on"))
+			var r := 13.0 if on else 8.0
+			d.draw_circle(d.size / 2.0, r + 3.0, TEXT_DARK)
+			d.draw_circle(d.size / 2.0, r, GOLD if on else Color(1, 1, 1, 0.7)))
+		dots.add_child(d)
+		map_dots.append(d)
+
+	map_prev = _button("ui_button_next", "<", 110)
+	if map_prev is TextureRect:
+		(map_prev as TextureRect).flip_h = true
+	_anchor(map_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-530, 600, -420, 710))
+	box.add_child(map_prev)
+	map_next = _button("ui_button_next", ">", 110)
+	_anchor(map_next, Vector4(0.5, 0, 0.5, 0), Vector4(420, 600, 530, 710))
+	box.add_child(map_next)
+
+	map_play = _wide_button("ui_button_play_wide", "PLAY", Color("#57cc99"), 620, 210)
+	_anchor(map_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1320, 310, 1530))
+	box.add_child(map_play)
+	var buy := _buy_button()
+	map_buy = buy[0]
+	map_buy_price = buy[1]
+	_anchor(map_buy, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1320, 310, 1530))
+	box.add_child(map_buy)
+
+	# Back arrow: its own art when it arrives (ui_button_back), else the flipped "next" button
+	var has_back := Art.tex("ui_button_back") != null
+	map_back = _button("ui_button_back" if has_back else "ui_button_next", "<", 130)
+	if map_back is TextureRect and not has_back:
+		(map_back as TextureRect).flip_h = true
+	_anchor(map_back, Vector4(0, 0, 0, 0), Vector4(45, 40, 175, 170))
+	maps_root.add_child(map_back)
+	map_scroll = float(theme_index)
+	_layout_maps()
+	_refresh_maps()
+
+
+## UNLOCK button: the word, a coin and the price. Returns [button, price label].
+func _buy_button() -> Array:
+	var b := _wide_button("ui_button_buy_wide", "", GOLD, 620, 210)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.offset_bottom = -12
+	b.add_child(row)
+	var word := _label(62, Color.WHITE)
+	word.text = "UNLOCK"
+	row.add_child(word)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(10, 0)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	var coin := _coin_icon(66)
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(coin)
+	var price := _label(62, Color.WHITE)
+	row.add_child(price)
+	return [b, price]
+
+
+## Shows a buy button as ready (enough gold) or faded (not yet), like the throwable one.
+func _style_buy(b: Control, price_label: Label, price: int) -> void:
+	price_label.text = str(price)
+	var can := gold >= price
+	var tex := Art.tex("ui_button_buy_wide" if can else "ui_button_buy_wide_off")
+	if b is TextureRect:
+		if tex:
+			(b as TextureRect).texture = tex
+		b.modulate = Color.WHITE if can or tex else Color(0.85, 0.8, 0.72)
+	elif b is Panel:
+		var sb := (b as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		sb.bg_color = GOLD if can else Color("#d8c9a8")
+	price_label.modulate = Color.WHITE if can else Color(1, 1, 1, 0.85)
+
+
+func _map_card(t: Dictionary) -> Control:
+	var tex := Art.tex("ui_card_map")
+	var card: Control
+	if tex:
+		var ci := _image(tex)
+		ci.stretch_mode = TextureRect.STRETCH_SCALE
+		card = ci
+	else:
+		var cp := Panel.new()
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color("#f7e4c3")
+		csb.set_corner_radius_all(48)
+		csb.set_border_width_all(7)
+		csb.border_color = TEXT_DARK
+		cp.add_theme_stylebox_override("panel", csb)
+		card = cp
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.size = Vector2(MAP_CARD_W, MAP_CARD_H)
+	card.pivot_offset = card.size / 2.0
+	card.set_meta("id", String(t["id"]))
+	# The picture is filled in when the card first comes near the screen (_layout_maps)
+	var pic := Control.new()
+	pic.clip_contents = true
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.position = Vector2((MAP_CARD_W - MAP_PIC.x) / 2.0, 30)
+	pic.size = MAP_PIC
+	card.add_child(pic)
+	var frame := Panel.new()
+	var fsb := StyleBoxFlat.new()
+	fsb.draw_center = false
+	fsb.set_border_width_all(6)
+	fsb.border_color = TEXT_DARK
+	frame.add_theme_stylebox_override("panel", fsb)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.position = pic.position
+	frame.size = pic.size
+	card.add_child(frame)
+	var lock := _lock_icon(230)
+	lock.position = pic.position + pic.size / 2.0 - lock.size / 2.0
+	lock.rotation = 0.1
+	card.add_child(lock)
+	var name_l := _label(60, TEXT_PANEL, false)
+	name_l.text = String(t["name"])
+	name_l.position = Vector2(10, 800)
+	name_l.size = Vector2(MAP_CARD_W - 20, 90)
+	card.add_child(name_l)
+	var best_l := _label(40, Color(TEXT_PANEL, 0.75), false)
+	best_l.position = Vector2(10, 885)
+	best_l.size = Vector2(MAP_CARD_W - 20, 60)
+	card.add_child(best_l)
+	card.set_meta("pic", pic)
+	card.set_meta("lock", lock)
+	card.set_meta("best", best_l)
+	card.set_meta("name", name_l)
+	return card
+
+
+## Fills a card's picture from the map's background layers, laid out as in the game (art/backgrounds/
+## parallax-layout.json), or from map_card_<id> when that art exists.
+func _fill_map_picture(pic: Control, t: Dictionary) -> void:
+	var id := String(t["id"])
+	var own := Art.tex("map_card_" + id)
+	if own:
+		var r := _image(own)
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		r.size = pic.size
+		pic.add_child(r)
+		return
+	var s := pic.size.x / 1080.0
+	var bg := ColorRect.new()
+	bg.color = Color(t["liquid"]).lightened(0.4)
+	bg.size = pic.size
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.add_child(bg)
+	var water_y := (1220.0 - MAP_CROP_TOP) * s
+	var liquid := ColorRect.new()
+	liquid.color = t["liquid"]
+	liquid.position = Vector2(0, water_y)
+	liquid.size = Vector2(pic.size.x, pic.size.y - water_y)
+	liquid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for layer in [["sky", 0.0], ["far", 420.0], ["mid", 620.0], ["liquid", 1220.0]]:
+		if layer[0] == "liquid":
+			pic.add_child(liquid)
+		var tex := Art.tex("bg_%s_%s" % [id, layer[0]])
+		if tex == null:
+			continue
+		var r := TextureRect.new()
+		r.texture = tex
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_SCALE
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.position = Vector2(0, (float(layer[1]) - MAP_CROP_TOP) * s)
+		r.size = Vector2(tex.get_width(), tex.get_height()) * s
+		pic.add_child(r)
+	pic.set_meta("filled", true)
+
+
+## Places the cards for the current scroll and drag: the centre one full size, its neighbours
+## smaller and peeking in from the sides.
+func _layout_maps() -> void:
+	var maps := Themes.all()
+	var view := map_scroll - map_drag / MAP_SPACING
+	for i in map_cards.size():
+		var card := map_cards[i]
+		var d := float(i) - view
+		var ad := absf(d)
+		card.visible = ad < 1.7
+		if not card.visible:
+			continue
+		var pic: Control = card.get_meta("pic")
+		if not pic.has_meta("filled"):
+			_fill_map_picture(pic, maps[i])
+			pic.set_meta("filled", true)
+		var k := minf(1.0, ad)
+		card.position = Vector2(540.0 + d * MAP_SPACING - MAP_CARD_W / 2.0, 0)
+		card.scale = Vector2.ONE * (1.0 - 0.16 * k)
+		card.modulate = Color(1, 1, 1, 1.0 - 0.3 * k)
+	var at := clampi(roundi(view), 0, map_dots.size() - 1)
+	for i in map_dots.size():
+		if bool(map_dots[i].get_meta("on")) != (i == at):
+			map_dots[i].set_meta("on", i == at)
+			map_dots[i].queue_redraw()
+
+
+## Locked look of every card and the big button for the card in the middle.
+func _refresh_maps() -> void:
+	var maps := Themes.all()
+	for i in map_cards.size():
+		var card := map_cards[i]
+		var own := is_map_owned(maps[i])
+		var pic: Control = card.get_meta("pic")
+		var lock: Control = card.get_meta("lock")
+		var best_l: Label = card.get_meta("best")
+		pic.modulate = Color.WHITE if own else MAP_LOCKED_TINT
+		lock.visible = not own
+		lock.scale = Vector2.ONE
+		lock.modulate.a = 1.0
+		var b := int(map_best.get(String(maps[i]["id"]), 0))
+		best_l.text = "BEST %d" % b if own and b > 0 else ""
+		# Without a best line the name sits in the middle of the space under the picture
+		(card.get_meta("name") as Label).position.y = 800.0 if best_l.text != "" else 830.0
+	map_prev.modulate.a = 0.35 if theme_index == 0 else 1.0
+	map_next.modulate.a = 0.35 if theme_index == maps.size() - 1 else 1.0
+	var own_here := is_map_owned(theme_cfg)
+	map_play.visible = own_here
+	map_buy.visible = not own_here
+	if map_lock_tween:
+		map_lock_tween.kill()
+		map_lock_tween = null
+	if own_here:
+		return
+	var price := int(theme_cfg["price"])
+	_style_buy(map_buy, map_buy_price, price)
+	# Enough gold for it: the padlock gives a little shake now and then
+	if gold >= price:
+		var lock: Control = map_cards[theme_index].get_meta("lock")
+		map_lock_tween = create_tween().set_loops()
+		map_lock_tween.tween_interval(1.2)
+		for r in [0.3, -0.1, 0.22, 0.1]:
+			map_lock_tween.tween_property(lock, "rotation", r, 0.07)
+
+
+## Opens the map cards on the current map, or already moving one card to the side (menu arrows).
+func _open_maps(step: int) -> void:
+	map_drag = 0.0
+	map_dragging = false
+	map_touch_down = false
+	map_scroll = float(theme_index)
+	_refresh_maps()
+	_show_screen("maps")
+	_layout_maps()
+	if step != 0:
+		_map_go(theme_index + step)
+
+
+## Moves the row to a map card; the world behind switches to that map.
+func _map_go(index: int) -> void:
+	index = clampi(index, 0, Themes.all().size() - 1)
+	if index != theme_index:
+		_change_theme(index - theme_index)
+		_play("click", 1.15, -4.0)
+	if map_scroll_tween:
+		map_scroll_tween.kill()
+	map_scroll_tween = create_tween()
+	map_scroll_tween.tween_method(func(v: float) -> void:
+		map_scroll = v
+		_layout_maps(), map_scroll, float(index), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_refresh_maps()
+
+
+## Back to the menu. A locked map that was only being looked at gives way to the picked one.
+func _close_maps() -> void:
+	if is_map_owned(theme_cfg):
+		map_selected = theme_index
+		_save()
+	else:
+		_change_theme(map_selected - theme_index)
+	_refresh_menu_best()
+	_show_screen("menu")
+
+
+## Swipes move the row; taps act on release, so a swipe that starts on a button never presses it.
+func _maps_input(event: InputEvent) -> void:
+	if event is InputEventScreenDrag:
+		var dr := event as InputEventScreenDrag
+		if dr.index != 0 or not map_touch_down:
+			return
+		var edge := (theme_index == 0 and map_drag + dr.relative.x > 0.0) or (theme_index == map_cards.size() - 1 and map_drag + dr.relative.x < 0.0)
+		map_drag += dr.relative.x * (0.35 if edge else 1.0)
+		if absf(map_drag) > 24.0:
+			map_dragging = true
+		if map_dragging:
+			if map_scroll_tween:
+				map_scroll_tween.kill()
+			_layout_maps()
+		return
+	if not (event is InputEventScreenTouch):
+		return
+	var t := event as InputEventScreenTouch
+	if t.index != 0:
+		return
+	if t.pressed:
+		map_touch_down = true
+		map_drag = 0.0
+		map_dragging = false
+		return
+	if not map_touch_down:
+		return
+	map_touch_down = false
+	if map_dragging:
+		var step := 0
+		if map_drag < -MAP_SWIPE:
+			step = 1
+		elif map_drag > MAP_SWIPE:
+			step = -1
+		map_scroll -= map_drag / MAP_SPACING
+		map_drag = 0.0
+		map_dragging = false
+		_map_go(theme_index + step)
+		return
+	var pos := t.position
+	if _hit(map_back, pos):
+		_press(map_back)
+		_close_maps()
+	elif _hit(map_prev, pos):
+		_press(map_prev)
+		_map_go(theme_index - 1)
+	elif _hit(map_next, pos):
+		_press(map_next)
+		_map_go(theme_index + 1)
+	elif _hit(map_buy, pos):
+		_try_buy_map()
+	elif _hit(map_play, pos):
+		_press(map_play)
+		map_selected = theme_index
+		_save()
+		_refresh_menu_best()
+		# A locked throwable is still on the menu card: go there to pick or buy one first
+		if not is_owned(thr):
+			_show_screen("menu")
+			return
+		_play("throw", 1.3, -6.0)
+		_show_screen("play")
+	else:
+		# A tap on a neighbouring card brings it to the middle
+		for i in map_cards.size():
+			if i != theme_index and _hit(map_cards[i], pos):
+				_map_go(i)
+				return
+
+
+## UNLOCK on a map card: buys it if there is enough gold, else the same "not yet" shake as throwables.
+func _try_buy_map() -> void:
+	if is_map_owned(theme_cfg):
+		return
+	var price := int(theme_cfg["price"])
+	if gold < price:
+		_play("click", 0.6, -2.0)
+		var x := map_buy.position.x
+		var tw := create_tween()
+		for d in [-18.0, 14.0, -9.0, 5.0, 0.0]:
+			tw.tween_property(map_buy, "position:x", x + d, 0.05)
+		gold_label.modulate = RED
+		create_tween().tween_property(gold_label, "modulate", Color.WHITE, 0.5)
+		return
+	_press(map_buy)
+	if map_lock_tween:
+		map_lock_tween.kill()
+		map_lock_tween = null
+	gold -= price
+	owned_maps[String(theme_cfg["id"])] = true
+	map_selected = theme_index
+	_save()
+	_count_gold(0.5)
+	_play("perfect", 1.2)
+	_play("perfect", 0.9, -6.0)
+	Input.vibrate_handheld(80)
+	var card := map_cards[theme_index]
+	var pic: Control = card.get_meta("pic")
+	var lock: Control = card.get_meta("lock")
+	# The padlock pops off, the picture fills with colour and the card bounces
+	var burst_tex := Art.tex("ui_unlock_burst")
+	if burst_tex:
+		var b := _image(burst_tex)
+		b.size = Vector2(520, 520)
+		b.pivot_offset = b.size / 2.0
+		b.position = lock.position + lock.size / 2.0 - b.size / 2.0
+		card.add_child(b)
+		b.scale = Vector2(0.4, 0.4)
+		var bt := create_tween()
+		bt.tween_property(b, "scale", Vector2(1.15, 1.15), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		bt.parallel().tween_property(b, "rotation", 0.6, 0.6)
+		bt.tween_property(b, "modulate:a", 0.0, 0.3)
+		bt.tween_callback(b.queue_free)
+	var tw := create_tween()
+	tw.tween_property(lock, "scale", Vector2(1.6, 1.6), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(lock, "rotation", -0.5, 0.25)
+	tw.parallel().tween_property(lock, "modulate:a", 0.0, 0.28)
+	tw.parallel().tween_property(pic, "modulate", Color.WHITE, 0.5)
+	card.scale = Vector2(0.9, 0.9)
+	tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(_refresh_maps)
+	map_buy.visible = false
+	map_play.visible = true
+	map_play.scale = Vector2(0.6, 0.6)
+	create_tween().tween_property(map_play, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_refresh_theme_text()
 
 
 func _build_hint() -> void:
@@ -1401,8 +1960,9 @@ func _show_screen(which: String) -> void:
 	screen = which
 	title_root.visible = which == "title"
 	menu_root.visible = which == "menu"
+	maps_root.visible = which == "maps"
 	hint_root.visible = which == "play"
-	gold_root.visible = which == "menu"
+	gold_root.visible = which == "menu" or which == "maps"
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -1417,22 +1977,51 @@ func _show_screen(which: String) -> void:
 		tw.parallel().tween_property(menu_logo, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		btn_play.scale = Vector2(0.6, 0.6)
 		tw.parallel().tween_property(btn_play, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	elif which == "maps":
+		maps_strip.scale = Vector2(0.85, 0.85)
+		tw.parallel().tween_property(maps_strip, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	elif which == "title":
 		logo.scale = Vector2(0.3, 0.3)
 		tw.parallel().tween_property(logo, "scale", Vector2.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
-func _toggle_sound() -> void:
-	sound_on = not sound_on
-	AudioServer.set_bus_mute(0, not sound_on)
-	_save()
-	var tex := Art.tex("ui_button_sound_on" if sound_on else "ui_button_sound_off")
-	if btn_sound is TextureRect and tex:
-		(btn_sound as TextureRect).texture = tex
+## Art id of a music/sound toggle: ui_button_music_on/off, ui_button_sound_on/off
+func _audio_art(kind: String, on: bool) -> String:
+	return "ui_button_%s_%s" % [kind, "on" if on else "off"]
+
+
+## Mutes the Music and SFX buses on their own. The music keeps playing while muted, so its
+## layers, intensity and timing carry on exactly as with sound (only the bus output is silent).
+func _apply_audio() -> void:
+	var sfx := AudioServer.get_bus_index(SFX_BUS)
+	if sfx < 0:
+		sfx = AudioServer.bus_count
+		AudioServer.add_bus(sfx)
+		AudioServer.set_bus_name(sfx, SFX_BUS)
+		AudioServer.set_bus_send(sfx, "Master")
+	AudioServer.set_bus_mute(sfx, not sfx_on)
+	var mus := AudioServer.get_bus_index("Music")
+	if mus >= 0:
+		AudioServer.set_bus_mute(mus, not music_on)
+	# Older builds muted everything on the master bus
+	AudioServer.set_bus_mute(0, false)
+
+
+func _toggle_audio(kind: String) -> void:
+	if kind == "music":
+		music_on = not music_on
 	else:
-		for ch in btn_sound.get_children():
-			if ch is Label:
-				(ch as Label).text = "SND" if sound_on else "OFF"
+		sfx_on = not sfx_on
+	_apply_audio()
+	_save()
+	var on := music_on if kind == "music" else sfx_on
+	var btn := btn_music if kind == "music" else btn_sound
+	var tex := Art.tex(_audio_art(kind, on))
+	if btn is TextureRect and tex:
+		(btn as TextureRect).texture = tex
+	else:
+		btn.set_meta("on", on)
+		btn.queue_redraw()
 	_play("click")
 
 
@@ -1468,6 +2057,7 @@ func _change_throwable(step: int) -> void:
 
 ## The ghost looks like the throwable of the best run (or the current one when there is none).
 func _refresh_ghost() -> void:
+	ghost.map_id = String(theme_cfg["id"])
 	var gid: String = ghost.load_run()
 	var gcfg := thr
 	for t in Throwables.all():
@@ -1492,18 +2082,7 @@ func _refresh_lock() -> void:
 	btn_buy.visible = not own
 	if own:
 		return
-	var price := int(thr["price"])
-	buy_price.text = str(price)
-	var can := gold >= price
-	var tex := Art.tex("ui_button_buy_wide" if can else "ui_button_buy_wide_off")
-	if btn_buy is TextureRect:
-		if tex:
-			(btn_buy as TextureRect).texture = tex
-		btn_buy.modulate = Color.WHITE if can or tex else Color(0.85, 0.8, 0.72)
-	elif btn_buy is Panel:
-		var sb := (btn_buy as Panel).get_theme_stylebox("panel") as StyleBoxFlat
-		sb.bg_color = GOLD if can else Color("#d8c9a8")
-	buy_price.modulate = Color.WHITE if can else Color(1, 1, 1, 0.85)
+	_style_buy(btn_buy, buy_price, int(thr["price"]))
 
 
 ## UNLOCK: buys the throwable on the card if there is enough gold, else a small "not yet" shake.
@@ -1593,30 +2172,60 @@ func _prefetch_neighbors() -> void:
 func _load_save() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) == OK:
-		# One shared record for every theme. Older saves kept one per theme: take the highest.
+		# record/score is the overall best (the highest over all maps). Much older saves kept one
+		# record per theme: take the highest.
 		best_skips = _save_best(cf, "best")
 		best_combo = _save_best(cf, "combo")
-		best_score = _save_best(cf, "score")
-		best_meters = int(cf.get_value("record", "meters", 0))
-		sound_on = bool(cf.get_value("settings", "sound", true))
+		overall_best = _save_best(cf, "score")
+		var old_meters := int(cf.get_value("record", "meters", 0))
+		# Each map has its own record. Saves from before map unlocks had one shared record: it goes
+		# to Morning Lake, the free map where those runs were played. Their maps start locked like
+		# any new player's (testing phase decision), gold and throwables stay.
+		if cf.has_section("maps"):
+			for id in cf.get_value("maps", "owned", []):
+				owned_maps[String(id)] = true
+			for t in Themes.all():
+				var mid := String(t["id"])
+				map_best[mid] = int(cf.get_value("maps", "best_" + mid, 0))
+				map_meters[mid] = int(cf.get_value("maps", "meters_" + mid, 0))
+		else:
+			map_best["lake_morning"] = overall_best
+			map_meters["lake_morning"] = old_meters
+		# Saves from before the split had one switch for everything
+		var old_sound := bool(cf.get_value("settings", "sound", true))
+		music_on = bool(cf.get_value("settings", "music", old_sound))
+		sfx_on = bool(cf.get_value("settings", "sfx", old_sound))
 		# Saves from before this flag existed already have a played game behind them
 		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
 		gold = maxi(0, int(cf.get_value("gold", "coins", 0)))
+		# The last map picked, if it is still open (test runs pick their own with --theme)
+		var last_map := String(cf.get_value("maps", "last", ""))
+		if not _has_arg("--theme="):
+			var maps := Themes.all()
+			for i in maps.size():
+				if maps[i]["id"] == last_map and is_map_owned(maps[i]):
+					theme_index = i
 		for id in cf.get_value("gold", "owned", []):
 			owned[String(id)] = true
 		# The last throwable picked, if it is still owned (test runs pick their own with --throwable)
 		var last := String(cf.get_value("settings", "throwable", ""))
-		if not _has_arg_throwable():
+		if not _has_arg("--throwable="):
 			var things := Throwables.all()
 			for i in things.size():
 				if things[i]["id"] == last and is_owned(things[i]):
 					throwable_index = i
 					thr = things[i]
+	# A test build may carry a one-time gold grant (scripts/test_grant.gd, off in the repository)
+	if TestGrant.GOLD > 0 and TestGrant.ID != "" and String(cf.get_value("progress", "test_grant", "")) != TestGrant.ID and not (demo or autoplay):
+		gold += TestGrant.GOLD
+		cf.set_value("progress", "test_grant", TestGrant.ID)
+		cf.set_value("gold", "coins", gold)
+		cf.save(SAVE_PATH)
 	shown_gold = gold
 	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
-		adaptive.load_from(cf, best_score, best_skips)
+		adaptive.load_from(cf, overall_best, best_skips)
 	if skill == null:
 		skill = SkillScript.new()
 		var rates := {}
@@ -1626,9 +2235,9 @@ func _load_save() -> void:
 		skill.load_from(cf, int(adaptive.d["total_runs"]), rates)
 
 
-func _has_arg_throwable() -> bool:
+func _has_arg(prefix: String) -> bool:
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--throwable="):
+		if a.begins_with(prefix):
 			return true
 	return false
 
@@ -1636,6 +2245,18 @@ func _has_arg_throwable() -> bool:
 ## Free throwables (price 0) are always owned; test runs (demo, autoplay) may throw anything.
 func is_owned(t: Dictionary) -> bool:
 	return int(t.get("price", 0)) <= 0 or owned.has(String(t["id"])) or demo or autoplay
+
+
+## The free map (price 0) is always open; test runs (demo, autoplay) may play on any map.
+func is_map_owned(t: Dictionary) -> bool:
+	return int(t.get("price", 0)) <= 0 or owned_maps.has(String(t["id"])) or demo or autoplay
+
+
+## The records shown and chased in a run are the map's own: best score, the record buoy and the ghost.
+func _apply_map_records() -> void:
+	var mid := String(theme_cfg["id"])
+	best_score = int(map_best.get(mid, 0))
+	best_meters = int(map_meters.get(mid, 0))
 
 
 func _save_best(cf: ConfigFile, old_section: String) -> int:
@@ -1648,6 +2269,8 @@ func _save_best(cf: ConfigFile, old_section: String) -> int:
 
 
 func _save() -> void:
+	if save_disabled:
+		return
 	var cf := ConfigFile.new()
 	cf.load(SAVE_PATH)
 	for section in ["best", "combo", "score"]:
@@ -1655,9 +2278,23 @@ func _save() -> void:
 			cf.erase_section(section)
 	cf.set_value("record", "skips", best_skips)
 	cf.set_value("record", "combo", best_combo)
-	cf.set_value("record", "score", best_score)
-	cf.set_value("record", "meters", best_meters)
-	cf.set_value("settings", "sound", sound_on)
+	cf.set_value("record", "score", overall_best)
+	var top_meters := 0
+	for mid in map_meters:
+		top_meters = maxi(top_meters, int(map_meters[mid]))
+	cf.set_value("record", "meters", top_meters)
+	cf.set_value("maps", "owned", owned_maps.keys())
+	for t in Themes.all():
+		var mid := String(t["id"])
+		cf.set_value("maps", "best_" + mid, int(map_best.get(mid, 0)))
+		cf.set_value("maps", "meters_" + mid, int(map_meters.get(mid, 0)))
+	var picked: Dictionary = Themes.all()[map_selected]
+	if is_map_owned(picked) and not (demo or autoplay):
+		cf.set_value("maps", "last", picked["id"])
+	cf.set_value("settings", "music", music_on)
+	cf.set_value("settings", "sfx", sfx_on)
+	if cf.has_section_key("settings", "sound"):
+		cf.erase_section_key("settings", "sound")
 	cf.set_value("progress", "first_game_done", first_game_done)
 	cf.set_value("gold", "coins", gold)
 	cf.set_value("gold", "owned", owned.keys())
@@ -1676,6 +2313,9 @@ func _hit(c: Control, pos: Vector2) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
+		_maps_input(event)
+		return
 	if not (event is InputEventScreenTouch):
 		return
 	var t := event as InputEventScreenTouch
@@ -1697,13 +2337,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif screen == "title":
 				_play("click")
 				_show_screen("menu")
+			elif screen == "maps":
+				# Map cards take their taps on release, so a swipe never presses a button
+				pass
 			elif screen == "menu":
-				if _hit(theme_prev, pos):
-					_press(theme_prev)
-					_change_theme(-1)
-				elif _hit(theme_next, pos):
-					_press(theme_next)
-					_change_theme(1)
+				if _hit(btn_maps, pos):
+					_press(btn_maps)
+					_open_maps(0)
+				elif _hit(theme_label, pos) or _hit(theme_caption, pos):
+					_play("click")
+					_open_maps(0)
 				elif _hit(stone_prev, pos):
 					_press(stone_prev)
 					_change_throwable(-1)
@@ -1716,9 +2359,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_press(btn_play)
 					_play("throw", 1.3, -6.0)
 					_show_screen("play")
+				elif _hit(btn_music, pos):
+					_press(btn_music)
+					_toggle_audio("music")
 				elif _hit(btn_sound, pos):
+					_toggle_audio("sound")
 					_press(btn_sound)
-					_toggle_sound()
 				elif _hit(btn_help, pos):
 					_press(btn_help)
 					howto_root.visible = true
@@ -1771,6 +2417,9 @@ func _press(c: Control) -> void:
 func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
 	theme_cfg = Themes.all()[theme_index]
+	_apply_map_records()
+	buoys.record_m = best_meters
+	_refresh_ghost()
 	buoys.water_color = theme_cfg["liquid"]
 	buoys.set_theme(theme_cfg["id"])
 	if theme_tween:
@@ -2031,6 +2680,10 @@ func _update_flight(delta: float) -> void:
 		if flight_fx_t <= 0.0:
 			flight_fx_t = 0.08
 			_sparkles(drawn)
+		# The flight pays out while it lasts: points and a coin at even steps along the arc
+		var done := FLY_TICKS - fly_ticks_left
+		if fly_ticks_left > 0 and stone.hop_u >= lerpf(FLY_TICK_FROM, FLY_TICK_TO, float(done) / float(FLY_TICKS - 1)):
+			_fly_tick(drawn)
 	var vel := drawn - prev
 	if flight_trail:
 		var target_a := 0.85 if flying_long else 0.0
@@ -2185,8 +2838,6 @@ func _skip(grade: Grade, leftover: float) -> void:
 		adaptive.step(score + gained, perfect_win)
 	if clutch:
 		gained += CLUTCH_BONUS * mult
-	if launch:
-		gained += FLIGHT_BONUS * mult
 	var was_best := score > best_score
 	score += gained
 	var at := Vector2(stone.position.x, WATER_Y)
@@ -2652,6 +3303,9 @@ func _start_flight(gained: int) -> void:
 		skill.flight()
 	flying_long = true
 	stone.flying_long = true
+	flights += 1
+	fly_ticks_left = FLY_TICKS
+	fly_tick_points = FLIGHT_BONUS / FLY_TICKS * mult
 	energy = 0
 	breather_left = BREATHER_HOPS
 	flight_fx_t = 0.0
@@ -2681,6 +3335,7 @@ func _start_flight(gained: int) -> void:
 
 
 func _end_flight() -> void:
+	_fly_flush()
 	flying_long = false
 	stone.flying_long = false
 	stone.spin_speed = 26.0
@@ -2885,7 +3540,7 @@ func _demo_tick(real_dt: float) -> void:
 			_play("click")
 			_show_screen("menu")
 		"stone+", "stone-", "theme+":
-			var b: Control = {"stone+": stone_next, "stone-": stone_prev, "theme+": theme_next}[step[1]]
+			var b: Control = {"stone+": stone_next, "stone-": stone_prev, "theme+": btn_maps}[step[1]]
 			_press(b)
 			await get_tree().create_timer(0.15).timeout
 			if step[1] == "theme+":
@@ -3253,6 +3908,57 @@ func _pop(c: Control, amount: float) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## One payout of a long flight: its points go on the score at once and a small "+N" with a coin
+## floats off behind the stone (never on it, so the landing ring stays clear).
+func _fly_tick(at: Vector2) -> void:
+	fly_ticks_left -= 1
+	score += fly_tick_points
+	_pop(score_label, 1.12)
+	var done := FLY_TICKS - fly_ticks_left
+	_play("click", 1.5 + 0.12 * done, -6.0)
+	var sp := get_viewport().get_canvas_transform() * at
+	# Points: a plain number in the score's lettering, above and behind the stone, drifting up
+	var l := _label(68, Color.WHITE)
+	l.text = "+%d" % fly_tick_points
+	_fly_float(l, sp + Vector2(-210.0, -120.0), Vector2(-90.0, -170.0))
+	# Gold: one coin with a gold "+1" of its own, well below the stone, drifting down
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 2)
+	var c := _coin_icon(60)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(c)
+	var g := _label(56, GOLD)
+	g.text = "+%d" % (Gold.PER_FLIGHT / FLY_TICKS)
+	row.add_child(g)
+	_fly_float(row, sp + Vector2(-150.0, 130.0), Vector2(-70.0, 110.0))
+
+
+## A flight payout lettering: pops in centered on `center` (kept on screen), moves by `drift`, fades.
+func _fly_float(node: Control, center: Vector2, drift: Vector2) -> void:
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(node)
+	var sz := node.get_combined_minimum_size()
+	node.size = sz
+	node.pivot_offset = sz / 2.0
+	var screen := get_viewport().get_visible_rect().size
+	var pos := center - sz / 2.0
+	node.position = Vector2(clampf(pos.x, 20.0, screen.x - sz.x - 20.0), clampf(pos.y, 640.0, screen.y - 300.0))
+	node.scale = Vector2(0.5, 0.5)
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "position", node.position + drift, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(node, "modulate:a", 0.0, 0.25).set_delay(0.28)
+	tw.tween_callback(node.queue_free)
+
+
+## Pays the ticks a flight has left at once (it ended before they all came), so the score always
+## holds the whole flight bonus
+func _fly_flush() -> void:
+	score += fly_ticks_left * fly_tick_points
+	fly_ticks_left = 0
+
+
 ## A rounded colored chip with dark text and a dark rim (same look as the multiplier badge)
 func _chip(text: String, color: Color, font_size: int) -> PanelContainer:
 	var pc := PanelContainer.new()
@@ -3416,12 +4122,17 @@ func _show_result() -> void:
 	pause_btn.visible = false
 	result_ready_at = _now() + 0.6
 	var old_best := best_score
+	# NEW BEST is this map's own record
 	var new_best := score > best_score
+	var mid := String(theme_cfg["id"])
 	if new_best:
 		best_score = score
 	best_skips = maxi(best_skips, skips)
 	if not (demo or autoplay):
 		best_meters = maxi(best_meters, int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER))
+		map_best[mid] = best_score
+		map_meters[mid] = best_meters
+		overall_best = maxi(overall_best, best_score)
 	best_combo = maxi(best_combo, best_combo_run)
 	# Test runs (demo, autoplay) never touch the player's real record or ghost
 	var test_run := demo or autoplay
@@ -3443,7 +4154,7 @@ func _show_result() -> void:
 		assist = false
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
-	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "new_best": new_best and score > 0})
+	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "new_best": new_best and score > 0})
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false
@@ -3659,6 +4370,8 @@ func _reset() -> void:
 		flight_trail.modulate.a = 0.0
 	perfects = 0
 	rush_clears = 0
+	flights = 0
+	fly_ticks_left = 0
 	in_contact = false
 	pending = Grade.NONE
 	stone.position = START_POS
