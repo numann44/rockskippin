@@ -24,6 +24,9 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   96x96 (white pebble dots, tinted). Pack 6's `ui_wind_tag`, `ui_rush_tag` and `ui_event_chip` pills are no longer drawn in run.
 - Pack 14 (audio toggles, optional): `ui_button_music_on/off`, `ui_button_sound_on/off`, `ui_button_help` (256x256) in `ui/`;
   until they arrive the menu draws plain teal placeholder buttons.
+- Pack 15 (map cards, optional): `ui_card_map` (700x1000) and `ui_button_back` (256x256) in `ui/`. Until they
+  arrive the WORLDS screen draws a plain cream card and uses the flipped `ui_button_next`. Optional per map:
+  `map_card_<theme>` (640x760) replaces the card picture that is otherwise built from the map's background layers.
 - Pack 10 (map buoys, optional): `buoy_<theme>` and `buoy_<theme>_best` (512x512, waterline at y = 420, nothing below it) in `ui/`.
   Each map uses its own pair when present, else the shared `obstacle_buoy` and `buoy_record`.
 - Pack 12 (gold, optional): `ui_coin` and `ui_coin_side` 256x256, `ui_lock` 256x256, `ui_unlock_burst` 512x512, `ui_button_buy_wide`

@@ -1,11 +1,13 @@
 extends SceneTree
-## Economy simulation for gold (scripts/gold.gd) and the throwable prices (scripts/throwables.gd).
+## Economy simulation for gold (scripts/gold.gd), the throwable prices (scripts/throwables.gd) and
+## the map prices (scripts/themes.gd).
 ##
 ## Plays the real run rules (timing, scoring, RUSH, event director, hidden adaptive record system;
 ## the run code is the same as tests/adaptive_sim.gd) for three kinds of player: beginner, average
 ## and strong. For each it prints the typical run (skips, PERFECTs, RUSHes cleared), gold per run at
-## several points of a career, and after how many runs each throwable can be bought when the player
-## buys them cheapest first.
+## several points of a career, and after how many runs each throwable and map can be bought when the
+## player buys whatever is cheapest first (throwables and maps in one queue). The player always plays
+## on the newest map bought, and NEW BEST gold is paid for that map's own record (records are per map).
 ##
 ## Run:  godot --headless --path . -s tests/gold_sim.gd -- [--players=200] [--runs=600] [--seed=1]
 ## It never touches the real save file.
@@ -16,6 +18,7 @@ const Director := preload("res://scripts/director.gd")
 const Skill := preload("res://scripts/skill.gd")
 const Gold := preload("res://scripts/gold.gd")
 const Throwables := preload("res://scripts/throwables.gd")
+const Themes := preload("res://scripts/themes.gd")
 const Adaptive := preload("res://scripts/adaptive.gd")
 
 ## Timing spread (ms) the player ends up with, and how they get there
@@ -40,7 +43,11 @@ func _init() -> void:
 			runs = int(a.get_slice("=", 1))
 		elif a.begins_with("--seed="):
 			seed = int(a.get_slice("=", 1))
-	var things := Throwables.all().duplicate()
+	var things := []
+	for t in Throwables.all():
+		things.append({"id": t["id"], "price": t["price"], "map": false})
+	for t in Themes.all():
+		things.append({"id": "map:" + String(t["id"]), "price": t["price"], "map": true})
 	things.sort_custom(func(a, b): return int(a["price"]) < int(b["price"]))
 	for kind in KINDS:
 		var per_span := []
@@ -56,8 +63,14 @@ func _init() -> void:
 			var cum := 0
 			var spent := 0
 			var next := 0
+			var cur_map := "map:lake_morning"
+			var map_best := {}
 			for r_i in res.size():
-				var r: Dictionary = res[r_i]
+				var r: Dictionary = res[r_i].duplicate()
+				# NEW BEST is the current map's own record
+				var sc := int(r["score"])
+				r["new_best"] = sc > 0 and sc > int(map_best.get(cur_map, 0))
+				map_best[cur_map] = maxi(int(map_best.get(cur_map, 0)), sc)
 				var lines := Gold.breakdown(r)
 				var g := Gold.total(lines)
 				for l in lines:
@@ -79,6 +92,8 @@ func _init() -> void:
 				while next < things.size() and cum - spent >= int(things[next]["price"]):
 					spent += int(things[next]["price"])
 					unlock_at[things[next]["id"]].append(r_i + 1)
+					if things[next]["map"]:
+						cur_map = things[next]["id"]
 					next += 1
 			for j in range(next, things.size()):
 				unlock_at[things[j]["id"]].append(runs + 1)
@@ -103,7 +118,7 @@ func _init() -> void:
 			var a: Array = unlock_at[t["id"]]
 			a.sort()
 			var m: int = a[a.size() / 2]
-			line += "  %s %d=%s" % [t["id"].replace("stone_", "").replace("obj_", ""), int(t["price"]), str(m) if m <= runs else ">%d" % runs]
+			line += "  %s %d=%s" % [String(t["id"]).replace("stone_", "").replace("obj_", ""), int(t["price"]), str(m) if m <= runs else ">%d" % runs]
 		print(line)
 	quit()
 
