@@ -406,6 +406,7 @@ var trail: Line2D
 var cue: Node2D
 var buoys: Node2D
 var dot_tex: Texture2D
+var blob_tex: Texture2D
 var splash_tex: Texture2D
 var ring_tex: Texture2D
 var sparkle_tex: Texture2D
@@ -3883,27 +3884,80 @@ func _squirt(at: Vector2, side: float, both: bool) -> void:
 	if biome and biome.active:
 		d = biome.prof.get("drops", d)
 		up = bool(biome.prof.get("float_up", false))
-	# A touch lighter than the liquid, so the drops read against it (still the liquid's own color)
-	var col: Color = Color(theme_cfg["splash"]).lightened(0.3)
+	var col: Color = Color(theme_cfg["splash"]).lightened(0.15)
 	if biome and biome.active and biome.prof.has("squirt_col"):
 		col = biome.prof["squirt_col"]
-	# Thick liquids throw fewer, fatter drops
-	var fat := 1.25 if float(d[0]) < 0.8 else 1.0
+	if blob_tex == null:
+		blob_tex = _make_blob_tex()
+	# Thick liquids (lava, chocolate, syrup) rise lower and slower in fatter blobs; water is light
+	var thick := float(d[0]) < 0.8
+	var g := float(d[2])
+	var rise := 46.0 if thick else 58.0
+	var v := sqrt(2.0 * g * rise)
+	var life := clampf(2.0 * v / g, 0.4, 0.75)
+	var fat := 1.3 if thick else 1.0
+	if up:
+		# Weightless goo: the jet drifts up and slows, nothing falls back
+		g = -30.0
+		v = 200.0
+		life = 0.7
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	ramp.colors = PackedColorArray([col, col, Color(col, 0.0)])
 	var sides := [-1.0, 1.0] if both else [side]
 	for sd in sides:
-		var p := _particles(at + Vector2(sd * 8.0, -2.0), dot_tex)
-		p.amount = maxi(4, int(round((6.0 if both else 9.0) * float(d[0]))))
-		p.lifetime = clampf(float(d[3]), 0.35, 0.55)
-		p.direction = Vector2(0.75 * sd, -1.0)
-		p.spread = 16.0
-		p.initial_velocity_min = 210.0 * float(d[1])
-		p.initial_velocity_max = 360.0 * float(d[1])
-		p.gravity = Vector2(0, -60.0 if up else float(d[2]))
-		p.scale_amount_min = 0.22 * fat
-		p.scale_amount_max = 0.42 * fat
-		p.color_ramp = _ramp(col)
-		p.z_index = 3
-		_emit(p)
+		# The jet: a few connected blobs leaning out to its side
+		var jet := _particles(at + Vector2(sd * 14.0, -4.0), blob_tex)
+		jet.amount = 7 if thick else 8
+		jet.explosiveness = 0.75
+		jet.lifetime = life
+		jet.direction = Vector2(0.85 * sd, -1.0)
+		jet.spread = 7.0
+		jet.initial_velocity_min = v * 0.55
+		jet.initial_velocity_max = v
+		jet.gravity = Vector2(0, g)
+		jet.damping_min = 60.0 if up else 0.0
+		jet.damping_max = 90.0 if up else 0.0
+		jet.scale_amount_min = 0.32 * fat
+		jet.scale_amount_max = 0.5 * fat
+		jet.color_ramp = ramp
+		jet.z_index = 3
+		_emit(jet)
+		# A few loose droplets thrown wider
+		var bits := _particles(at + Vector2(sd * 14.0, -4.0), blob_tex)
+		bits.amount = 3 if thick else 5
+		bits.lifetime = life
+		bits.direction = Vector2(1.3 * sd, -1.0)
+		bits.spread = 22.0
+		bits.initial_velocity_min = v * 0.5
+		bits.initial_velocity_max = v * 0.95
+		bits.gravity = Vector2(0, g)
+		bits.scale_amount_min = 0.16 * fat
+		bits.scale_amount_max = 0.26 * fat
+		bits.color_ramp = ramp
+		bits.z_index = 3
+		_emit(bits)
+
+
+## A liquid blob for the skip squirt: a white fill (tinted by the liquid color) with a darker rim and
+## a small highlight, so the drops read against their own liquid like the game's outlined art
+func _make_blob_tex() -> Texture2D:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := Vector2(n, n) * 0.5
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var r := p.distance_to(c) / (n * 0.5)
+			if r > 1.0:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var a := clampf((1.0 - r) * 10.0, 0.0, 1.0)
+			var shade := 0.55 if r > 0.72 else 1.0
+			if p.distance_to(c + Vector2(-5, -5)) < 3.5:
+				shade = 1.0
+			img.set_pixel(x, y, Color(shade, shade, shade, a))
+	return ImageTexture.create_from_image(img)
 
 
 ## lean: 0 = under the stone, 1 = ahead of it (tapped EARLY), -1 = behind it (tapped LATE)

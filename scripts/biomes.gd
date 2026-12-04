@@ -49,7 +49,7 @@ const MATERIAL := {
 const PROFILES := {
 	"lava_volcano": {
 		# The skip squirt's drops: the liquid's own color, picked to read against it
-		"squirt_col": Color("#ffc067"),
+		"squirt_col": Color("#ffb45e"),
 		# Heavy molten blobs lurch out in an arc and drop back fast, with a puff of heat
 		"slip": {"puffs": 3, "drops": 5, "lean": 0.9, "rise": 1.0, "speed": [170.0, 300.0], "gravity": 1800.0,
 			"spread": 25.0, "life": 0.6},
@@ -166,7 +166,7 @@ const PROFILES := {
 	},
 	"chocolate_factory": {
 		# The skip squirt's drops: the liquid's own color, picked to read against it
-		"squirt_col": Color("#5a3626"),
+		"squirt_col": Color("#8a5640"),
 		# A thick plop: chocolate gloops up short and falls back heavily
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.6, "rise": 1.0, "speed": [110.0, 200.0], "gravity": 2000.0,
 			"spread": 22.0, "life": 0.55},

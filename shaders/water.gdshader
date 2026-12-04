@@ -47,6 +47,9 @@ void fragment() {
 		vec3 col = base_color.rgb;
 		if (use_tex) {
 			vec2 tuv = (p + vec2(TIME * tex_speed, sin(TIME * 0.6) * 5.0)) / tex_world_size;
+			// Below the picture the liquid continues in its bottom color (no second copy of the picture
+			// starting under the first, which showed as a band on tall screens)
+			tuv.y = min(tuv.y, 0.996);
 			vec4 t = texture(liquid_tex, tuv);
 			col = mix(col, t.rgb, t.a);
 		}
