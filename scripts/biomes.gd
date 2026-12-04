@@ -31,7 +31,9 @@ const MATERIAL := {
 ##   mid_haze                [color, amount] pushes the shore layer back so creatures stand out
 ##   ambient                 moving background props, see biome_fx.gd
 ##   floater_cells           which cells of liq_<map>_floaters may drift by (only liquid-like ones)
-##   floater_scale / _alpha  their size and opacity; bubble_life = seconds before a bubble pops
+##   floater_scale / _alpha  their size and opacity; bubble_life = seconds before a bubble pops;
+##                           all_bubbles = every cell is a bubble that pops (v2 sheets)
+##   sky_scroll              how fast the sky drifts with the camera (default 0.04)
 ##   slip                    EARLY / LATE answer: puffs (slip_bits) and drops thrown forward (EARLY) or back
 ##                           (LATE): lean = sideways share, rise = upward share, speed, gravity, spread
 ##   use_<art>               false switches off one piece of pack art (surface, mark, splash, sink,
@@ -56,13 +58,9 @@ const PROFILES := {
 		"ring_flat": 0.26,
 		# Small, soft bubbles swell and pop all over the surface, never big enough to hide the line
 		"floater_gap": [70.0, 170.0], "floater_drift": -9.0,
-		"floater_scale": [0.13, 0.22], "floater_alpha": 0.8, "bubble_life": [0.5, 1.6],
-		"bubble_cell": 2,
-		# Only the lava bubble floats: crust plates and pumice read as rock to skip on
-		"floater_cells": [2],
-		# The stone must always land on liquid. Pack 15's surface strip, skip mark, splash and sink strip
-		# are drawn with crust plates on the line, so the shared shapes in lava colors are used instead
-		"use_surface": false, "use_mark": false, "use_splash": false, "use_sink": false,
+		"floater_scale": [0.42, 0.55], "floater_alpha": 0.8, "bubble_life": [0.5, 1.6],
+		# Pack 15 v2 (regenerated): the floaters sheet is four lava bubbles, all of them pop
+		"all_bubbles": true,
 		"sink_slow": 1.7,
 		# Heat haze over the shore layer, so creatures in front of the basalt read clearly
 		"mid_haze": [Color("#f2a57c"), 0.3],
@@ -102,11 +100,11 @@ const PROFILES := {
 		"float_up": false,
 		"mark_time": 1.6, "mark_cool": Color("#d9ecf5"),
 		"ring_flat": 0.3,
-		"floater_gap": [400.0, 700.0], "floater_drift": -6.0,
+		"floater_gap": [220.0, 420.0], "floater_drift": -6.0,
 		"sink_slow": 1.15,
-		# Pack 16's surface strip, floaters, crack mark and sink ring are ice plates: the stone would
-		# land on ice, not water. The water stays open; its splash (water with ice bits) is kept
-		"use_surface": false, "use_floaters": false, "use_mark": false, "use_sink": false,
+		# Pack 16 v2: open-water surface, mark and sink (the first ones were ice sheets); the floaters
+		# are four small cold-water bubbles that swell and pop
+		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.7, "bubble_life": [0.8, 2.2],
 		"ambient": [
 			{"n": 1, "layer": "far", "mode": "fall", "every": [0.25, 0.5], "scale": [0.035, 0.08], "life": 9.0},
 			{"n": 2, "layer": "far", "mode": "cross", "every": [9.0, 14.0], "scale": 0.5, "life": 16.0,
@@ -142,10 +140,9 @@ const PROFILES := {
 		"float_up": false,
 		"mark_time": 1.6, "mark_cool": Color("#f7b6c8"),
 		"ring_flat": 0.3,
-		# Nothing floats on the syrup and its surface strip stays off: the pack's strip has sprinkles
-		# lying on the skip line, and floating candy reads as solid. A clean strip is on the regen list
-		"use_floaters": false, "use_surface": false,
-		"floater_gap": [380.0, 720.0], "floater_drift": -7.0,
+		# Pack 17 v2: a clean syrup surface strip and four small syrup bubbles that swell and pop
+		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.75, "bubble_life": [0.9, 2.4],
+		"floater_gap": [220.0, 420.0], "floater_drift": -7.0,
 		"sink_slow": 1.4,
 		"ambient": [
 			{"n": 1, "layer": "far", "mode": "rise", "at": [[160, 420], [520, 380], [930, 430]], "every": [6.0, 10.0],
@@ -171,6 +168,9 @@ const PROFILES := {
 		},
 	},
 	"chocolate_factory": {
+		# The "sky" is the factory's back wall and ceiling: nearer than an open sky, still behind the
+		# far machines (0.2)
+		"sky_scroll": 0.1,
 		# A thick plop: chocolate gloops up short and falls back heavily
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.6, "rise": 1.0, "speed": [110.0, 200.0], "gravity": 2000.0,
 			"spread": 22.0, "life": 0.55},
@@ -181,9 +181,9 @@ const PROFILES := {
 		"float_up": false,
 		"mark_time": 1.8, "mark_cool": Color("#6b4232"),
 		"ring_flat": 0.28,
-		# Nothing floats on the chocolate: floating sweets blur where the stone will land
-		"use_floaters": false,
-		"floater_gap": [420.0, 760.0], "floater_drift": -8.0,
+		# Pack 18 v2: four small melted chocolate bubbles that swell and pop (no floating sweets)
+		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.8, "bubble_life": [1.0, 2.6],
+		"floater_gap": [240.0, 460.0], "floater_drift": -8.0,
 		"sink_slow": 1.5,
 		"ambient": [
 			{"n": 2, "layer": "far", "mode": "rise", "at": [[262, 380], [115, 500], [700, 470], [948, 440], [1005, 460]],

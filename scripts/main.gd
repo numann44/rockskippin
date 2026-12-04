@@ -618,6 +618,21 @@ func _build_background() -> void:
 	bg_layer.add_child(sky)
 
 
+const SKY_SHADER := preload("res://shaders/sky_scroll.gdshader")
+## Sky scroll as a share of the camera speed (the far layer moves at 0.2). A map can set its own
+## in biomes.gd ("sky_scroll"), e.g. a factory wall that is nearer than an open sky.
+const SKY_SCROLL := 0.04
+
+
+func _scroll_sky() -> void:
+	if not (sky is TextureRect) or cam == null:
+		return
+	var k := SKY_SCROLL
+	if biome and biome.active:
+		k = float(biome.prof.get("sky_scroll", SKY_SCROLL))
+	(sky.material as ShaderMaterial).set_shader_parameter("offset", fposmod(cam.position.x * k / VIEW_W, 1.0))
+
+
 func _make_sky() -> Control:
 	var sky_tex := Art.tex(_tid("sky"))
 	var c: Control
@@ -626,6 +641,12 @@ func _make_sky() -> Control:
 		rect.texture = sky_tex
 		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		# The sky drifts very slowly with the camera (it tiles sideways), so nothing in it stays
+		# pinned to the screen while the layers in front of it scroll
+		rect.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		var sm := ShaderMaterial.new()
+		sm.shader = SKY_SHADER
+		rect.material = sm
 		c = rect
 	else:
 		var cr := ColorRect.new()
@@ -3574,6 +3595,7 @@ func _process(delta: float) -> void:
 		ghost.skips_left = 99.0
 	_update_cue()
 	_update_camera(real_dt)
+	_scroll_sky()
 	_update_obstacles()
 	_update_hud(real_dt)
 

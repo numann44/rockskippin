@@ -414,7 +414,7 @@ func _spawn_floater(x: float) -> void:
 	spr.z_index = -1
 	add_child(spr)
 	var f := {"node": spr, "x": x, "ph": _rng.randf_range(0.0, TAU)}
-	if spr.frame == bubble:
+	if spr.frame == bubble or bool(prof.get("all_bubbles", false)):
 		# A bubble swells up and pops after a moment
 		var pr: Array = prof.get("bubble_life", [1.2, 3.5])
 		f["pop"] = _rng.randf_range(float(pr[0]), float(pr[1]))
