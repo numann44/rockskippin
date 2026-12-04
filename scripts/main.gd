@@ -389,7 +389,6 @@ var world: Node2D
 ## Theme visuals, swapped in place with a crossfade when the background changes
 var bg_layer: CanvasLayer
 var sky: Control
-var sky_life: Node2D
 var theme_layers: Array[Node2D] = []
 var water: ColorRect
 var theme_trash: Array[Node] = []
@@ -619,30 +618,12 @@ func _build_background() -> void:
 	bg_layer.add_child(sky)
 
 
-const SKY_SHADER := preload("res://shaders/sky_scroll.gdshader")
-const SkyFxScript := preload("res://scripts/sky_fx.gd")
-## Sky scroll as a share of the camera speed. Skies are very far away: they stay still and only
-## separate pieces drift (scripts/sky_fx.gd). A map can set its own in biomes.gd ("sky_scroll").
-const SKY_SCROLL := 0.0
-
-
-func _scroll_sky() -> void:
-	if is_instance_valid(sky_life) and sky_life.cam == null:
-		sky_life.cam = cam
-	if not (sky is TextureRect) or cam == null:
-		return
-	var k := SKY_SCROLL
-	if biome and biome.active:
-		k = float(biome.prof.get("sky_scroll", SKY_SCROLL))
-	(sky.material as ShaderMaterial).set_shader_parameter("offset", fposmod(cam.position.x * k / VIEW_W, 1.0))
-
-
 func _make_sky() -> Control:
+	# The sky is one still picture pinned to the screen (sun, moon and clouds painted in); only the
+	# scenery in front of it scrolls
 	var sky_tex := Art.tex(_tid("sky"))
 	var bprof := Biomes.profile(theme_cfg["id"])
-	# (a v2 sky, recognised by its separate sky_<map>_body, is always used)
-	var v2_sky := Art.tex("sky_%s_body" % theme_cfg["id"]) != null
-	if bprof.has("sky_gradient") and not bool(bprof.get("use_sky", true)) and not v2_sky:
+	if bprof.has("sky_gradient") and not bool(bprof.get("use_sky", true)):
 		# The pack's sky art is switched off: a plain gradient in the map's colors stands in
 		var g := Gradient.new()
 		g.set_color(0, bprof["sky_gradient"][0])
@@ -660,12 +641,6 @@ func _make_sky() -> Control:
 		rect.texture = sky_tex
 		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		# The sky drifts very slowly with the camera (it tiles sideways), so nothing in it stays
-		# pinned to the screen while the layers in front of it scroll
-		rect.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		var sm := ShaderMaterial.new()
-		sm.shader = SKY_SHADER
-		rect.material = sm
 		c = rect
 	else:
 		var cr := ColorRect.new()
@@ -673,11 +648,6 @@ func _make_sky() -> Control:
 		c = cr
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# The sky's own sun/moon and drifting clouds (only when the map has them)
-	var life := SkyFxScript.new()
-	c.add_child(life)
-	life.setup(theme_cfg["id"], cam, bprof)
-	sky_life = life
 	return c
 
 
@@ -3619,7 +3589,6 @@ func _process(delta: float) -> void:
 		ghost.skips_left = 99.0
 	_update_cue()
 	_update_camera(real_dt)
-	_scroll_sky()
 	_update_obstacles()
 	_update_hud(real_dt)
 

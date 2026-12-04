@@ -33,10 +33,7 @@ const MATERIAL := {
 ##   floater_cells           which cells of liq_<map>_floaters may drift by (only liquid-like ones)
 ##   floater_scale / _alpha  their size and opacity; bubble_life = seconds before a bubble pops;
 ##                           all_bubbles = every cell is a bubble that pops (v2 sheets)
-##   sky_scroll              how fast the sky picture moves with the camera (default 0: still)
 ##   use_sky / sky_gradient  switch off the pack's sky art and use a plain gradient instead
-##   sky_body_at / _scale    where the map's one sun/moon/planet (sky_<map>_body) sits on screen
-##   sky_cloud_band          screen heights (share of the screen) the sky_<map>_cloud_n drift in
 ##   slip                    EARLY / LATE answer: puffs (slip_bits) and drops thrown forward (EARLY) or back
 ##                           (LATE): lean = sideways share, rise = upward share, speed, gravity, spread
 ##   use_<art>               false switches off one piece of pack art (surface, mark, splash, sink,
@@ -70,8 +67,8 @@ const PROFILES := {
 		# Moving background props (amb_<map>_<n>). mode: rise (smoke), toss (bombs from a crater),
 		# spurt (fountain at the liquid's far edge), drift (embers). "at" = points of the layer's art (px)
 		"ambient": [
-			{"n": 1, "layer": "far", "mode": "rise", "at": [[392, 432]], "every": [1.1, 1.8],
-				"scale": [0.07, 0.3], "life": 5.0, "rise": 230.0, "drift": 70.0},
+			# (No rising smoke yet: the far art has its smoke column painted in, and moving puffs
+			# would slide through it. Back once bg_lava_volcano_far v2, without smoke, arrives)
 			{"n": 2, "layer": "far", "mode": "toss", "at": [[392, 440], [957, 548]], "every": [4.0, 7.5],
 				"scale": 0.07, "life": 1.9, "height": 170.0, "dist": [-170.0, 170.0]},
 			{"n": 3, "layer": "mid", "mode": "spurt", "every": [3.0, 6.0], "scale": 0.3, "life": 1.3},
@@ -110,12 +107,8 @@ const PROFILES := {
 		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.7, "bubble_life": [0.8, 2.2],
 		"ambient": [
 			{"n": 1, "layer": "far", "mode": "fall", "every": [0.25, 0.5], "scale": [0.035, 0.08], "life": 9.0},
-			{"n": 2, "layer": "far", "mode": "cross", "every": [9.0, 14.0], "scale": 0.5, "life": 16.0,
-				"y": [-760.0, -560.0], "speed": 0.5, "alpha": 0.55},
-			{"n": 3, "layer": "mid", "mode": "cross", "every": [6.0, 10.0], "scale": 0.55, "life": 14.0,
-				"y": [-30.0, -10.0], "alpha": 0.6},
-			{"n": 4, "layer": "far", "mode": "cross", "every": [14.0, 22.0], "scale": 0.12, "life": 9.0,
-				"y": [-520.0, -380.0], "bob": 10.0},
+			# No aurora, mist or owl passing by: the sky art has its aurora painted in, and anything
+			# moving across it would slide over the painted one
 		],
 		"react": {
 			"rock": {"coat": 0.2, "coat_max": 0.75, "tint": Color("#e3f4ff"), "tint_step": 0.08, "tint_max": 0.3,
@@ -148,12 +141,8 @@ const PROFILES := {
 		"floater_gap": [220.0, 420.0], "floater_drift": -7.0,
 		"sink_slow": 1.4,
 		"ambient": [
-			{"n": 1, "layer": "far", "mode": "rise", "at": [[160, 420], [520, 380], [930, 430]], "every": [6.0, 10.0],
-				"scale": [0.07, 0.09], "life": 12.0, "rise": 700.0, "drift": 60.0},
-			{"n": 3, "layer": "far", "mode": "cross", "every": [8.0, 13.0], "scale": 0.3, "life": 22.0,
-				"y": [-820.0, -560.0], "alpha": 0.9},
-			{"n": 4, "layer": "far", "mode": "twinkle", "every": [0.35, 0.7], "scale": [0.03, 0.06], "life": 1.6,
-				"y": [-900.0, -380.0]},
+			# Nothing drifts through the sky: its clouds and candy sun are painted in, so a moving
+			# balloon or cloud would slide over them
 		],
 		"react": {
 			"rock": {"coat": 0.2, "coat_max": 0.7, "tint": Color("#ffb3cf"), "tint_step": 0.1, "tint_max": 0.35,
@@ -172,7 +161,7 @@ const PROFILES := {
 	},
 	"chocolate_factory": {
 		# The top of the screen is an open sky, not the factory: pack 18's sky art is the factory's
-		# ceiling, so a warm caramel gradient stands in until the v2 sky arrives
+		# ceiling, so a warm caramel gradient stands in until the new chocolate sky arrives
 		"use_sky": false, "sky_gradient": [Color("#d9925f"), Color("#f6d3a4")],
 		# A thick plop: chocolate gloops up short and falls back heavily
 		"slip": {"puffs": 3, "drops": 4, "lean": 0.6, "rise": 1.0, "speed": [110.0, 200.0], "gravity": 2000.0,
@@ -189,14 +178,11 @@ const PROFILES := {
 		"floater_gap": [240.0, 460.0], "floater_drift": -8.0,
 		"sink_slow": 1.5,
 		"ambient": [
-			{"n": 2, "layer": "far", "mode": "rise", "at": [[262, 380], [115, 500], [700, 470], [948, 440], [1005, 460]],
-				"every": [0.9, 1.6], "scale": [0.06, 0.22], "life": 5.0, "rise": 220.0, "drift": 50.0},
+			# (No rising steam yet: the far art has its steam clouds painted in above the chimneys.
+			# Back once bg_chocolate_factory_far v2, without steam, arrives)
 			{"n": 1, "layer": "mid", "mode": "spin", "at": [[710, 285]], "every": [999.0, 999.0], "scale": 0.2, "speed": 0.5},
 			{"n": 3, "layer": "far", "mode": "cross", "every": [5.0, 9.0], "scale": 0.11, "life": 14.0,
 				"y_art": 585.0},
-			# Cream steam clouds drifting through the open caramel sky
-			{"n": 2, "layer": "far", "mode": "cross", "every": [5.0, 9.0], "scale": 0.4, "life": 20.0,
-				"y": [-1000.0, -640.0], "alpha": 0.85},
 		],
 		"react": {
 			"rock": {"coat": 0.25, "coat_max": 0.8, "tint": Color("#5a3626"), "tint_step": 0.1, "tint_max": 0.45,
