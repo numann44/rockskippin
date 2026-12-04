@@ -76,6 +76,17 @@ var sinking := false
 var sink_t := 0.0
 var _sink_fx_done := 0
 var _grump_t := 2.5
+## What the map's liquid does to this throwable's material (scripts/biomes.gd "react"), empty = nothing
+var biome_react: Dictionary = {}
+## Thick liquids: the sinking motion runs this many times slower (and so stays shallower)
+var sink_slow := 1.0
+## How far the liquid has marked it: coat overlay, tint (red-hot, charred) and melt (droop)
+var coat := 0.0
+var tint := 0.0
+var melt := 0.0
+var _coat_at_sink := 0.0
+var _tint_at_sink := 0.0
+var _melt_at_sink := 0.0
 ## Own random stream: the look never touches the game's random numbers
 var _rng := RandomNumberGenerator.new()
 
@@ -123,8 +134,12 @@ func reset_feel() -> void:
 	_doom_t = 0.0
 	sinking = false
 	sink_t = 0.0
+	coat = 0.0
+	tint = 0.0
+	melt = 0.0
 	if _water_mat:
 		_water_mat.set_shader_parameter("active", false)
+	_apply_material()
 	_sink_fx_done = 0
 	airborne = false
 	flying_long = false
@@ -183,9 +198,45 @@ func on_doomed() -> void:
 	_doom_t = 0.35
 
 
+## The map's liquid and what it does to this material (empty react = the plain look)
+func set_biome(react: Dictionary, coat_tex: Texture2D, slow: float) -> void:
+	biome_react = react
+	sink_slow = maxf(1.0, slow)
+	if _water_mat:
+		_water_mat.set_shader_parameter("coat_tex", coat_tex)
+		_water_mat.set_shader_parameter("use_coat", coat_tex != null)
+		if not react.is_empty():
+			_water_mat.set_shader_parameter("tint_color", react["tint"])
+	coat = 0.0
+	tint = 0.0
+	melt = 0.0
+	_apply_material()
+
+
+## One touch of the liquid: the material takes a little more of it (presentation only)
+func biome_touch() -> void:
+	if biome_react.is_empty():
+		return
+	coat = minf(float(biome_react["coat_max"]), coat + float(biome_react["coat"]))
+	tint = minf(float(biome_react["tint_max"]), tint + float(biome_react["tint_step"]))
+	melt = minf(float(biome_react["melt_max"]), melt + float(biome_react["melt"]))
+	_apply_material()
+
+
+func _apply_material() -> void:
+	if _water_mat == null:
+		return
+	_water_mat.set_shader_parameter("coat_amount", coat)
+	_water_mat.set_shader_parameter("tint_amount", tint)
+	_water_mat.set_shader_parameter("glow", float(biome_react.get("glow", 0.0)) if not biome_react.is_empty() else 0.0)
+
+
 func on_sink() -> void:
 	sinking = true
 	sink_t = 0.0
+	_coat_at_sink = coat
+	_tint_at_sink = tint
+	_melt_at_sink = melt
 	_sink_fx_done = 0
 	_d = Vector2.ZERO
 	_dv = Vector2.ZERO
@@ -319,7 +370,15 @@ func _update_idle() -> void:
 ## forward) the same for all; this adds the drawn motion on top.
 func _update_sink(delta: float) -> void:
 	sink_t += delta
-	var t := sink_t
+	var t := sink_t / sink_slow
+	if not biome_react.is_empty():
+		# The liquid takes it over while it goes down: red-hot, charred, frozen, melting...
+		var k := clampf(sink_t / 0.9, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		coat = lerpf(_coat_at_sink, maxf(_coat_at_sink, float(biome_react["sink_coat"])), k)
+		tint = lerpf(_tint_at_sink, maxf(_tint_at_sink, float(biome_react["sink_tint"])), k)
+		melt = lerpf(_melt_at_sink, maxf(_melt_at_sink, float(biome_react["sink_melt"])), k)
+		_apply_material()
 	# Drawn under the water's surface by the underwater shader: hold the drawing above the water
 	z_index = 3
 	var x0 := 0.0
@@ -474,7 +533,11 @@ func _draw() -> void:
 	var rect := Rect2(-ds / 2.0, -ds / 2.0, ds, ds)
 	# The offset is in world space; the node itself may be pitched along its path
 	var off := vis_offset.rotated(-rotation)
-	draw_set_transform(off, _rot, _scale)
+	if melt > 0.0:
+		# Soft things droop: wider and lower, sagging toward the liquid
+		draw_set_transform(off + Vector2(0, ds * 0.28 * melt).rotated(-rotation), _rot, _scale * Vector2(1.0 + 0.55 * melt, 1.0 - melt))
+	else:
+		draw_set_transform(off, _rot, _scale)
 	var col := Color(1, 1, 1, _alpha)
 	if _glow > 0.0:
 		col = Color(1.0 + 0.35 * _glow, 1.0 + 0.3 * _glow, 1.0 + 0.2 * _glow, _alpha)

@@ -1,0 +1,518 @@
+extends Node2D
+## One map's own effects (art packs 15-22, settings in scripts/biomes.gd): the liquid's splash,
+## skip marks, rings, drops, hop trail, flight trail, launch, PERFECT burst, EARLY/LATE bits,
+## sinking, what the liquid does to each material, floating bits on the surface and the moving
+## background props (smoke, lava bombs, fountains, embers...).
+##
+## main.gd asks it first; when the map has no pack (active == false) every call returns false or
+## null and the game uses the shared effects. Purely presentational: it never touches the game.
+
+const Art := preload("res://scripts/art.gd")
+const Biomes := preload("res://scripts/biomes.gd")
+
+const WATER_Y := 0.0
+## Art pixels to world units (1080 px wide art fills the 720 unit wide view)
+const PX := 720.0 / 1080.0
+const CELLS := 4
+
+var theme_id := ""
+var prof: Dictionary = {}
+var active := false
+var tex: Dictionary = {}
+var cam: Camera2D
+## The map's far and mid scenery layers (the moving props live in them, so they scroll and fade along)
+var far_layer: Node2D
+var mid_layer: Node2D
+
+var _rng := RandomNumberGenerator.new()
+var _t := 0.0
+var _floaters: Array = []
+var _next_floater_x := -INF
+var _amb_timers: Array = []
+
+const NAMES := ["splash", "mark", "ring", "perfect_ring", "drops", "trail", "fly", "launch", "perfect",
+	"perfect_bits", "slip_bits", "sink", "sink_bits", "react_rock", "react_gem", "react_food", "react_toy"]
+
+
+func setup(id: String, layers: Array, camera: Camera2D) -> void:
+	theme_id = id
+	cam = camera
+	prof = Biomes.profile(id)
+	tex.clear()
+	for n in NAMES:
+		tex[n] = Art.tex("fx_%s_%s" % [id, n])
+	tex["coat"] = Art.tex("coat_" + id)
+	tex["surface"] = Art.tex("liq_%s_surface" % id)
+	tex["floaters"] = Art.tex("liq_%s_floaters" % id)
+	for i in range(1, 5):
+		tex["amb_%d" % i] = Art.tex("amb_%s_%d" % [id, i])
+	active = not prof.is_empty() and tex["splash"] != null
+	far_layer = layers[0] if layers.size() > 0 else null
+	mid_layer = layers[1] if layers.size() > 1 else null
+	_amb_timers.clear()
+	for a in prof.get("ambient", []):
+		_amb_timers.append(_rng.randf_range(0.2, float(a["every"][0])))
+	z_index = 1
+
+
+func t(name: String) -> Texture2D:
+	return tex.get(name) if active else null
+
+
+## Liquid settings for the water shader (empty when the map keeps the classic water)
+func apply_water(wm: ShaderMaterial) -> void:
+	if not active:
+		return
+	wm.set_shader_parameter("wave_speed", float(prof["wave_speed"]))
+	wm.set_shader_parameter("wave_len", float(prof["wave_len"]))
+	wm.set_shader_parameter("wave_amp", float(prof["wave_amp"]))
+	wm.set_shader_parameter("tex_speed", float(prof["tex_speed"]))
+	var st: Texture2D = tex["surface"]
+	if st:
+		wm.set_shader_parameter("surface_tex", st)
+		wm.set_shader_parameter("use_surface", true)
+		wm.set_shader_parameter("surface_size", Vector2(st.get_width(), st.get_height()) * PX)
+		wm.set_shader_parameter("surface_line", 24.0 * PX)
+
+
+const HAZE_SHADER := """
+shader_type canvas_item;
+uniform vec4 haze : source_color;
+uniform float amount = 0.0;
+void fragment() {
+	COLOR.rgb = mix(COLOR.rgb, haze.rgb, amount);
+}
+"""
+
+
+## Pushes the shore layer back with a haze in the map's air color (readability of creatures)
+func apply_layers() -> void:
+	if not active or not prof.has("mid_haze") or not is_instance_valid(mid_layer) or mid_layer.get_child_count() == 0:
+		return
+	var sh := Shader.new()
+	sh.code = HAZE_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	var hz: Array = prof["mid_haze"]
+	m.set_shader_parameter("haze", hz[0])
+	m.set_shader_parameter("amount", float(hz[1]))
+	(mid_layer.get_child(0) as CanvasItem).material = m
+
+
+# ----------------------------------------------------------------- skip
+
+## The liquid's own splash (replaces the classic one). lean: 1 ahead (EARLY), -1 behind (LATE)
+func splash(at: Vector2, strength: float, drops_k := 1.0) -> bool:
+	if not active:
+		return false
+	var sc := (0.42 * strength + 0.18) * 0.62 * float(prof["splash_k"])
+	var spr := Sprite2D.new()
+	spr.texture = tex["splash"]
+	spr.hframes = 8
+	spr.scale = Vector2(sc, sc)
+	# Contact point of each frame: (256, 400)
+	spr.position = at + Vector2(0, -(400.0 - 256.0) * sc)
+	spr.z_index = 4
+	add_child(spr)
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "frame", 7, 0.42)
+	tw.tween_callback(spr.queue_free)
+	var d: Array = prof["drops"]
+	_burst(tex["drops"], at + Vector2(0, -6), maxi(2, int((8 + 12 * strength) * drops_k * float(d[0]))),
+			Vector2(0.15, -1.0), 38.0, 150.0 * float(d[1]), (300.0 * strength + 140.0) * float(d[1]),
+			-160.0 if bool(prof["float_up"]) else float(d[2]), float(d[3]), 0.2, 0.32)
+	return true
+
+
+## The mark a skip leaves on the surface (a cooling crater, a crack star...)
+func mark(at: Vector2, strength: float) -> void:
+	var mt := t("mark")
+	if mt == null:
+		return
+	var sc := 0.27 * (0.75 + 0.35 * strength)
+	var spr := Sprite2D.new()
+	spr.texture = mt
+	spr.scale = Vector2(sc, sc)
+	# Surface line of the art: y = 160 of 256
+	spr.position = at + Vector2(0, -(160.0 - 128.0) * sc + 2.0)
+	add_child(spr)
+	var life := float(prof["mark_time"])
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "modulate", Color(prof["mark_cool"]).lightened(0.25), life * 0.6).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(spr, "scale", Vector2(sc * 0.92, sc * 0.85), life)
+	tw.tween_property(spr, "modulate:a", 0.0, life * 0.4)
+	tw.tween_callback(spr.queue_free)
+
+
+func ring_tex() -> Texture2D:
+	return t("ring")
+
+
+func ring_flat() -> float:
+	return float(prof.get("ring_flat", 1.0))
+
+
+## The special ring under a PERFECT skip
+func perfect_ring(at: Vector2) -> void:
+	var rt := t("perfect_ring")
+	if rt == null:
+		return
+	var f := ring_flat()
+	var spr := Sprite2D.new()
+	spr.texture = rt
+	spr.position = at + Vector2(0, 3)
+	spr.scale = Vector2(0.05, 0.05 * f)
+	add_child(spr)
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "scale", Vector2(0.42, 0.42 * f), 0.75).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.75).set_ease(Tween.EASE_IN)
+	tw.tween_callback(spr.queue_free)
+
+
+# ----------------------------------------------------------------- air
+
+## One bit of the hop trail (embers, snowflakes, sprinkles...) shed by the stone in the air
+func trail_bit(at: Vector2, vel: Vector2) -> void:
+	var tt := t("trail")
+	if tt == null:
+		return
+	var spr := Sprite2D.new()
+	spr.texture = tt
+	spr.hframes = CELLS
+	spr.frame = _rng.randi_range(0, CELLS - 1)
+	var s := _rng.randf_range(0.14, 0.24)
+	spr.scale = Vector2(s, s)
+	spr.rotation = _rng.randf_range(-PI, PI)
+	spr.position = at + Vector2(_rng.randf_range(-8, 8), _rng.randf_range(-8, 8))
+	spr.z_index = 3
+	add_child(spr)
+	var life := _rng.randf_range(0.35, 0.6)
+	var drift := Vector2(-vel.x * 0.05, _rng.randf_range(-40.0, -15.0))
+	var tw := spr.create_tween().set_parallel(true)
+	tw.tween_property(spr, "position", spr.position + drift, life)
+	tw.tween_property(spr, "scale", Vector2(s, s) * 0.4, life).set_ease(Tween.EASE_IN)
+	tw.tween_property(spr, "modulate:a", 0.0, life).set_ease(Tween.EASE_IN)
+	tw.tween_property(spr, "rotation", spr.rotation + _rng.randf_range(-2.0, 2.0), life)
+	tw.chain().tween_callback(spr.queue_free)
+
+
+## The long flight starts: a burst off the surface
+func launch(at: Vector2) -> void:
+	var lt := t("launch")
+	if lt == null:
+		return
+	var spr := Sprite2D.new()
+	spr.texture = lt
+	# Surface line of the art: y = 420
+	spr.offset = Vector2(0, -(420.0 - 256.0))
+	spr.position = at
+	spr.scale = Vector2(0.12, 0.12)
+	spr.z_index = 4
+	add_child(spr)
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "scale", Vector2(0.48, 0.48), 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(spr.queue_free)
+	_burst(tex["perfect_bits"], at + Vector2(0, -20), 12, Vector2(0, -1), 70.0, 260.0, 520.0, 900.0, 0.8, 0.2, 0.34)
+
+
+# ----------------------------------------------------------------- grades
+
+## Celebration bits on a PERFECT (replaces the shared gold sparkles)
+func perfect_bits(at: Vector2) -> bool:
+	if t("perfect_bits") == null:
+		return false
+	_burst(tex["perfect_bits"], at + Vector2(0, -20), 10, Vector2(0, -1), 75.0, 170.0, 360.0, 520.0, 0.65, 0.18, 0.3)
+	return true
+
+
+## A puff of the map's material on an EARLY or LATE tap, tinted with the grade's color
+func slip_bits(at: Vector2, color: Color) -> void:
+	if t("slip_bits") == null:
+		return
+	_burst(tex["slip_bits"], at + Vector2(0, -12), 6, Vector2(0, -1), 60.0, 70.0, 170.0, -40.0, 0.7, 0.16, 0.28,
+			color.lerp(Color.WHITE, 0.35))
+
+
+## What touching the liquid shakes off this material (smoke from food, red-hot chips from rock...)
+func react_bits(at: Vector2, material: String, n: int) -> void:
+	var rt := t("react_" + material)
+	if rt == null or n <= 0:
+		return
+	_burst(rt, at + Vector2(0, -14), n, Vector2(0, -1), 55.0, 90.0, 220.0, 380.0, 0.75, 0.16, 0.27)
+
+
+# ----------------------------------------------------------------- sinking
+
+func sink(at: Vector2, material: String) -> bool:
+	if not active:
+		return false
+	var st: Texture2D = tex["sink"]
+	if st:
+		var sc := 0.42
+		var spr := Sprite2D.new()
+		spr.texture = st
+		spr.hframes = 8
+		spr.scale = Vector2(sc, sc)
+		# Surface line of each frame: y = 300
+		spr.position = at + Vector2(0, -(300.0 - 256.0) * sc)
+		spr.z_index = 4
+		add_child(spr)
+		var tw := spr.create_tween()
+		tw.tween_property(spr, "frame", 7, 1.2)
+		tw.tween_property(spr, "modulate:a", 0.0, 0.3)
+		tw.tween_callback(spr.queue_free)
+	var sb: Texture2D = tex["sink_bits"]
+	for k in [0.15, 0.55, 0.95]:
+		get_tree().create_timer(k).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				_burst(sb, at + Vector2(0, -6), 3, Vector2(0, -1), 40.0, 40.0, 120.0, -60.0, 1.1, 0.16, 0.28))
+	var react: Dictionary = prof["react"].get(material, {})
+	var n := int(react.get("bits", 0))
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(self):
+			react_bits(at, material, n + 2))
+	return true
+
+
+# ----------------------------------------------------------------- particles
+
+func _burst(sheet: Texture2D, at: Vector2, n: int, dir: Vector2, spread: float, vmin: float, vmax: float,
+		gravity: float, life: float, smin: float, smax: float, color := Color.WHITE) -> void:
+	if sheet == null or n <= 0:
+		return
+	var p := CPUParticles2D.new()
+	p.position = at
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.local_coords = false
+	p.z_index = 5
+	p.amount = n
+	p.texture = sheet
+	var mat := CanvasItemMaterial.new()
+	mat.particles_animation = true
+	mat.particles_anim_h_frames = CELLS
+	mat.particles_anim_v_frames = 1
+	mat.particles_anim_loop = false
+	p.material = mat
+	p.anim_offset_min = 0.0
+	p.anim_offset_max = 1.0
+	p.lifetime = life
+	p.direction = dir
+	p.spread = spread
+	p.initial_velocity_min = vmin
+	p.initial_velocity_max = vmax
+	p.gravity = Vector2(0, gravity)
+	p.damping_min = 20.0
+	p.damping_max = 60.0
+	p.angular_velocity_min = -200.0
+	p.angular_velocity_max = 200.0
+	p.scale_amount_min = smin
+	p.scale_amount_max = smax
+	p.color = color
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	fade.add_point(0.65, Color(1, 1, 1, 1))
+	p.color_ramp = fade
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(life + 0.5).timeout.connect(p.queue_free)
+
+
+# ----------------------------------------------------------------- living scenery
+
+func _process(delta: float) -> void:
+	if not active:
+		return
+	_t += delta
+	_update_floaters(delta)
+	_update_ambient(delta)
+
+
+func _view() -> Vector2:
+	if cam == null:
+		return Vector2(-400, 1200)
+	var half := 360.0 / maxf(0.1, cam.zoom.x) + 160.0
+	return Vector2(cam.position.x - half, cam.position.x + half)
+
+
+## Small things drifting on the surface (crust plates, pumice, bubbles that pop)
+func _update_floaters(delta: float) -> void:
+	var ft: Texture2D = tex["floaters"]
+	if ft == null:
+		return
+	var v := _view()
+	var gap: Array = prof["floater_gap"]
+	if _next_floater_x < v.x:
+		_next_floater_x = v.x + _rng.randf_range(0.0, float(gap[0]))
+	while _next_floater_x < v.y:
+		_spawn_floater(_next_floater_x)
+		_next_floater_x += _rng.randf_range(float(gap[0]), float(gap[1]))
+	var drift := float(prof["floater_drift"])
+	for f in _floaters.duplicate():
+		var spr: Sprite2D = f["node"]
+		if not is_instance_valid(spr):
+			_floaters.erase(f)
+			continue
+		f["x"] += drift * delta
+		var bob := sin(_t * 1.3 + float(f["ph"])) * 2.0
+		spr.position = Vector2(float(f["x"]), WATER_Y - (190.0 - 128.0) * spr.scale.y + bob + 3.0)
+		spr.rotation = sin(_t * 0.9 + float(f["ph"])) * 0.05
+		if f.has("pop") and not f.has("popped"):
+			f["pop"] -= delta
+			if f["pop"] <= 0.0:
+				f["popped"] = true
+				_pop_bubble(spr)
+				_floaters.erase(f)
+				continue
+		if spr.position.x < v.x - 200.0:
+			spr.queue_free()
+			_floaters.erase(f)
+
+
+func _spawn_floater(x: float) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = tex["floaters"]
+	spr.hframes = CELLS
+	var bubble := int(prof.get("bubble_cell", -1))
+	spr.frame = _rng.randi_range(0, CELLS - 1)
+	var s := _rng.randf_range(0.42, 0.6)
+	spr.scale = Vector2(s, s)
+	spr.flip_h = _rng.randf() < 0.5
+	spr.z_index = -1
+	add_child(spr)
+	var f := {"node": spr, "x": x, "ph": _rng.randf_range(0.0, TAU)}
+	if spr.frame == bubble:
+		# A bubble swells up and pops after a moment
+		f["pop"] = _rng.randf_range(1.2, 3.5)
+		spr.scale = Vector2(s, s) * 0.3
+		spr.create_tween().tween_property(spr, "scale", Vector2(s, s), 0.8).set_ease(Tween.EASE_OUT)
+	_floaters.append(f)
+
+
+func _pop_bubble(spr: Sprite2D) -> void:
+	var at := Vector2(spr.position.x, WATER_Y - 8.0)
+	var tw := spr.create_tween().set_parallel(true)
+	tw.tween_property(spr, "scale", spr.scale * 1.35, 0.12)
+	tw.tween_property(spr, "modulate:a", 0.0, 0.12)
+	tw.chain().tween_callback(spr.queue_free)
+	_burst(tex["sink_bits"], at, 3, Vector2(0, -1), 30.0, 30.0, 90.0, -50.0, 1.0, 0.12, 0.22)
+
+
+## Background props, each one animated by its mode (see biomes.gd "ambient")
+func _update_ambient(delta: float) -> void:
+	var list: Array = prof.get("ambient", [])
+	for i in list.size():
+		_amb_timers[i] -= delta
+		if _amb_timers[i] > 0.0:
+			continue
+		var a: Dictionary = list[i]
+		_amb_timers[i] = _rng.randf_range(float(a["every"][0]), float(a["every"][1]))
+		var at: Texture2D = tex.get("amb_%d" % int(a["n"]))
+		var layer := far_layer if String(a["layer"]) == "far" else mid_layer
+		if at == null or not is_instance_valid(layer) or layer.get_child_count() == 0:
+			continue
+		match String(a["mode"]):
+			"rise":
+				_amb_rise(layer, at, a)
+			"toss":
+				_amb_toss(layer, at, a)
+			"spurt":
+				_amb_spurt(layer, at, a)
+			"drift":
+				_amb_drift(layer, at, a)
+
+
+## A point of the layer's art (art pixels) in the layer's own space
+func _layer_point(layer: Node2D, art_px: Vector2) -> Vector2:
+	var spr := layer.get_child(0) as Sprite2D
+	return spr.position + art_px * spr.scale
+
+
+func _pick_at(layer: Node2D, a: Dictionary) -> Vector2:
+	var pts: Array = a.get("at", [])
+	if pts.is_empty():
+		return Vector2(_rng.randf_range(0.0, 720.0), WATER_Y - _rng.randf_range(40.0, 120.0))
+	var p: Array = pts[_rng.randi_range(0, pts.size() - 1)]
+	return _layer_point(layer, Vector2(float(p[0]), float(p[1])))
+
+
+## Smoke puffs: rise from a point, grow and fade
+func _amb_rise(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = at
+	var sc: Array = a["scale"]
+	spr.scale = Vector2.ONE * float(sc[0])
+	spr.position = _pick_at(layer, a)
+	spr.modulate.a = 0.0
+	layer.add_child(spr)
+	var life := float(a["life"])
+	var tw := spr.create_tween().set_parallel(true)
+	tw.tween_property(spr, "position", spr.position + Vector2(float(a["drift"]) * _rng.randf_range(0.7, 1.3), -float(a["rise"])), life).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "scale", Vector2.ONE * float(sc[1]) * _rng.randf_range(0.85, 1.15), life).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "rotation", _rng.randf_range(-0.3, 0.3), life)
+	tw.tween_property(spr, "modulate:a", 0.85, life * 0.2)
+	tw.tween_property(spr, "modulate:a", 0.0, life * 0.5).set_delay(life * 0.5)
+	tw.chain().tween_callback(spr.queue_free)
+
+
+## Lava bombs: tossed in an arc from a crater, spinning
+func _amb_toss(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = at
+	var s := float(a["scale"])
+	spr.scale = Vector2(s, s)
+	var from := _pick_at(layer, a)
+	var dist: Array = a["dist"]
+	var dx := _rng.randf_range(float(dist[0]), float(dist[1]))
+	var h := float(a["height"]) * _rng.randf_range(0.7, 1.2)
+	var land := from.y + 90.0
+	spr.position = from
+	spr.flip_h = dx < 0.0
+	layer.add_child(spr)
+	var life := float(a["life"])
+	var tw := spr.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		spr.position = Vector2(from.x + dx * u, lerpf(from.y, land, u) - 4.0 * h * u * (1.0 - u))
+		spr.rotation = (dx / 150.0) * u * 3.0, 0.0, 1.0, life)
+	tw.parallel().tween_property(spr, "modulate:a", 0.0, life * 0.25).set_delay(life * 0.75)
+	tw.tween_callback(spr.queue_free)
+
+
+## Fountains: shoot up from the liquid's far edge and fall back
+func _amb_spurt(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = at
+	spr.centered = false
+	spr.offset = Vector2(-256.0, -512.0)
+	var s := float(a["scale"]) * _rng.randf_range(0.75, 1.15)
+	spr.position = Vector2(_rng.randf_range(0.0, 720.0), WATER_Y + 4.0)
+	spr.scale = Vector2(s * 0.8, 0.0)
+	layer.add_child(spr)
+	var life := float(a["life"])
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "scale", Vector2(s, s * 1.05), life * 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "scale", Vector2(s * 0.9, s * 0.9), life * 0.25)
+	tw.tween_property(spr, "scale", Vector2(s * 0.6, 0.0), life * 0.4).set_ease(Tween.EASE_IN)
+	tw.tween_callback(spr.queue_free)
+
+
+## Embers and sparks: drift up in loops and fade
+func _amb_drift(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = at
+	var s := float(a["scale"]) * _rng.randf_range(0.6, 1.3)
+	spr.scale = Vector2(s, s)
+	var from := Vector2(_rng.randf_range(0.0, 720.0), WATER_Y - _rng.randf_range(60.0, 200.0))
+	spr.position = from
+	spr.modulate.a = 0.0
+	layer.add_child(spr)
+	var life := float(a["life"]) * _rng.randf_range(0.8, 1.2)
+	var rise := float(a["rise"])
+	var ph := _rng.randf_range(0.0, TAU)
+	var tw := spr.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		spr.position = from + Vector2(sin(u * 6.0 + ph) * 26.0, -rise * u)
+		spr.modulate.a = minf(1.0, u * 6.0) * (1.0 - smoothstep(0.6, 1.0, u)), 0.0, 1.0, life)
+	tw.tween_callback(spr.queue_free)

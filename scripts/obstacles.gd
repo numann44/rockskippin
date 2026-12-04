@@ -73,6 +73,16 @@ const ALL := {
 	"obs_astro_cat": {"kind": "quick", "scale": 0.8, "hang": false},
 	"obs_cream_cloud": {"kind": "quick", "scale": 0.85, "hang": false},
 	"obs_wrapper_plane": {"kind": "quick", "scale": 0.8, "hang": false},
+	# Art packs 15-22: creatures native to each map, with a second idle frame (<id>_idle2)
+	# Lava Volcano (pack 15)
+	"obs_magma_blob": {"kind": "long", "fallback": "obstacle_lava_rock"},
+	"obs_basalt_trio": {"kind": "long", "fallback": "obstacle_lava_rock"},
+	"obs_lava_serpent": {"kind": "long", "fallback": "obstacle_lava_rock"},
+	"obs_pumice_toad": {"kind": "long", "fallback": "obstacle_lava_rock"},
+	"obs_flame_wisp": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_ember_dragonling": {"kind": "quick", "scale": 0.85, "hang": false},
+	"obs_smoke_puffling": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_cinder_hummingbird": {"kind": "quick", "scale": 0.7, "hang": false},
 }
 
 ## Alpha bounding box of the older obstacle art (512x512): left, top, right, bottom
@@ -96,8 +106,10 @@ const BY_THEME := {
 		["obs_dragonflies", "obs_kingfisher", "obs_firefly", "obs_heron"]],
 	"frozen_lake": [["obs_seal_floe", "obs_rowboat"],
 		["obs_snow_sprites", "obs_owl_flight", "obs_puffin"]],
-	"lava_volcano": [["obs_magma_tortoise", "obs_salamander_rock"],
-		["obs_cinder_moths", "obs_ember_bat_flight", "obs_phoenix_chick"]],
+	# Pack 15: only creatures native to the volcano (the tortoise and the bat were lake animals in costume)
+	"lava_volcano": [["obs_magma_blob", "obs_basalt_trio", "obs_lava_serpent", "obs_pumice_toad", "obs_salamander_rock"],
+		["obs_flame_wisp", "obs_ember_dragonling", "obs_smoke_puffling", "obs_cinder_hummingbird",
+		"obs_cinder_moths", "obs_phoenix_chick"]],
 	"candy_land": [["obs_gummy_donut", "obs_cupcake_boat"],
 		["obs_candy_bees", "obs_gummy_balloons", "obs_bonbon_butterfly"]],
 	"space": [["obs_asteroid_buddy", "obs_astro_duck"],
