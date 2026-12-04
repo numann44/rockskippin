@@ -199,6 +199,149 @@ const PROFILES := {
 				"sink_coat": 1.0, "sink_tint": 0.7, "sink_melt": 0.0},
 		},
 	},
+	"space": {
+		# Weightless: the stone pushes off the goo and glowing drops float up and away slowly
+		"slip": {"puffs": 3, "drops": 5, "lean": 0.6, "rise": 0.8, "speed": [90.0, 170.0], "gravity": 120.0,
+			"spread": 30.0, "life": 0.9},
+		# Nebula goo: slow, wide, dreamy waves; drops drift up instead of falling
+		"wave_speed": 0.5, "wave_len": 1.6, "wave_amp": 0.7, "tex_speed": 3.0,
+		"splash_k": 1.0,
+		"drops": [0.7, 0.6, 250.0, 1.1],
+		"float_up": true,
+		"mark_time": 2.0, "mark_cool": Color("#a58bbd"),
+		"ring_flat": 0.3,
+		# Pack 19: four small goo bubbles that swell and pop
+		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.75, "bubble_life": [1.0, 2.6],
+		"floater_gap": [220.0, 420.0], "floater_drift": -5.0,
+		"sink_slow": 1.4,
+		"ambient": [
+			# Stars twinkle in place; a comet, the satellite and the UFO pass low over the far planets
+			# (never a drifting cloud over the painted sky)
+			{"n": 3, "layer": "far", "mode": "twinkle", "every": [0.8, 1.6], "scale": [0.03, 0.06], "y": [-520.0, -330.0], "life": 1.6},
+			{"n": 1, "layer": "far", "mode": "cross", "every": [9.0, 15.0], "scale": 0.1, "life": 7.0, "y": [-420.0, -330.0]},
+			{"n": 2, "layer": "far", "mode": "cross", "every": [14.0, 22.0], "scale": 0.1, "life": 22.0, "y": [-380.0, -300.0], "bob": 4.0},
+			{"n": 4, "layer": "far", "mode": "cross", "every": [18.0, 30.0], "scale": 0.09, "life": 6.0, "y": [-300.0, -240.0], "bob": 3.0},
+		],
+		"react": {
+			"rock": {"coat": 0.15, "coat_max": 0.5, "tint": Color("#c9b3ff"), "tint_step": 0.08, "tint_max": 0.25,
+				"glow": 0.6, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.70, "sink_tint": 0.45, "sink_melt": 0.0},
+			"gem": {"coat": 0.1, "coat_max": 0.4, "tint": Color("#e0d4ff"), "tint_step": 0.12, "tint_max": 0.4,
+				"glow": 1.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.60, "sink_tint": 0.60, "sink_melt": 0.0},
+			"food": {"coat": 0.15, "coat_max": 0.5, "tint": Color("#b9a3e8"), "tint_step": 0.1, "tint_max": 0.3,
+				"glow": 0.3, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.70, "sink_tint": 0.50, "sink_melt": 0.0},
+			"toy": {"coat": 0.15, "coat_max": 0.5, "tint": Color("#c9b3ff"), "tint_step": 0.08, "tint_max": 0.25,
+				"glow": 0.4, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.70, "sink_tint": 0.45, "sink_melt": 0.0},
+		},
+	},
+	"swamp": {
+		# A heavy bog plop: a dull glug and a few murky drops that drop back fast
+		"slip": {"puffs": 3, "drops": 4, "lean": 0.5, "rise": 0.9, "speed": [110.0, 200.0], "gravity": 1700.0,
+			"spread": 24.0, "life": 0.55},
+		# Thick bog water: slow heavy swells, murky drops
+		"wave_speed": 0.5, "wave_len": 1.6, "wave_amp": 0.75, "tex_speed": 3.0,
+		"splash_k": 1.0,
+		"drops": [0.7, 0.8, 1800.0, 0.6],
+		"float_up": false,
+		"mark_time": 2.0, "mark_cool": Color("#5d6b45"),
+		"ring_flat": 0.28,
+		# Pack 20: four small bog bubbles that swell and pop
+		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.75, "bubble_life": [1.0, 2.6],
+		"floater_gap": [200.0, 400.0], "floater_drift": -4.0,
+		"sink_slow": 1.4,
+		"ambient": [
+			# Fireflies glow over the bank. (No drifting mist or gas clouds: the far art has its fog
+			# painted in, and anything cloud-like moving across it would slide through it)
+			{"n": 1, "layer": "mid", "mode": "drift", "every": [0.9, 1.8], "scale": 0.035, "life": 7.0, "rise": 160.0},
+		],
+		"react": {
+			"rock": {"coat": 0.2, "coat_max": 0.6, "tint": Color("#6f7d4e"), "tint_step": 0.1, "tint_max": 0.35,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.80, "sink_tint": 0.55, "sink_melt": 0.0},
+			"gem": {"coat": 0.12, "coat_max": 0.45, "tint": Color("#8fa56a"), "tint_step": 0.12, "tint_max": 0.4,
+				"glow": 0.3, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.65, "sink_tint": 0.60, "sink_melt": 0.0},
+			"food": {"coat": 0.22, "coat_max": 0.7, "tint": Color("#5d6b45"), "tint_step": 0.12, "tint_max": 0.45,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.90, "sink_tint": 0.65, "sink_melt": 0.0},
+			"toy": {"coat": 0.18, "coat_max": 0.6, "tint": Color("#6f7d4e"), "tint_step": 0.1, "tint_max": 0.35,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.80, "sink_tint": 0.55, "sink_melt": 0.0},
+		},
+	},
+	"tropical_beach": {
+		# A bright sea spray: foam and drops fly up and sparkle
+		"slip": {"puffs": 3, "drops": 7, "lean": 0.8, "rise": 0.8, "speed": [200.0, 360.0], "gravity": 1300.0,
+			"spread": 22.0, "life": 0.55},
+		# Clear warm sea: lively waves and lots of light drops
+		"wave_speed": 0.9, "wave_len": 1.1, "wave_amp": 0.9, "tex_speed": 6.0,
+		"splash_k": 1.05,
+		"drops": [1.1, 1.05, 1500.0, 0.6],
+		"float_up": false,
+		"mark_time": 1.3, "mark_cool": Color("#e8fbf6"),
+		"ring_flat": 0.32,
+		# Pack 21: four small foam bubbles that swell and pop
+		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.7, "bubble_life": [0.8, 2.0],
+		"floater_gap": [220.0, 420.0], "floater_drift": -8.0,
+		"sink_slow": 1.0,
+		"ambient": [
+			# Sun glints twinkle on the far sea; now and then a seagull flies by over it
+			{"n": 4, "layer": "far", "mode": "twinkle", "every": [0.7, 1.4], "scale": [0.03, 0.055], "y": [-140.0, -40.0], "life": 1.2},
+			{"n": 1, "layer": "far", "mode": "cross", "every": [8.0, 14.0], "scale": 0.08, "life": 12.0, "y": [-330.0, -230.0], "bob": 6.0},
+		],
+		"react": {
+			"rock": {"coat": 0.12, "coat_max": 0.4, "tint": Color("#d8fff6"), "tint_step": 0.06, "tint_max": 0.2,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.60, "sink_tint": 0.40, "sink_melt": 0.0},
+			"gem": {"coat": 0.1, "coat_max": 0.35, "tint": Color("#c8fff4"), "tint_step": 0.1, "tint_max": 0.3,
+				"glow": 0.3, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.55, "sink_tint": 0.50, "sink_melt": 0.0},
+			"food": {"coat": 0.15, "coat_max": 0.5, "tint": Color("#e8fbf6"), "tint_step": 0.08, "tint_max": 0.25,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.70, "sink_tint": 0.45, "sink_melt": 0.0},
+			"toy": {"coat": 0.12, "coat_max": 0.4, "tint": Color("#d8fff6"), "tint_step": 0.06, "tint_max": 0.2,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.60, "sink_tint": 0.40, "sink_melt": 0.0},
+		},
+	},
+	"lake_morning": {
+		# The quality bar: a clean light splash, drops thrown along the skip
+		"slip": {"puffs": 3, "drops": 6, "lean": 0.8, "rise": 0.7, "speed": [180.0, 320.0], "gravity": 1400.0,
+			"spread": 20.0, "life": 0.5},
+		# Calm clear lake water
+		"wave_speed": 0.75, "wave_len": 1.2, "wave_amp": 0.7, "tex_speed": 4.5,
+		"splash_k": 1.0,
+		"drops": [1.0, 1.0, 1500.0, 0.6],
+		"float_up": false,
+		"mark_time": 1.4, "mark_cool": Color("#e6f4f2"),
+		"ring_flat": 0.3,
+		# Pack 22: four small water bubbles that swell and pop
+		"all_bubbles": true, "floater_scale": [0.4, 0.5], "floater_alpha": 0.65, "bubble_life": [0.8, 2.2],
+		"floater_gap": [240.0, 460.0], "floater_drift": -6.0,
+		"sink_slow": 1.0,
+		"ambient": [
+			# Swallows fly by over the far forest; a leaf drifts down now and then
+			{"n": 1, "layer": "far", "mode": "cross", "every": [7.0, 13.0], "scale": 0.06, "life": 9.0, "y": [-360.0, -250.0], "bob": 8.0},
+			{"n": 3, "layer": "mid", "mode": "fall", "every": [5.0, 9.0], "scale": [0.04, 0.06], "life": 10.0},
+		],
+		"react": {
+			"rock": {"coat": 0.1, "coat_max": 0.35, "tint": Color("#e6f4f2"), "tint_step": 0.05, "tint_max": 0.15,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.55, "sink_tint": 0.35, "sink_melt": 0.0},
+			"gem": {"coat": 0.08, "coat_max": 0.3, "tint": Color("#dff3ff"), "tint_step": 0.08, "tint_max": 0.25,
+				"glow": 0.2, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.50, "sink_tint": 0.45, "sink_melt": 0.0},
+			"food": {"coat": 0.15, "coat_max": 0.5, "tint": Color("#e6f4f2"), "tint_step": 0.08, "tint_max": 0.25,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.70, "sink_tint": 0.45, "sink_melt": 0.0},
+			"toy": {"coat": 0.1, "coat_max": 0.35, "tint": Color("#e6f4f2"), "tint_step": 0.05, "tint_max": 0.15,
+				"glow": 0.0, "melt": 0.0, "melt_max": 0.0, "bits": 3,
+				"sink_coat": 0.55, "sink_tint": 0.35, "sink_melt": 0.0},
+		},
+	},
 }
 
 

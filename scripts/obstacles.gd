@@ -110,6 +110,38 @@ const ALL := {
 	"obs_cream_puff_ghost": {"kind": "quick", "scale": 0.8, "hang": false},
 	"obs_steam_puff_chef": {"kind": "quick", "scale": 0.8, "hang": false},
 	"obs_sugar_drone": {"kind": "quick", "scale": 0.75, "hang": false},
+	# Space (pack 19)
+	"obs_moon_whale": {"kind": "long", "fallback": "obstacle_asteroid"},
+	"obs_planetling": {"kind": "long", "fallback": "obstacle_asteroid"},
+	"obs_satellite_bot": {"kind": "long", "fallback": "obstacle_asteroid"},
+	"obs_star_slug": {"kind": "long", "fallback": "obstacle_asteroid"},
+	"obs_comet_sprite": {"kind": "quick", "scale": 0.75, "hang": false},
+	"obs_rocket_pup": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_space_manta": {"kind": "quick", "scale": 0.85, "hang": false},
+	"obs_jetpack_snail": {"kind": "quick", "scale": 0.75, "hang": false},
+	# Swamp (pack 20)
+	"obs_mossy_gator": {"kind": "long", "fallback": "obstacle_croc"},
+	"obs_frog_choir": {"kind": "long", "fallback": "obstacle_croc"},
+	"obs_bog_peeker": {"kind": "long", "fallback": "obstacle_croc"},
+	"obs_toadstool_raft": {"kind": "long", "fallback": "obstacle_croc"},
+	"obs_will_o_wisp": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_luna_moth": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_spore_puff": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_gliding_frog": {"kind": "quick", "scale": 0.75, "hang": false},
+	# Tropical Beach (pack 21)
+	"obs_dolphin_arc": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_pufferfish": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_manatee_nap": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_flamingo_wade": {"kind": "long", "fallback": "obstacle_rock"},
+	"obs_pelican": {"kind": "quick", "scale": 0.85, "hang": false},
+	"obs_toucan": {"kind": "quick", "scale": 0.8, "hang": false},
+	"obs_hibiscus_butterfly": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_flying_squid": {"kind": "quick", "scale": 0.75, "hang": false},
+	# Morning Lake (pack 22)
+	"obs_swan_pair": {"kind": "long", "fallback": "obstacle_log"},
+	"obs_beaver_float": {"kind": "long", "fallback": "obstacle_log"},
+	"obs_swallow": {"kind": "quick", "scale": 0.7, "hang": false},
+	"obs_butterfly_pair": {"kind": "quick", "scale": 0.75, "hang": false},
 }
 
 ## Alpha bounding box of the older obstacle art (512x512): left, top, right, bottom
@@ -125,12 +157,17 @@ const FALLBACK_BOX := {
 
 ## Which obstacles each map uses: [LONG ids, QUICK ids]
 const BY_THEME := {
-	"lake_morning": [["obs_log", "obs_lilypads", "obs_turtle", "obs_rowboat", "obs_ducks"],
-		["obs_dragonflies", "obs_kingfisher", "obs_dandelion_ride", "obs_bumblebee"]],
-	"tropical_beach": [["obs_log", "obs_turtle", "obs_rowboat", "obs_crab_ring"],
-		["obs_dragonflies", "obs_seagull", "obs_parrot_flight", "obs_flying_fish"]],
-	"swamp": [["obs_log", "obs_lilypads", "obs_turtle", "obs_ducks"],
-		["obs_dragonflies", "obs_kingfisher", "obs_firefly", "obs_heron"]],
+	# Pack 22: the swans and the beaver join the lake's own animals
+	"lake_morning": [["obs_swan_pair", "obs_beaver_float", "obs_log", "obs_lilypads", "obs_turtle", "obs_rowboat", "obs_ducks"],
+		["obs_swallow", "obs_butterfly_pair", "obs_dragonflies", "obs_kingfisher", "obs_dandelion_ride", "obs_bumblebee"]],
+	# Pack 21: sea creatures; the lake log, rowboat and dragonflies are gone
+	"tropical_beach": [["obs_dolphin_arc", "obs_pufferfish", "obs_manatee_nap", "obs_flamingo_wade", "obs_turtle", "obs_crab_ring"],
+		["obs_pelican", "obs_toucan", "obs_hibiscus_butterfly", "obs_flying_squid", "obs_seagull", "obs_parrot_flight",
+		"obs_flying_fish"]],
+	# Pack 20: bog creatures; the lake log, lilypads and ducks are gone
+	"swamp": [["obs_mossy_gator", "obs_frog_choir", "obs_bog_peeker", "obs_toadstool_raft", "obs_turtle"],
+		["obs_will_o_wisp", "obs_luna_moth", "obs_spore_puff", "obs_gliding_frog", "obs_firefly", "obs_heron",
+		"obs_dragonflies"]],
 	# Pack 16: the rowboat was a lake boat; the seal, sprites, owl and puffin are native here
 	"frozen_lake": [["obs_narwhal", "obs_penguin_floe", "obs_walrus_nap", "obs_igloo_floe", "obs_seal_floe"],
 		["obs_arctic_tern", "obs_aurora_ray", "obs_frost_fairy", "obs_snow_cloudlet", "obs_snow_sprites",
@@ -143,8 +180,11 @@ const BY_THEME := {
 		"obs_gummy_donut", "obs_cupcake_boat"],
 		["obs_caramel_balloon", "obs_cotton_candy_cloud", "obs_macaron_moth", "obs_peppermint_bird",
 		"obs_candy_bees", "obs_gummy_balloons", "obs_bonbon_butterfly"]],
-	"space": [["obs_asteroid_buddy", "obs_astro_duck"],
-		["obs_mini_ufo", "obs_space_jelly", "obs_astro_cat"]],
+	# Pack 19: space creatures join the asteroid buddy, astro duck, UFO, jelly and cat
+	"space": [["obs_moon_whale", "obs_planetling", "obs_satellite_bot", "obs_star_slug", "obs_asteroid_buddy",
+		"obs_astro_duck"],
+		["obs_comet_sprite", "obs_rocket_pup", "obs_space_manta", "obs_jetpack_snail", "obs_mini_ufo", "obs_space_jelly",
+		"obs_astro_cat"]],
 	# Pack 18: the wafer raft and marshmallow ducks were the lake's rowboat and ducks in costume
 	"chocolate_factory": [["obs_bonbon_sub", "obs_praline_hippo", "obs_toffee_snail", "obs_whisk_robot"],
 		["obs_foil_bird", "obs_cream_puff_ghost", "obs_steam_puff_chef", "obs_sugar_drone",
