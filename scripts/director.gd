@@ -37,7 +37,8 @@ extends RefCounted
 ## relax() (mistakes in a row) drops that and halves the adaptive pressure until the next wave is over.
 ##
 ## Hidden adaptive lever "pressure" (0..1, from adaptive.gd): budget x(1 + PRESSURE_BUDGET * pressure),
-## the gap after events shrinks, and patterns and RUSH are picked more often. It only ever adds.
+## the gap after events shrinks, and patterns and RUSH are picked more often. It only ever adds, and
+## when it drops mid-wave (past the record) its extra budget is taken back at once.
 
 const COST := {"long": 1.0, "quick": 1.0, "gust": 1.0, "pattern": 2.0, "rush": 3.0}
 ## Base pick weights (LONG and QUICK share BREAK_WEIGHT by the tempo's QUICK share)
@@ -132,6 +133,9 @@ var wave_len := WAVE_SLOW
 var first_wave := true
 var budget := 0.0
 var wave_budget_now := 0.0
+## Adaptive pressure and skip count this wave's budget was set with (a later drop trims the budget)
+var wave_pressure := 0.0
+var wave_n := 0
 ## Skips landed so far, and the last skip that had an event running
 var skips := 0
 var last_busy := 0
@@ -161,6 +165,8 @@ func reset() -> void:
 	first_wave = true
 	budget = 0.0
 	wave_budget_now = 0.0
+	wave_pressure = 0.0
+	wave_n = 0
 	skips = 0
 	last_busy = 0
 	last_type = ""
@@ -202,10 +208,14 @@ func eff_pressure(pressure: float) -> float:
 
 
 func wave_budget(n: int, pressure: float) -> float:
+	return _base_budget(n) * (1.0 + PRESSURE_BUDGET * eff_pressure(pressure))
+
+
+func _base_budget(n: int) -> float:
 	var b := minf(BUDGET_MAX, BUDGET_BASE + BUDGET_STEP * n)
 	if teach:
 		b *= TEACH_BUDGET
-	return b * (1.0 + PRESSURE_BUDGET * eff_pressure(pressure))
+	return b
 
 
 func _calm_len() -> int:
@@ -239,6 +249,17 @@ func advance(n: int, base: float, busy: bool, pressure: float) -> void:
 		wave_started = true
 		wave_budget_now = wave_budget(n, pressure)
 		budget = minf(budget, CARRY_MAX) + wave_budget_now
+		wave_pressure = clampf(pressure, 0.0, 1.0)
+		wave_n = n
+	elif pressure < wave_pressure:
+		# The adaptive pressure dropped mid-wave (past the record): take its extra budget back now,
+		# so the extra events end within a skip or two instead of at the end of the wave
+		var cut := _base_budget(wave_n) * PRESSURE_BUDGET * (wave_pressure - maxf(0.0, pressure))
+		if relaxing():
+			cut *= RELAX_KEEP
+		budget = maxf(0.0, budget - cut)
+		wave_budget_now = maxf(0.0, wave_budget_now - cut)
+		wave_pressure = maxf(0.0, pressure)
 		wave_count = {}
 		if speed_pending:
 			# Onboarding: the rest is over, this wave starts with the first SPEED UP

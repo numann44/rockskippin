@@ -1,0 +1,18 @@
+# tests/record_ease_sim.gd -- --runs=3000 --sd=22 --old=<adaptive.gd before this change>
+# 'old' = before the change (x1.5 events from 60-70% of the record, PERFECT window up to -12 ms, rhythm up to 7% faster, more pressure past the record); 'new' = this version.
+# The off lines differ between records because the simulated player tenses up near their own record (choke), not because of the game.
+player timing spread 22 ms, 3000 runs per line, record pressure at its strongest
+system off   record   750 | reach 800:  56.2% | pass record:  60.5% | of those, reach +15%:  84.2%
+system off   record  1000 | reach 800:  62.1% | pass record:  35.3% | of those, reach +15%:  71.5%
+old, on      record   750 | reach 800:  30.1% | pass record:  34.6% | of those, reach +15%:  66.0%
+             skips past the record:  +1: ev x1.32 win -7.6ms spd x0.956  +2: ev x1.24 win -5.7ms spd x0.967  +3: ev x1.19 win -4.6ms spd x0.973  +4: ev x1.23  +5: ev x1.28  +7: ev x1.36  +10: ev x1.41  +13: ev x1.42
+             before the record (event budget):  60%: x1.00 win +0.0ms  70%: x1.04 win -0.9ms  80%: x1.28 win -6.9ms  85%: x1.41 win -9.9ms  90%: x1.49 win -11.7ms  95%: x1.50 win -12.0ms  100%: x1.50 win -12.0ms
+old, on      record  1000 | reach 800:  57.8% | pass record:  14.4% | of those, reach +15%:  49.7%
+             skips past the record:  +1: ev x1.33 win -7.8ms spd x0.954  +2: ev x1.23 win -5.5ms spd x0.968  +3: ev x1.15 win -3.7ms spd x0.979  +4: ev x1.17  +5: ev x1.22  +7: ev x1.31  +10: ev x1.39  +13: ev x1.42
+             before the record (event budget):  60%: x1.00 win +0.0ms  70%: x1.04 win -0.9ms  80%: x1.28 win -6.9ms  85%: x1.41 win -9.9ms  90%: x1.49 win -11.7ms  95%: x1.50 win -12.0ms  100%: x1.50 win -12.0ms
+new, on      record   750 | reach 800:  55.4% | pass record:  60.3% | of those, reach +15%:  84.4%
+             skips past the record:  +1: ev x1.06 win +0.0ms spd x1.000  +2: ev x1.02 win +0.0ms spd x1.000  +3: ev x1.00 win +0.0ms spd x1.000  +4: ev x1.00  +5: ev x1.00  +7: ev x1.00  +10: ev x1.00  +13: ev x1.00
+             before the record (event budget):  60%: x1.00 win +0.0ms  70%: x1.00 win +0.0ms  80%: x1.00 win +0.0ms  85%: x1.00 win +0.0ms  90%: x1.04 win +0.0ms  95%: x1.11 win +0.0ms  100%: x1.15 win +0.0ms
+new, on      record  1000 | reach 800:  62.0% | pass record:  35.8% | of those, reach +15%:  73.1%
+             skips past the record:  +1: ev x1.07 win +0.0ms spd x1.000  +2: ev x1.02 win +0.0ms spd x1.000  +3: ev x1.00 win +0.0ms spd x1.000  +4: ev x1.00  +5: ev x1.00  +7: ev x1.00  +10: ev x1.00  +13: ev x1.00
+             before the record (event budget):  60%: x1.00 win +0.0ms  70%: x1.00 win +0.0ms  80%: x1.00 win +0.0ms  85%: x1.00 win +0.0ms  90%: x1.04 win +0.0ms  95%: x1.11 win +0.0ms  100%: x1.15 win +0.0ms

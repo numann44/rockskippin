@@ -130,23 +130,19 @@ habits) and quietly shapes each run. It is never shown to the player. Every valu
 2. **Target pace**: a plateau confidence (0 to 1, learned from record gains, how cheaply records came and
    records per day) and maturity set the intended runs per record (6 for new players up to 15) and near
    misses per record (3 to 8). The target is never easier than the player's own natural pace.
-3. **Only the difference is applied**: above the target the run gets harder near the record (capped by a
-   pressure that drops with every near miss on that record, never reset by anything else); below it
-   nothing is added. The system never makes a run easier, except for a light warm-up in a brand-new
-   player's first runs (a help for long-overdue records exists but is off, `HELP_MAX = 0`). Maturity (runs, days played, best skips) scales the
-   pressure, so brand-new players get almost none and a light warm-up instead.
-4. **Record pacing**: past the old best the run gets gradually harder along a soft slope. Its strength
-   depends on how cheaply the record is falling (runs and near misses since the last one, records
-   today, recent gains): full at +5% for a cheap record, milder and full only at +25% for a hard-earned
-   one. A cheap record also raises the plateau value, so the next record needs more runs.
-5. **Levers**, eased over a few skips and each hard-capped: PERFECT window (solved from the player's own
-   timing so the PERFECT chance moves by the intended share; ±12 ms at most, never under ±22 ms),
-   EARLY/LATE window (-8% / +12%), rhythm (up to 7% quicker / 6% slower), cue lead time (up to 8%
-   shorter), RUSH (up to 3% quicker), and event pressure for the director: up to x1.5 event budget,
-   1 instead of 2 calm skips after events, patterns and RUSH picked more often (RUSH gap up to 15%
-   shorter), only for players who handle events. The type (QUICK/LONG SKIP, tailwind/headwind)
-   leaning toward what this player survives less often but still fairly, and past the record toward
-   QUICK SKIP (up to 75% of breaks).
+3. **Only the difference is applied**: above the target the run gets a little busier near the record
+   (capped by a pressure that drops with every near miss on that record, never reset by anything
+   else); below it nothing is added. Maturity (runs, days played, best skips) scales it, and it is off
+   for a player's first 5 runs and on a map with no record yet.
+4. **Only close to the record, never past it**: the pressure ramps up from 85% of the record shown on
+   the current map to the record itself, so most of a run plays the same for everyone. Past the record
+   nothing is added: the extra events fade out within 2-3 skips and the director takes the unspent
+   extra budget back at once. Breaking a record is never punished.
+5. **One lever**: event frequency only. At its strongest the event director gets x1.15 event budget
+   and picks patterns and RUSH a little more often; the calm gap after events never shrinks. The record
+   never changes the PERFECT or EARLY/LATE window, the rhythm, the cue lead time, RUSH speed or which
+   event type comes. Only for players who handle events. A brand-new player's first runs get a light
+   warm-up instead (a slightly wider window and slower rhythm, fading with maturity).
 
 All tuning constants are at the top of `adaptive.gd`; `ENABLED = false` turns it all off (for a
 leaderboard or daily challenge). Test runs (`--autoplay*`, `--demo`) leave it off unless
@@ -161,6 +157,15 @@ godot --headless --path . -s tests/adaptive_sim.gd -- --players=400 --runs=150
 ```
 
 `--adaptive=res://tests/adaptive_initial.gd` runs the first, untuned version for comparison.
+
+`tests/record_ease_sim.gd` is a focused check of the record pressure: one player with the pressure at its
+strongest, the chance to reach the same score with two different records, and the levers skip by skip
+after passing the record (`--old=res://path/to/other_adaptive.gd` compares another version). Results of
+the change that softened it are in `tests/sim_results_record_ease.txt`.
+
+```
+godot --headless --path . -s tests/record_ease_sim.gd -- --runs=3000 --sd=22 --target=800 --rec-a=750 --rec-b=1000
+```
 
 ## Project layout
 
