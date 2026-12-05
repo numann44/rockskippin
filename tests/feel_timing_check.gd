@@ -21,6 +21,8 @@ func _initialize() -> void:
 	main.adaptive_rng.seed = 99
 	main.rush.rng.seed = 7
 	main.director.rng.seed = 7
+	# Obstacle picks use the presentation stream; seed it too so runs repeat exactly
+	main.fx_rng.seed = 5
 
 
 func _process(_delta: float) -> bool:

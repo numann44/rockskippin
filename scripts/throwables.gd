@@ -52,6 +52,12 @@ const DEFAULT_FEEL := {
 	"launch": 1.0, "puff": 1.0,
 	# Idle bob on the start screen: amplitude multiplier and speed multiplier
 	"idle": 1.0, "idle_hz": 1.0, "idle_style": "bob",
+	# Air poses (scripts/stone.gd _air_pose): the style of the rise / top / descent / level-out,
+	# how much of it shows on a normal skip (a FLY shows all of it), the spin strip speed in a FLY
+	# (on top of "spin") and the little flourish right after a PERFECT
+	"pose": "skim", "hop_pose": 0.45, "fly_spin": 1.0, "perfect_pose": "nod",
+	# Bits that come out only in a FLY ("" = none), every this many seconds
+	"fly_air_fx": "", "fly_air_every": 0.0,
 	# Trail tint
 	"trail": Color(1, 1, 1),
 	# Particles: name of an art sheet (512x128, 4 cells), count, fallback color, and
@@ -79,6 +85,7 @@ const FEEL := {
 		"trail": Color("#ffffff"),
 	},
 	"stone_pebble_small": {
+		"pose": "zip", "perfect_pose": "pulse",
 		"arc": 0.9, "arc_pow": 1.55, "spin": 1.5, "tilt": 1.2, "wobble": 0.04, "wobble_hz": 4.0,
 		"squash": Vector2(1.2, 0.8), "k": 520.0, "damp": 16.0, "stretch": 0.16,
 		"splash": 0.6, "drops": 0.6, "ripple": 0.65, "rings": 2,
@@ -88,6 +95,7 @@ const FEEL := {
 		"melody": [-5, 0, -2, 3, 0, 5, 3, 7], "chime": 2, "climb": 2,
 	},
 	"stone_heavy": {
+		"pose": "lob", "hop_pose": 0.6, "fly_spin": 0.6, "perfect_pose": "nod",
 		"arc": 0.74, "arc_pow": 1.7, "spin": 0.6, "tilt": 0.6, "wobble": 0.03, "wobble_hz": 1.2,
 		"squash": Vector2(1.15, 0.85), "k": 420.0, "damp": 22.0, "stretch": 0.05,
 		"splash": 1.55, "drops": 1.6, "ripple": 1.35, "rings": 3,
@@ -97,6 +105,7 @@ const FEEL := {
 		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 4,
 	},
 	"stone_heart": {
+		"pose": "petal", "perfect_pose": "pulse",
 		"arc": 1.06, "arc_pow": 2.2, "spin": 0.85, "wobble": 0.1, "wobble_hz": 1.6,
 		"squash": Vector2(1.35, 0.62), "k": 230.0, "damp": 9.0,
 		"idle_style": "beat", "idle_hz": 1.1,
@@ -106,6 +115,7 @@ const FEEL := {
 		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 3,
 	},
 	"obj_pancake": {
+		"pose": "flip", "fly_spin": 0.7, "perfect_pose": "jiggle",
 		"arc": 1.16, "arc_pow": 2.7, "spin": 0.55, "tilt": 0.7, "wobble": 0.05, "wobble_hz": 1.3,
 		"flop": 0.12, "flop_hz": 3.2,
 		"squash": Vector2(1.55, 0.45), "k": 150.0, "damp": 5.0, "stretch": 0.18,
@@ -116,6 +126,7 @@ const FEEL := {
 		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 4,
 	},
 	"obj_vinyl": {
+		"pose": "record", "fly_spin": 0.55, "perfect_pose": "spin", "fly_air_fx": "fx_notes", "fly_air_every": 0.5,
 		"arc": 1.08, "arc_pow": 2.5, "spin": 1.6, "tilt": 0.35, "wobble": 0.0,
 		"squash": Vector2(1.18, 0.8), "k": 600.0, "damp": 20.0, "stretch": 0.08,
 		"splash": 0.6, "drops": 0.5, "ripple": 1.2, "rings": 3, "thin": true,
@@ -125,6 +136,7 @@ const FEEL := {
 		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 3,
 	},
 	"obj_pizza_slice": {
+		"pose": "dart", "perfect_pose": "jiggle",
 		"arc": 1.04, "arc_pow": 2.0, "spin": 0.7, "tilt": 0.4, "tumble": 7.5, "wobble": 0.12, "wobble_hz": 3.0,
 		"squash": Vector2(1.35, 0.6), "k": 200.0, "damp": 8.0, "stretch": 0.1,
 		"splash": 0.9, "idle_style": "wobble",
@@ -134,6 +146,7 @@ const FEEL := {
 		"melody": [2, 7, 5, 10, 7, 12, 10, 14], "chime": 9, "climb": 2,
 	},
 	"obj_frisbee": {
+		"pose": "hover", "fly_spin": 0.7, "perfect_pose": "lift",
 		"arc": 1.24, "arc_pow": 3.6, "spin": 1.3, "tilt": 0.25, "wobble": 0.05, "wobble_hz": 1.0,
 		"squash": Vector2(1.15, 0.8), "k": 480.0, "damp": 14.0, "stretch": 0.06,
 		"splash": 0.55, "drops": 0.5, "ripple": 1.1, "rings": 2, "thin": true,
@@ -144,6 +157,7 @@ const FEEL := {
 		"melody": [0, 3, 5, 7, 10, 12], "chime": 7, "climb": 3,
 	},
 	"obj_cookie": {
+		"pose": "roll", "fly_spin": 0.6, "perfect_pose": "nod",
 		"arc": 1.0, "arc_pow": 2.0, "spin": 0.9, "wobble": 0.07,
 		"squash": Vector2(1.25, 0.72), "k": 340.0, "damp": 15.0,
 		"splash": 0.85, "idle_style": "bob",
@@ -153,6 +167,7 @@ const FEEL := {
 		"melody": [-5, -2, 0, 3, 5, 7], "chime": 2, "climb": 3,
 	},
 	"obj_rubber_duck_flat": {
+		"pose": "paddle", "fly_spin": 0.7, "perfect_pose": "jiggle",
 		"arc": 1.1, "arc_pow": 2.0, "spin": 0.6, "tilt": 0.6, "wobble": 0.14, "wobble_hz": 2.2,
 		"squash": Vector2(1.6, 0.4), "k": 300.0, "damp": 6.5, "stretch": 0.2,
 		"splash": 0.9, "ripple": 1.0, "launch": 1.3, "idle_style": "squish",
@@ -161,6 +176,7 @@ const FEEL := {
 		"melody": [-5, 0, -2, 3, 0, 5, 3, 7], "chime": 2, "climb": 2,
 	},
 	"obj_crystal_shard": {
+		"pose": "shard", "fly_spin": 0.5, "perfect_pose": "glint",
 		"arc": 1.05, "arc_pow": 2.1, "spin": 1.2, "wobble": 0.08, "wobble_hz": 2.6,
 		"squash": Vector2(1.12, 0.86), "k": 700.0, "damp": 24.0, "stretch": 0.1,
 		"splash": 0.75, "ripple": 1.0, "rings": 2,
@@ -172,6 +188,7 @@ const FEEL := {
 		"melody": [-5, -2, 0, 3, 5, 7], "chime": 2, "climb": 3,
 	},
 	"obj_golden_stone": {
+		"pose": "coin", "fly_spin": 0.5, "perfect_pose": "glint",
 		"arc": 1.0, "arc_pow": 2.15, "spin": 1.1, "wobble": 0.05,
 		"squash": Vector2(1.28, 0.66), "k": 300.0, "damp": 14.0,
 		"idle_style": "glint",
