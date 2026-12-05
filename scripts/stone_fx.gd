@@ -10,7 +10,7 @@ const CELLS := 4
 
 
 static func burst(parent: Node, at: Vector2, sheet: Texture2D, fallback: Texture2D, color: Color,
-		amount: int, mode: String, tint_sheet := false) -> void:
+		amount: int, mode: String, tint_sheet := false, size_k := 1.0) -> void:
 	if parent == null or amount <= 0 or (sheet == null and fallback == null):
 		return
 	var p := CPUParticles2D.new()
@@ -110,6 +110,8 @@ static func burst(parent: Node, at: Vector2, sheet: Texture2D, fallback: Texture
 			p.gravity = Vector2(0, 160)
 			p.damping_min = 60.0
 			p.damping_max = 90.0
+	p.scale_amount_min *= size_k
+	p.scale_amount_max *= size_k
 	parent.add_child(p)
 	p.emitting = true
 	parent.get_tree().create_timer(p.lifetime + 0.6).timeout.connect(p.queue_free)

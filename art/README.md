@@ -31,6 +31,13 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   Each map uses its own pair when present, else the shared `obstacle_buoy` and `buoy_record`.
 - Pack 12 (gold, optional): `ui_coin` and `ui_coin_side` 256x256, `ui_lock` 256x256, `ui_unlock_burst` 512x512, `ui_button_buy_wide`
   and `ui_button_buy_wide_off` 620x210 (blank middle, the game writes UNLOCK and the price) in `ui/`. Placeholders are drawn in code.
+- Packs 15-22 (map identity, optional, one per map; prompts give exact sizes): in `biomes/<map>/` the liquid's surface strip
+  `liq_<map>_surface` (1080x96) and floaters `liq_<map>_floaters` (1024x256, 4 cells), moving props `amb_<map>_1..4` (512x512),
+  `fx_<map>_splash` and `fx_<map>_sink` (4096x512, 8 frames), `fx_<map>_mark` (512x256), `_ring`, `_perfect_ring`, `_launch`,
+  `_perfect` (512x512), `_fly` (1024x256), particle sheets `_drops`, `_trail`, `_perfect_bits`, `_slip_bits` (white), `_sink_bits`,
+  `_react_rock/gem/food/toy` (512x128, 4 cells) and the material coat `coat_<map>` (512x512, seamless). New backgrounds keep their
+  names in `backgrounds/`; new creatures go in `obstacles/` with a third frame `<id>_idle2`. Settings per map: `scripts/biomes.gd`.
+  Pack 15 (Lava Volcano) is in.
 - `fonts/`: Lilita One by Juan Montoreano (SIL Open Font License 1.1, see `LilitaOne-OFL.txt`), the game's UI font
 
 To replace a picture, drop a new PNG with the same name; Godot re-imports it automatically.

@@ -20,6 +20,8 @@ var hang := false
 var qscale := 0.4
 var tex: Texture2D
 var react_tex: Texture2D
+## Optional second idle frame (art packs 15-22): idle A and B take turns (breathing, flapping, flicker)
+var idle2_tex: Texture2D
 var rope_tex: Texture2D
 ## Older obstacle art used for LONG until pack 9 arrives, with its alpha box
 var fb_tex: Texture2D
@@ -52,6 +54,7 @@ func setup(obstacle_id: String, phase: float) -> void:
 	qscale = Obstacles.QUICK_SCALE * float(cfg.get("scale", 1.0))
 	tex = Art.tex(id)
 	react_tex = Art.tex(id + "_react")
+	idle2_tex = Art.tex(id + "_idle2")
 	rope_tex = Art.tex(id + "_rope") if hang else null
 	if kind == "long" and tex == null:
 		var fb := String(cfg.get("fallback", ""))
@@ -67,7 +70,10 @@ func clear_height() -> float:
 		return 0.0
 	if tex:
 		# The art's real highest point (idle or reaction frame), never above the LONG_TOP limit
-		var top := maxf(Obstacles.LONG_TOP, minf(_art_top(tex), _art_top(react_tex) if react_tex else 9999.0))
+		var top := minf(_art_top(tex), _art_top(react_tex) if react_tex else 9999.0)
+		if idle2_tex:
+			top = minf(top, _art_top(idle2_tex))
+		top = maxf(Obstacles.LONG_TOP, top)
 		return (Obstacles.LONG_WATERLINE - top) * Obstacles.LONG_SCALE
 	if fb_tex and fb_box.size() == 4:
 		var s := _fb_scale()
@@ -115,6 +121,8 @@ func _art_bottom() -> float:
 	var b := _used(tex).end.y
 	if react_tex:
 		b = maxf(b, _used(react_tex).end.y)
+	if idle2_tex:
+		b = maxf(b, _used(idle2_tex).end.y)
 	return minf(b, Obstacles.QUICK_BOTTOM)
 
 
@@ -168,15 +176,23 @@ func _draw() -> void:
 	var pop := 1.0 + 0.6 * (1.0 - e) * (1.0 - e)
 	var a := clampf(e * 2.0, 0.0, 1.0)
 	var col := Color(1, 1, 1, a)
-	var face := react_tex if _react_t > 0.0 and react_tex else tex
+	var face := react_tex if _react_t > 0.0 and react_tex else _idle_face()
 	# Placeholders show the reaction as a small squash
-	var squash := 1.0 - 0.12 * clampf(_react_t / 0.85, 0.0, 1.0) if face == tex and _react_t > 0.0 else 1.0
+	var squash := 1.0 - 0.12 * clampf(_react_t / 0.85, 0.0, 1.0) if face != react_tex and _react_t > 0.0 else 1.0
 	if kind == "long":
 		_draw_long(face, col, e, squash)
 	elif hang:
 		_draw_hang(face, col, e, squash)
 	else:
 		_draw_hover(face, col, e, pop, squash)
+
+
+## Idle A, or A and B taking turns: flyers flap fast, the ones on the liquid breathe slowly
+func _idle_face() -> Texture2D:
+	if idle2_tex == null:
+		return tex
+	var period := 0.32 if kind == "quick" else 1.1
+	return idle2_tex if fposmod(_t + _phase, period * 2.0) >= period else tex
 
 
 func _draw_long(face: Texture2D, col: Color, e: float, squash: float) -> void:

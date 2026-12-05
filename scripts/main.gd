@@ -24,6 +24,8 @@ const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const SkillScript := preload("res://scripts/skill.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
+const BiomeFxScript := preload("res://scripts/biome_fx.gd")
+const Biomes := preload("res://scripts/biomes.gd")
 const MusicScript := preload("res://scripts/music.gd")
 const Gold := preload("res://scripts/gold.gd")
 const TestGrant := preload("res://scripts/test_grant.gd")
@@ -395,12 +397,16 @@ var stone_tween: Tween
 ## Seconds a background change takes to fade in
 const THEME_FADE := 0.35
 var cam: Camera2D
+## The map's own effects (art packs 15-22, scripts/biome_fx.gd); inactive on maps without a pack
+var biome: Node2D
+var biome_trail_t := 0.0
 var stone: Node2D
 var ghost: Node2D
 var trail: Line2D
 var cue: Node2D
 var buoys: Node2D
 var dot_tex: Texture2D
+var blob_tex: Texture2D
 var splash_tex: Texture2D
 var ring_tex: Texture2D
 var sparkle_tex: Texture2D
@@ -614,7 +620,22 @@ func _build_background() -> void:
 
 
 func _make_sky() -> Control:
+	# The sky is one still picture pinned to the screen (sun, moon and clouds painted in); only the
+	# scenery in front of it scrolls
 	var sky_tex := Art.tex(_tid("sky"))
+	var bprof := Biomes.profile(theme_cfg["id"])
+	if bprof.has("sky_gradient") and not bool(bprof.get("use_sky", true)):
+		# The pack's sky art is switched off: a plain gradient in the map's colors stands in
+		var g := Gradient.new()
+		g.set_color(0, bprof["sky_gradient"][0])
+		g.set_color(1, bprof["sky_gradient"][1])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		gt.width = 8
+		gt.height = 256
+		sky_tex = gt
 	var c: Control
 	if sky_tex:
 		var rect := TextureRect.new()
@@ -674,8 +695,47 @@ func _make_water() -> ColorRect:
 		wm.set_shader_parameter("liquid_tex", liquid_tex)
 		wm.set_shader_parameter("use_tex", true)
 		wm.set_shader_parameter("tex_world_size", Vector2(VIEW_W, liquid_tex.get_height() * s))
+		# The 1080x700 liquid pictures end in a flat faded strip: on tall screens the shader mirrors the
+		# picture back before it. Tall pictures (art pack 23, 1080x1100) reach the bottom of every phone.
+		wm.set_shader_parameter("tex_clean_end", 1.0 if liquid_tex.get_height() >= 1000 else 0.88)
+	if biome and biome.active:
+		biome.apply_water(wm)
+		if biome.tex.get("surface"):
+			# Room above the line for the surface strip's bumps (crust edges, ice rims...)
+			w.position.y -= 20.0
+			wm.set_shader_parameter("surface_offset", 26.0)
 	w.material = wm
 	return w
+
+
+## The map's effects node, built before its water (the water reads the liquid's settings from it)
+func _make_biome() -> Node2D:
+	var b := BiomeFxScript.new()
+	b.setup(String(theme_cfg["id"]), theme_layers, cam)
+	b.apply_layers()
+	return b
+
+
+## The flight trail and the stone's material follow the map
+func _apply_biome_look() -> void:
+	if flight_trail:
+		var ft: Texture2D = biome.t("fly") if biome else null
+		flight_trail.texture = ft if ft else Art.tex("fx_flight_trail")
+		var a := flight_trail.modulate.a
+		flight_trail.modulate = Color(Color.WHITE if ft else GOLD, a)
+		flight_trail.scale = Vector2(0.5, 0.5) if ft else Vector2(0.6, 0.6)
+		flight_trail.offset = Vector2(-flight_trail.texture.get_width() / 2.0, 0)
+	_apply_biome_stone()
+
+
+func _apply_biome_stone() -> void:
+	if stone == null or biome == null:
+		return
+	var react: Dictionary = {}
+	if biome.active:
+		react = biome.prof["react"].get(Biomes.material_of(stone.id), {})
+	stone.set_biome(react, biome.t("coat"), float(biome.prof.get("sink_slow", 1.0)) if biome.active else 1.0)
+	stone.liquid_swap = {"drops": biome.t("drops"), "bubbles": biome.t("sink_bits")} if biome.active else {}
 
 
 func _build_world() -> void:
@@ -696,8 +756,10 @@ func _build_world() -> void:
 	buoys.z_index = 2
 	world.add_child(buoys)
 
+	biome = _make_biome()
 	water = _make_water()
 	world.add_child(water)
+	world.add_child(biome)
 
 	cue = CueScript.new()
 	cue.ring_tex = ring_tex
@@ -752,6 +814,8 @@ func _build_world() -> void:
 	cam.zoom = Vector2(BASE_ZOOM, BASE_ZOOM)
 	world.add_child(cam)
 	cam.make_current()
+	biome.cam = cam
+	_apply_biome_look()
 
 
 # ----------------------------------------------------------------- HUD helpers
@@ -2455,13 +2519,22 @@ func _change_theme(step: int) -> void:
 		theme_trash.append(o)
 
 	var old_water := water
+	var old_biome := biome
+	biome = _make_biome()
 	water = _make_water()
 	var wm := water.material as ShaderMaterial
 	wm.set_shader_parameter("opacity", 0.0)
 	world.add_child(water)
 	world.move_child(water, old_water.get_index() + 1)
+	world.add_child(biome)
+	world.move_child(biome, water.get_index() + 1)
 	theme_tween.tween_method(func(v: float) -> void: wm.set_shader_parameter("opacity", v), 0.0, 1.0, THEME_FADE)
 	theme_trash.append(old_water)
+	if old_biome:
+		old_biome.active = false
+		theme_tween.tween_property(old_biome, "modulate:a", 0.0, THEME_FADE)
+		theme_trash.append(old_biome)
+	_apply_biome_look()
 	cue.tint = theme_cfg["foam"]
 
 	theme_tween.chain().tween_callback(func() -> void:
@@ -2542,6 +2615,7 @@ func _throw() -> void:
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
 	stone.water_color = theme_cfg["liquid"]
+	_apply_biome_stone()
 	trail.modulate.a = 1.0
 	stone.on_throw()
 	_play_thr("throw")
@@ -2679,7 +2753,8 @@ func _update_flight(delta: float) -> void:
 		flight_fx_t -= delta
 		if flight_fx_t <= 0.0:
 			flight_fx_t = 0.08
-			_sparkles(drawn)
+			if not biome.t("trail"):
+				_sparkles(drawn)
 		# The flight pays out while it lasts: points and a coin at even steps along the arc
 		var done := FLY_TICKS - fly_ticks_left
 		if fly_ticks_left > 0 and stone.hop_u >= lerpf(FLY_TICK_FROM, FLY_TICK_TO, float(done) / float(FLY_TICKS - 1)):
@@ -2909,13 +2984,15 @@ func _skip(grade: Grade, leftover: float) -> void:
 
 	# Juice
 	var strength := 1.0 if perfect else 0.6
-	# An EARLY tap splashes ahead of the stone, a LATE one behind it
-	_splash(at, strength * float(feel["splash"]), 0.0 if perfect else (1.0 if tap_early else -1.0), float(feel["drops"]))
-	_ripple(at, strength * float(feel["ripple"]), int(feel["rings"]), bool(feel["thin"]))
+	# The only thing a skip throws up is a small squirt of the map's own liquid: an EARLY tap squirts
+	# forward (ahead of the stone), a LATE one backward, a PERFECT one to both sides
+	_squirt(at, 0.0 if perfect else (1.0 if tap_early else -1.0), perfect)
 	stone.on_skip(perfect, near_streak)
+	if biome.active:
+		# The liquid lightly coats the throwable (presentation only)
+		stone.biome_touch()
 	_pop(score_label, 1.35)
 	if perfect:
-		_sparkles(at)
 		_hitstop(0.05)
 		zoom_punch = 0.05
 		flash_alpha = 0.18
@@ -3425,7 +3502,8 @@ func _sink(msg: String) -> void:
 	var at := Vector2(stone.position.x, WATER_Y)
 	_splash(at, 1.4 * float(feel["splash"]) * float(feel["sink_splash"]), 0.0, float(feel["drops"]))
 	_ripple(at, 1.3 * float(feel["ripple"]), int(feel["rings"]) + 1, bool(feel["thin"]))
-	_bubbles(at)
+	if not biome.sink(at, Biomes.material_of(stone.id)):
+		_bubbles(at)
 	_shake(0.55 * clampf(float(feel["shake"]), 0.7, 1.3))
 	_start_slowmo(0.6, 0.35)
 	_play_thr("sink")
@@ -3799,9 +3877,97 @@ func _ramp(c: Color) -> Gradient:
 	return g
 
 
+## The skip's only effect: a few small drops of the map's liquid, in its color. side: 1 = forward
+## (EARLY), -1 = backward (LATE), 0 with both = PERFECT (a matching squirt to each side). The liquid
+## sets how the drops move (biomes.gd "drops": count, speed, gravity, lifetime; float_up for goo
+## in space): thin water is light and quick, lava and chocolate fewer, slower and heavier.
+func _squirt(at: Vector2, side: float, both: bool) -> void:
+	var d := [1.0, 1.0, 1400.0, 0.5]
+	var up := false
+	if biome and biome.active:
+		d = biome.prof.get("drops", d)
+		up = bool(biome.prof.get("float_up", false))
+	var col: Color = Color(theme_cfg["splash"]).lightened(0.15)
+	if biome and biome.active and biome.prof.has("squirt_col"):
+		col = biome.prof["squirt_col"]
+	if blob_tex == null:
+		blob_tex = _make_blob_tex()
+	# Thick liquids (lava, chocolate, syrup) rise lower and slower in fatter blobs; water is light
+	var thick := float(d[0]) < 0.8
+	var g := float(d[2])
+	var rise := 46.0 if thick else 58.0
+	var v := sqrt(2.0 * g * rise)
+	var life := clampf(2.0 * v / g, 0.4, 0.75)
+	var fat := 1.3 if thick else 1.0
+	if up:
+		# Weightless goo: the jet drifts up and slows, nothing falls back
+		g = -30.0
+		v = 200.0
+		life = 0.7
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	ramp.colors = PackedColorArray([col, col, Color(col, 0.0)])
+	var sides := [-1.0, 1.0] if both else [side]
+	for sd in sides:
+		# The jet: a few connected blobs leaning out to its side
+		var jet := _particles(at + Vector2(sd * 14.0, -4.0), blob_tex)
+		jet.amount = 7 if thick else 8
+		jet.explosiveness = 0.75
+		jet.lifetime = life
+		jet.direction = Vector2(0.85 * sd, -1.0)
+		jet.spread = 7.0
+		jet.initial_velocity_min = v * 0.55
+		jet.initial_velocity_max = v
+		jet.gravity = Vector2(0, g)
+		jet.damping_min = 60.0 if up else 0.0
+		jet.damping_max = 90.0 if up else 0.0
+		jet.scale_amount_min = 0.32 * fat
+		jet.scale_amount_max = 0.5 * fat
+		jet.color_ramp = ramp
+		jet.z_index = 3
+		_emit(jet)
+		# A few loose droplets thrown wider
+		var bits := _particles(at + Vector2(sd * 14.0, -4.0), blob_tex)
+		bits.amount = 3 if thick else 5
+		bits.lifetime = life
+		bits.direction = Vector2(1.3 * sd, -1.0)
+		bits.spread = 22.0
+		bits.initial_velocity_min = v * 0.5
+		bits.initial_velocity_max = v * 0.95
+		bits.gravity = Vector2(0, g)
+		bits.scale_amount_min = 0.16 * fat
+		bits.scale_amount_max = 0.26 * fat
+		bits.color_ramp = ramp
+		bits.z_index = 3
+		_emit(bits)
+
+
+## A liquid blob for the skip squirt: a white fill (tinted by the liquid color) with a darker rim and
+## a small highlight, so the drops read against their own liquid like the game's outlined art
+func _make_blob_tex() -> Texture2D:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := Vector2(n, n) * 0.5
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var r := p.distance_to(c) / (n * 0.5)
+			if r > 1.0:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var a := clampf((1.0 - r) * 10.0, 0.0, 1.0)
+			var shade := 0.55 if r > 0.72 else 1.0
+			if p.distance_to(c + Vector2(-5, -5)) < 3.5:
+				shade = 1.0
+			img.set_pixel(x, y, Color(shade, shade, shade, a))
+	return ImageTexture.create_from_image(img)
+
+
 ## lean: 0 = under the stone, 1 = ahead of it (tapped EARLY), -1 = behind it (tapped LATE)
 func _splash(at: Vector2, strength: float, lean := 0.0, drops_k := 1.0) -> void:
 	at.x += lean * 46.0
+	if biome and biome.splash(at, strength, drops_k):
+		return
 	var splash_col: Color = theme_cfg["splash"]
 	if splash_tex:
 		var spr := Sprite2D.new()
@@ -3835,20 +4001,22 @@ func _ripple(at: Vector2, strength: float, rings := 2, thin := false) -> void:
 	if ring_tex == null:
 		return
 	var tex := ring_tex
+	var flat := 1.0
 	if thin and thin_ring_tex:
 		tex = thin_ring_tex
 	for i in rings:
 		var spr := Sprite2D.new()
 		spr.texture = tex
 		spr.position = at + Vector2(0, 3)
-		spr.scale = Vector2(0.06, 0.06)
-		spr.modulate = Color(theme_cfg["foam"], 0.6 if thin and thin_ring_tex == null else 0.9)
+		spr.scale = Vector2(0.06, 0.06 * flat)
+		# The map's own ring is colored art: drawn as it is
+		spr.modulate = Color(Color.WHITE if flat < 1.0 else theme_cfg["foam"], 0.6 if thin and thin_ring_tex == null else 0.9)
 		spr.z_index = 1
 		world.add_child(spr)
 		var tw := create_tween()
 		var end := (0.3 + 0.2 * strength) * (1.0 - 0.3 * i)
 		tw.tween_interval(0.08 * i)
-		tw.tween_property(spr, "scale", Vector2(end, end), 0.8).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+		tw.tween_property(spr, "scale", Vector2(end, end * flat), 0.8).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
 		tw.tween_callback(spr.queue_free)
 
