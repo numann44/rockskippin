@@ -488,6 +488,17 @@ var map_scroll_tween: Tween
 var map_lock_tween: Tween
 var result_root: Control
 var result_panel: Control
+## Game over card size and its fixed slots (card pixels from the top: x = top, y = bottom).
+## The card art is a nine-patch, so the extra height over the art's 1100 px stretches cleanly.
+const RESULT_W := 810.0
+const RESULT_H := 1240.0
+const RESULT_CAP_Y := Vector2(92, 146)
+const RESULT_SCORE_Y := Vector2(146, 356)
+const RESULT_LINES_Y := Vector2(372, 732)
+const RESULT_LINES_W := 620.0
+const RESULT_LINE_H := 64.0
+const RESULT_TOTAL_Y := Vector2(738, 840)
+const RESULT_BUTTONS_Y := Vector2(846, 1050)
 var result_ribbon: Control
 var result_score: Label
 var result_lines: VBoxContainer
@@ -1179,51 +1190,49 @@ func _build_hud() -> void:
 		pc.add_theme_stylebox_override("panel", sb)
 		result_panel = pc
 	result_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(result_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-405, -590, 405, 590))
-	result_panel.pivot_offset = Vector2(405, 590)
+	_anchor(result_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-RESULT_W / 2.0, -RESULT_H / 2.0, RESULT_W / 2.0, RESULT_H / 2.0))
+	result_panel.pivot_offset = Vector2(RESULT_W, RESULT_H) / 2.0
 	result_root.add_child(result_panel)
 
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 18)
-	_anchor(box, Vector4(0, 0, 1, 1), Vector4(70, 50, -70, -130))
-	result_panel.add_child(box)
-
-	# The score, then what the run paid in gold: one short line per thing that earned some
+	# Every block has its own fixed slot inside the card's cream area, so the number of gold
+	# lines never moves the score or the buttons: the lines get a fixed area of their own and
+	# tighten to fit it (_fill_result_lines). Slots are in card pixels from the top; the buttons
+	# keep clear of the pebbles at the bottom.
 	var cap := _label(44, Color(TEXT_PANEL, 0.6), false)
 	cap.text = "SCORE"
-	box.add_child(cap)
+	_anchor(cap, Vector4(0, 0, 1, 0), Vector4(70, RESULT_CAP_Y.x, -70, RESULT_CAP_Y.y))
+	result_panel.add_child(cap)
 	result_score = _label(190, TEXT_PANEL, false)
-	result_score.custom_minimum_size = Vector2(0, 200)
-	box.add_child(result_score)
+	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_SCORE_Y.x, -40, RESULT_SCORE_Y.y))
+	result_panel.add_child(result_score)
 	result_lines = VBoxContainer.new()
 	result_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	result_lines.add_theme_constant_override("separation", 2)
-	result_lines.custom_minimum_size = Vector2(560, 0)
-	result_lines.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(result_lines)
+	result_lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	result_lines.add_theme_constant_override("separation", 0)
+	_anchor(result_lines, Vector4(0.5, 0, 0.5, 0), Vector4(-RESULT_LINES_W / 2.0, RESULT_LINES_Y.x, RESULT_LINES_W / 2.0, RESULT_LINES_Y.y))
+	result_panel.add_child(result_lines)
 	var total_row := HBoxContainer.new()
 	total_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	total_row.add_theme_constant_override("separation", 16)
 	total_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(total_row)
+	_anchor(total_row, Vector4(0, 0, 1, 0), Vector4(40, RESULT_TOTAL_Y.x, -40, RESULT_TOTAL_Y.y))
+	result_panel.add_child(total_row)
 	result_total = total_row
 	result_coin = _coin_icon(84)
+	result_coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	total_row.add_child(result_coin)
 	result_total_label = _label(84, GOLD_TEXT, false)
 	total_row.add_child(result_total_label)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 6)
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(gap)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 28)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(row)
+	_anchor(row, Vector4(0, 0, 1, 0), Vector4(40, RESULT_BUTTONS_Y.x, -40, RESULT_BUTTONS_Y.y))
+	result_panel.add_child(row)
 	btn_home = _button("ui_button_home", "HOME", 170)
 	btn_retry = _button("ui_button_retry", "RETRY", 200)
+	btn_home.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn_retry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(btn_home)
 	row.add_child(btn_retry)
 
@@ -1239,7 +1248,7 @@ func _build_hud() -> void:
 	else:
 		result_ribbon = _chip("NEW BEST!", GOLD, 64)
 	result_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(result_ribbon, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-280, -685, 280, -545))
+	_anchor(result_ribbon, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-280, -RESULT_H / 2.0 - 95, 280, -RESULT_H / 2.0 + 45))
 	result_ribbon.pivot_offset = Vector2(280, 70)
 	result_ribbon.rotation = -0.05
 	result_root.add_child(result_ribbon)
@@ -4435,17 +4444,22 @@ func _fill_result_lines(lines: Array) -> void:
 	for c in result_lines.get_children():
 		result_lines.remove_child(c)
 		c.queue_free()
+	# The lines share a fixed area: up to RESULT_LINE_H each, tighter (with a smaller font) when
+	# there are more lines than fit, so they never push into the score or the total
+	var area := RESULT_LINES_Y.y - RESULT_LINES_Y.x
+	var line_h := minf(RESULT_LINE_H, area / maxf(1.0, float(lines.size())))
+	var font := int(round(minf(48.0, line_h * 0.78)))
 	for l in lines:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.custom_minimum_size = Vector2(560, 60)
-		row.pivot_offset = Vector2(280, 30)
-		var name_l := _label(48, TEXT_PANEL, false)
+		row.custom_minimum_size = Vector2(RESULT_LINES_W, line_h)
+		row.pivot_offset = Vector2(RESULT_LINES_W, line_h) / 2.0
+		var name_l := _label(font, TEXT_PANEL, false)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if int(l["count"]) > 0 else "")
 		row.add_child(name_l)
-		var gold_l := _label(48, GOLD_TEXT, false)
+		var gold_l := _label(font, GOLD_TEXT, false)
 		gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		gold_l.text = "+%d" % int(l["gold"])
 		row.add_child(gold_l)
