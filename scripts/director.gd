@@ -15,11 +15,15 @@ extends RefCounted
 ## - RUSH only from RUSH_FROM, at least RUSH_GAP skips apart (RUSH_GAP_LATE from RUSH_LATE_LEVEL),
 ## - never longer than DEAD_MAX skips without an event (a LONG or QUICK is forced, in onboarding runs
 ##   too once LONG has been shown), and the first
-##   event of a run is always a LONG or QUICK, on the 7th or 8th skip.
+##   event of a run is always a LONG or QUICK, on the 5th or 6th skip.
 ## In the rest part of a wave (nothing running) the rhythm breathes: REST_SLOW slower. The first wave
 ## after a level up starts with SPEED UP (only while the rhythm can still get faster).
 ##
 ## Variety: the type that has gone longest without showing is preferred (STALE_K, over STALE_SPAN skips).
+##
+## FLY gauge: while a gauge fills (from the throw, or from a long flight's landing, flight_landed()),
+## the director pushes events until FLY_EVENTS have come: a free skip past the calm gap then starts one
+## whatever the wave part, chance or budget, so a FLY is not charged on empty water (normal play only).
 ##
 ## Onboarding (teach = true, a new player's first runs, see scripts/skill.gd): the mechanics come one at
 ## a time in the order of `unseen` (LONG, QUICK, wind, SPEED UP, pattern, RUSH), each alone with
@@ -58,7 +62,7 @@ const SLOW_ABOVE := 0.45
 const MID_ABOVE := 0.36
 ## Calm skips at the start of a wave (the very first wave of a run is longer: FIRST_CALM)
 const CALM := 2
-const FIRST_CALM := 4
+const FIRST_CALM := 3
 ## Skips at the end of a wave that are rest (slower rhythm, no new events)
 const REST := 2
 const REST_SLOW := 1.05
@@ -66,7 +70,7 @@ const REST_SLOW := 1.05
 const START_BUILD := 0.7
 const START_PEAK := 0.9
 ## Budget per wave: BUDGET_BASE + BUDGET_STEP * skips, at most BUDGET_MAX; at most CARRY_MAX left over carries on
-const BUDGET_BASE := 1.6
+const BUDGET_BASE := 1.7
 const BUDGET_STEP := 0.019
 const BUDGET_MAX := 3.8
 const CARRY_MAX := 1.5
@@ -75,8 +79,12 @@ const GAP := 2
 const GAP_PRESSED := 1
 const PRESSED_AT := 0.5
 ## Longest stretch without any event before a LONG or QUICK is forced (from skip DEAD_FROM)
-const DEAD_MAX := 8
+const DEAD_MAX := 7
 const DEAD_FROM := 6
+## Events pushed while a FLY gauge fills (see flight_landed())
+const FLY_EVENTS := 2
+## ...the first as soon as the calm gap allows, the next ones after FLY_WAIT quiet skips
+const FLY_WAIT := 6
 const PATTERN_LEVEL := 3
 const RUSH_FROM := 30
 const RUSH_GAP := 22
@@ -158,6 +166,8 @@ var wave_count := {}
 var wave_started := false
 ## Highest level announced with SPEED UP
 var shown_level := 1
+## Events since the throw or the last long flight's landing
+var fly_events := 0
 
 
 func reset() -> void:
@@ -183,6 +193,7 @@ func reset() -> void:
 	wave_count = {}
 	wave_started = false
 	shown_level = 1
+	fly_events = 0
 	introduced = ""
 	tension = 0.0
 	unseen = unseen.duplicate()
@@ -272,6 +283,11 @@ func advance(n: int, base: float, busy: bool, pressure: float) -> void:
 		wave_pressure = maxf(0.0, pressure)
 
 
+## A long flight landed: a new FLY gauge starts filling (its first events are pushed, see FLY_EVENTS)
+func flight_landed() -> void:
+	fly_events = 0
+
+
 ## True when this wave start should say SPEED UP (a new level the rhythm can still feel)
 func speed_up(level: int, base: float, floor_hop: float, busy: bool) -> bool:
 	if speed_now:
@@ -340,6 +356,7 @@ func _commit(pick: String) -> String:
 	last_at[pick] = skips
 	wave_count[pick] = int(wave_count.get(pick, 0)) + 1
 	events += 1
+	fly_events += 1
 	extra_gap = 1 if _weak(pick) else 0
 	bag.erase(pick)
 	run_count[pick] = int(run_count.get(pick, 0)) + 1
@@ -402,10 +419,12 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		dead = true
 	var in_build := wave_pos > _calm_len() and wave_pos <= wave_len - REST
 	var in_peak := in_build and wave_pos > wave_len - REST - 2
-	if not (in_build or dead or test):
+	# A filling FLY gauge gets its first events whatever the wave part (normal play, after the first event)
+	var push := not teach and events > 0 and (fly_events == 0 or (fly_events < FLY_EVENTS and skips - last_busy >= FLY_WAIT))
+	if not (in_build or dead or test or push):
 		return ""
 	var opts := {}
-	if budget >= 1.0 or dead or test:
+	if budget >= 1.0 or dead or test or push:
 		var wl := float(w.get("break_long", 1.0))
 		var wq := float(w.get("break_quick", 1.0))
 		opts["long"] = BREAK_WEIGHT * (1.0 - quick_share) * wl * _w("long")
@@ -470,7 +489,7 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		total = 1.0
 	var chance := START_PEAK if in_peak else START_BUILD
 	chance = minf(1.0, chance + TENSION_START * (0.0 if relaxing() else clampf(tension, 0.0, 1.0)))
-	if not dead and not test and rng.randf() >= chance:
+	if not dead and not test and not push and rng.randf() >= chance:
 		return ""
 	var x := rng.randf() * total
 	var pick := ""

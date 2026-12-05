@@ -2876,6 +2876,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 	var landed_flight := flying_long
 	if landed_flight:
 		_end_flight()
+		# A new FLY gauge starts filling: the director pushes its first events (no charge on empty water)
+		director.flight_landed()
 	skips += 1
 	var old_mult := mult
 	var clutch := false
