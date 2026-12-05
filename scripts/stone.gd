@@ -76,6 +76,29 @@ var sinking := false
 var sink_t := 0.0
 var _sink_fx_done := 0
 var _grump_t := 2.5
+## What the map's liquid does to this throwable's material (scripts/biomes.gd "react"), empty = nothing
+var biome_react: Dictionary = {}
+## Thick liquids: the sinking motion runs this many times slower (and so stays shallower)
+var sink_slow := 1.0
+## The liquid's own particles for this throwable's watery ones (droplets, bubbles): sheet name -> texture.
+## Set on maps with their own liquid, so a stone never throws water drops out of lava.
+var liquid_swap: Dictionary = {}
+const WATERY := ["fx_classic_drops", "fx_pebble_drops", "fx_duck_bubbles", "fx_sink_bubbles"]
+## How far the liquid has marked it: coat overlay, tint (red-hot, charred) and melt (droop)
+var coat := 0.0
+## Touches of the liquid this run: the first skip leaves nothing, so the throw always shows the
+## throwable's own art; after that the liquid builds up gently
+var biome_touches := 0
+## The throwable must stay readable while it skips: the liquid only ever marks it lightly
+const COAT_K := 0.5
+const COAT_CAP := 0.3
+const TINT_CAP := 0.22
+const MELT_K := 0.5
+var tint := 0.0
+var melt := 0.0
+var _coat_at_sink := 0.0
+var _tint_at_sink := 0.0
+var _melt_at_sink := 0.0
 ## Own random stream: the look never touches the game's random numbers
 var _rng := RandomNumberGenerator.new()
 
@@ -123,8 +146,13 @@ func reset_feel() -> void:
 	_doom_t = 0.0
 	sinking = false
 	sink_t = 0.0
+	coat = 0.0
+	tint = 0.0
+	melt = 0.0
+	biome_touches = 0
 	if _water_mat:
 		_water_mat.set_shader_parameter("active", false)
+	_apply_material()
 	_sink_fx_done = 0
 	airborne = false
 	flying_long = false
@@ -163,19 +191,7 @@ func on_skip(perfect: bool, heavy: int) -> void:
 	_happy_t = 0.42 if perfect else 0.0
 	if perfect:
 		_glow = 1.0
-	var at := Vector2(position.x, WATER_Y)
-	var sheet := String(feel["skip_fx"])
-	var n := int(feel["skip_n"])
-	if heavy >= 2:
-		n = int(n * 0.6)
-	_fx(sheet, at, feel["skip_col"], n, "skip")
-	if perfect:
-		var ps := String(feel["perfect_fx"])
-		if ps != "":
-			var mode := "float" if ps in ["fx_hearts", "fx_notes"] else "perfect"
-			_fx(ps, at, feel["perfect_col"], int(feel["perfect_n"]), mode)
-		if id == "stone_heart" and fx_tex.get("fx_heart_ring"):
-			_heart_ring(at + Vector2(0, -40))
+	# No bursts at the skip point: the skip shows only the map's liquid squirting (main.gd _squirt)
 
 
 ## A wasted tap: the stone is doomed and shudders
@@ -183,9 +199,49 @@ func on_doomed() -> void:
 	_doom_t = 0.35
 
 
+## The map's liquid and what it does to this material (empty react = the plain look)
+func set_biome(react: Dictionary, coat_tex: Texture2D, slow: float) -> void:
+	biome_react = react
+	sink_slow = maxf(1.0, slow)
+	if _water_mat:
+		_water_mat.set_shader_parameter("coat_tex", coat_tex)
+		_water_mat.set_shader_parameter("use_coat", coat_tex != null)
+		if not react.is_empty():
+			_water_mat.set_shader_parameter("tint_color", react["tint"])
+	coat = 0.0
+	tint = 0.0
+	melt = 0.0
+	biome_touches = 0
+	_apply_material()
+
+
+## One touch of the liquid: the material takes a little more of it (presentation only)
+func biome_touch() -> void:
+	if biome_react.is_empty():
+		return
+	biome_touches += 1
+	if biome_touches < 2:
+		return
+	coat = minf(minf(float(biome_react["coat_max"]), COAT_CAP), coat + float(biome_react["coat"]) * COAT_K)
+	tint = minf(minf(float(biome_react["tint_max"]), TINT_CAP), tint + float(biome_react["tint_step"]) * COAT_K)
+	melt = minf(float(biome_react["melt_max"]) * MELT_K, melt + float(biome_react["melt"]) * MELT_K)
+	_apply_material()
+
+
+func _apply_material() -> void:
+	if _water_mat == null:
+		return
+	_water_mat.set_shader_parameter("coat_amount", coat)
+	_water_mat.set_shader_parameter("tint_amount", tint)
+	_water_mat.set_shader_parameter("glow", float(biome_react.get("glow", 0.0)) if not biome_react.is_empty() else 0.0)
+
+
 func on_sink() -> void:
 	sinking = true
 	sink_t = 0.0
+	_coat_at_sink = coat
+	_tint_at_sink = tint
+	_melt_at_sink = melt
 	_sink_fx_done = 0
 	_d = Vector2.ZERO
 	_dv = Vector2.ZERO
@@ -319,7 +375,15 @@ func _update_idle() -> void:
 ## forward) the same for all; this adds the drawn motion on top.
 func _update_sink(delta: float) -> void:
 	sink_t += delta
-	var t := sink_t
+	var t := sink_t / sink_slow
+	if not biome_react.is_empty():
+		# The liquid takes it over while it goes down: red-hot, charred, frozen, melting...
+		var k := clampf(sink_t / 0.9, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		coat = lerpf(_coat_at_sink, maxf(_coat_at_sink, float(biome_react["sink_coat"])), k)
+		tint = lerpf(_tint_at_sink, maxf(_tint_at_sink, float(biome_react["sink_tint"])), k)
+		melt = lerpf(_melt_at_sink, maxf(_melt_at_sink, float(biome_react["sink_melt"])), k)
+		_apply_material()
 	# Drawn under the water's surface by the underwater shader: hold the drawing above the water
 	z_index = 3
 	var x0 := 0.0
@@ -441,6 +505,13 @@ func _fx(sheet: String, at: Vector2, color: Color, n: int, mode: String) -> void
 	if fx_parent == null or sheet == "" or n <= 0:
 		return
 	var tex: Texture2D = fx_tex.get(sheet)
+	if sheet in WATERY and not liquid_swap.is_empty():
+		var bubbles := sheet.ends_with("bubbles")
+		var swap: Texture2D = liquid_swap.get("bubbles" if bubbles else "drops")
+		if swap:
+			# Fewer and smaller than the throwable's own water drops: they stay out of the way
+			StoneFx.burst(fx_parent, at, swap, dot_tex, Color(1, 1, 1, color.a), maxi(1, n / 2), mode, false, 0.55)
+		return
 	var fb := sparkle_tex if (bool(feel["sparkly"]) and sparkle_tex) else dot_tex
 	if sheet in ["fx_hearts", "fx_notes"] and sparkle_tex:
 		fb = sparkle_tex
@@ -474,7 +545,11 @@ func _draw() -> void:
 	var rect := Rect2(-ds / 2.0, -ds / 2.0, ds, ds)
 	# The offset is in world space; the node itself may be pitched along its path
 	var off := vis_offset.rotated(-rotation)
-	draw_set_transform(off, _rot, _scale)
+	if melt > 0.0:
+		# Soft things droop: wider and lower, sagging toward the liquid
+		draw_set_transform(off + Vector2(0, ds * 0.28 * melt).rotated(-rotation), _rot, _scale * Vector2(1.0 + 0.55 * melt, 1.0 - melt))
+	else:
+		draw_set_transform(off, _rot, _scale)
 	var col := Color(1, 1, 1, _alpha)
 	if _glow > 0.0:
 		col = Color(1.0 + 0.35 * _glow, 1.0 + 0.3 * _glow, 1.0 + 0.2 * _glow, _alpha)
