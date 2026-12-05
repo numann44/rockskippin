@@ -695,6 +695,9 @@ func _make_water() -> ColorRect:
 		wm.set_shader_parameter("liquid_tex", liquid_tex)
 		wm.set_shader_parameter("use_tex", true)
 		wm.set_shader_parameter("tex_world_size", Vector2(VIEW_W, liquid_tex.get_height() * s))
+		# The 1080x700 liquid pictures end in a flat faded strip: on tall screens the shader mirrors the
+		# picture back before it. Tall pictures (art pack 23, 1080x1100) reach the bottom of every phone.
+		wm.set_shader_parameter("tex_clean_end", 1.0 if liquid_tex.get_height() >= 1000 else 0.88)
 	if biome and biome.active:
 		biome.apply_water(wm)
 		if biome.tex.get("surface"):

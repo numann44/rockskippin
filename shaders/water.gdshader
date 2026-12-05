@@ -8,6 +8,8 @@ uniform vec4 glow_color : source_color = vec4(1.0, 0.33, 0.0, 1.0);
 uniform sampler2D liquid_tex : source_color, repeat_enable, filter_linear;
 uniform bool use_tex = false;
 uniform vec2 tex_world_size = vec2(720.0, 466.0);
+// Share of the picture's height above its faded bottom strip
+uniform float tex_clean_end = 0.88;
 uniform vec2 rect_size = vec2(120000.0, 1400.0);
 uniform float surface_offset = 6.0;
 uniform float wave_amp = 1.0;
@@ -47,9 +49,12 @@ void fragment() {
 		vec3 col = base_color.rgb;
 		if (use_tex) {
 			vec2 tuv = (p + vec2(TIME * tex_speed, sin(TIME * 0.6) * 5.0)) / tex_world_size;
-			// Below the picture the liquid continues in its bottom color (no second copy of the picture
-			// starting under the first, which showed as a band on tall screens)
-			tuv.y = min(tuv.y, 0.996);
+			// The liquid pictures end in a flat faded strip (their last ~10% rows). On tall screens the
+			// view reaches past the picture, so below tex_clean_end the picture is mirrored back
+			// (ping-pong) instead of showing that strip, a stretched last row or a second copy.
+			float py = tuv.y / tex_clean_end;
+			float m = mod(py, 2.0);
+			tuv.y = (m > 1.0 ? 2.0 - m : m) * tex_clean_end;
 			vec4 t = texture(liquid_tex, tuv);
 			col = mix(col, t.rgb, t.a);
 		}
