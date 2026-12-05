@@ -13,7 +13,8 @@ extends RefCounted
 ## - never the same event type twice in a row, and the same type at most once per wave (twice in a
 ##   wave whose budget is WIDE_WAVE or more),
 ## - RUSH only from RUSH_FROM, at least RUSH_GAP skips apart (RUSH_GAP_LATE from RUSH_LATE_LEVEL),
-## - never longer than DEAD_MAX skips without an event (a LONG or QUICK is forced), and the first
+## - never longer than DEAD_MAX skips without an event (a LONG or QUICK is forced, in onboarding runs
+##   too once LONG has been shown), and the first
 ##   event of a run is always a LONG or QUICK, on the 7th or 8th skip.
 ## In the rest part of a wave (nothing running) the rhythm breathes: REST_SLOW slower. The first wave
 ## after a level up starts with SPEED UP (only while the rhythm can still get faster).
@@ -251,15 +252,6 @@ func advance(n: int, base: float, busy: bool, pressure: float) -> void:
 		budget = minf(budget, CARRY_MAX) + wave_budget_now
 		wave_pressure = clampf(pressure, 0.0, 1.0)
 		wave_n = n
-	elif pressure < wave_pressure:
-		# The adaptive pressure dropped mid-wave (past the record): take its extra budget back now,
-		# so the extra events end within a skip or two instead of at the end of the wave
-		var cut := _base_budget(wave_n) * PRESSURE_BUDGET * (wave_pressure - maxf(0.0, pressure))
-		if relaxing():
-			cut *= RELAX_KEEP
-		budget = maxf(0.0, budget - cut)
-		wave_budget_now = maxf(0.0, wave_budget_now - cut)
-		wave_pressure = maxf(0.0, pressure)
 		wave_count = {}
 		if speed_pending:
 			# Onboarding: the rest is over, this wave starts with the first SPEED UP
@@ -269,6 +261,15 @@ func advance(n: int, base: float, busy: bool, pressure: float) -> void:
 			introduced = "speed_up"
 			intro_at = n + TEACH_SPACE
 			last_busy = n
+	elif pressure < wave_pressure:
+		# The adaptive pressure dropped mid-wave (past the record): take its extra budget back now,
+		# so the extra events end within a skip or two instead of at the end of the wave
+		var cut := _base_budget(wave_n) * PRESSURE_BUDGET * (wave_pressure - maxf(0.0, pressure))
+		if relaxing():
+			cut *= RELAX_KEEP
+		budget = maxf(0.0, budget - cut)
+		wave_budget_now = maxf(0.0, wave_budget_now - cut)
+		wave_pressure = maxf(0.0, pressure)
 
 
 ## True when this wave start should say SPEED UP (a new level the rhythm can still feel)
@@ -394,7 +395,8 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 	gap += extra_gap
 	if skips - last_busy <= gap and last_busy > 0:
 		return ""
-	var dead := not teach and skips >= DEAD_FROM - 1 and skips - last_busy >= DEAD_MAX
+	# (onboarding too, once LONG has been shown: the safety net never waits on a first time)
+	var dead := (not teach or not ("long" in unseen)) and skips >= DEAD_FROM - 1 and skips - last_busy >= DEAD_MAX
 	# The first LONG or QUICK of a run is announced by skip FIRST_CALM + 2 at the latest
 	if events == 0 and not teach and wave_pos >= FIRST_CALM + 2:
 		dead = true
