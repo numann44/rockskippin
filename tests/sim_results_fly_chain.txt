@@ -1,0 +1,29 @@
+tests/fly_chain_sim.gd --runs=3000 (strong player). Before: director of APK 0.1.18.
+
+BEFORE
+== normal, no record pressure (3000 runs, strong player)
+  events per 100 skips: skips 1-30 11.2 | 1-60 11.9 | 61-140 12.6
+  first event at skip (median) 5 | longest quiet (median / worst) 11 / 17
+  FLYs per run: first 30 skips 1.54 | first 60 skips 3.20
+  FLY gauges filled on empty water: 0% (first FLY 0%) | events per gauge 2.03
+  FLY gauges with at most one event: 37% | skips from a flight's landing to the next event: mean 4.3, median 4
+== normal, full record pressure (3000 runs, strong player)
+  events per 100 skips: skips 1-30 14.1 | 1-60 14.0 | 61-140 13.9
+  first event at skip (median) 5 | longest quiet (median / worst) 11 / 17
+  FLYs per run: first 30 skips 1.49 | first 60 skips 3.14
+  FLY gauges filled on empty water: 0% (first FLY 0%) | events per gauge 2.33
+  FLY gauges with at most one event: 22% | skips from a flight's landing to the next event: mean 4.4, median 4
+
+AFTER
+== normal, no record pressure (3000 runs, strong player)
+  events per 100 skips: skips 1-30 13.8 | 1-60 14.1 | 61-140 14.3
+  first event at skip (median) 4 | longest quiet (median / worst) 9 / 13
+  FLYs per run: first 30 skips 1.47 | first 60 skips 3.10
+  FLY gauges filled on empty water: 0% (first FLY 0%) | events per gauge 2.39
+  FLY gauges with at most one event: 15% | skips from a flight's landing to the next event: mean 3.0, median 3
+== normal, full record pressure (3000 runs, strong player)
+  events per 100 skips: skips 1-30 16.6 | 1-60 15.8 | 61-140 15.4
+  first event at skip (median) 4 | longest quiet (median / worst) 8 / 12
+  FLYs per run: first 30 skips 1.42 | first 60 skips 3.05
+  FLY gauges filled on empty water: 0% (first FLY 0%) | events per gauge 2.62
+  FLY gauges with at most one event: 9% | skips from a flight's landing to the next event: mean 3.0, median 3
