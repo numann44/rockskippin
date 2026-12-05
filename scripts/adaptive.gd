@@ -1,9 +1,11 @@
 extends RefCounted
 ## Hidden adaptive record system ("director").
 ##
-## Reads a local player profile and decides, per player and per skip, small amounts for a few
-## invisible levers: PERFECT window, EARLY/LATE window, rhythm, wind/break chance, RUSH gap/power and cue lead time.
+## Reads a local player profile and decides, per player and per skip, one small invisible lever: how
+## many rhythm events (LONG, QUICK, wind, patterns, RUSH) the event director places close to the record.
 ## Nothing here is ever shown to the player: no text, color, sound or effect depends on it.
+## It never touches the PERFECT window, the EARLY/LATE window, the rhythm, the cue or RUSH because of
+## the record (only the new-player warm-up below makes those a little easier).
 ##
 ## Decision flow (once per run, then eased per skip):
 ## 1. Natural chance: from the recent scores (log-normal fit) estimate the chance p_nat that the
@@ -14,21 +16,21 @@ extends RefCounted
 ##    near misses it should take (3 to 8, a real number).
 ##    The near-miss pressure P (drops with each near miss on this record) caps the intensity.
 ## 3. Only the difference is applied: intensity = min(P, ln(p_nat / p_target) / EFFECT), never below 0.
-##    A player already under the target pace gets no pressure. It is scaled by maturity (new players get
-##    a light version), a per-run jitter, a choke relief (players who tense up near the record get
-##    less) and a closeness ramp from a random 60-70% of the best score to 92% of it.
-## 4. Past the old best, record pacing grows with the margin along a smooth slope. How steep it is
-##    depends on how cheaply this record is falling (few runs and near misses since the last one,
-##    records today, small recent gains): full at +5% for a cheap record, at +25% (and milder) for
-##    a hard-earned one. A cheap record also raises the plateau, so the next one needs more runs. New players' first runs get a forgiving warm-up.
-##    When the natural chance is under the target pace nothing is added. (A small help for records
-##    overdue by more than 2.5x the target exists but is off: HELP_MAX = 0.)
-## 5. Intensity is turned into lever amounts calibrated to the player's own timing error and split
-##    by where this player is fairly challenged (rhythm vs window, events only if they handle them),
-##    every lever hard-capped, and eased by at most EASE_PER_SKIP per skip.
+##    A player already under the target pace gets nothing. It is scaled by maturity, a per-run jitter
+##    and a choke relief (players who tense up near the record get less). It is off for the first
+##    NEW_RUNS runs and while the record is under MIN_BEST.
+## 4. Where: a closeness ramp from ZONE_LO (85%) of the record shown on this map to the record itself,
+##    so most of a run plays the same for everyone. A map with no record yet gets nothing.
+## 5. Past the record nothing is added: the extra events fade out within FADE_PER_SKIP steps
+##    (2-3 skips). Breaking a record is never punished.
+## 6. The intensity (0..1) is the director's "pressure" lever times PRESSURE_MAX: at most x1.15 event
+##    budget (director.gd: 1 + PRESSURE_BUDGET * 0.3), patterns and RUSH picked a little more often.
+##    Only for players who handle events (EVENT_FAIR).
+## New players' first runs get a forgiving warm-up (a slightly wider window, slower rhythm) that fades
+## with maturity; it is separate from the record and only ever makes the game easier.
 ##
-## All tuning lives in the constants below; tests/adaptive_sim.gd tunes and checks them with a
-## population of simulated players. ENABLED = false turns the whole system off (for leaderboards or a
+## All tuning lives in the constants below; tests/adaptive_sim.gd and tests/record_ease_sim.gd check
+## them with simulated players. ENABLED = false turns the whole system off (for leaderboards or a
 ## daily challenge): the game then plays exactly as without it.
 
 const ENABLED := true
@@ -57,7 +59,7 @@ const MATURE_W_DAYS := 0.2
 const MATURE_W_SKIPS := 0.35
 
 # ------------------------------------------------------------------ warm-up (forgiving first runs)
-const WARM_MAX := 0.5  # intensity at maturity 0 (negative = easier), fades with (1 - maturity)^2
+const WARM_MAX := 0.5  # warm-up strength at maturity 0, fades with (1 - maturity)^2
 
 # ------------------------------------------------------------------ record pressure
 ## Everything below blends with the plateau confidence c (0..1), no steps:
@@ -75,17 +77,19 @@ const STRICT_BASE := 0.5
 const PLATEAU_GAIN := 0.12
 const PLATEAU_RATE := 0.18
 const CHEAP_RATE := 0.08  # record came with fewer near misses than intended: c up by this per missing one
+const CHEAP_RUNS_RATE := 0.12  # a record that came in fewer runs than intended raises c by up to this
 const RECORDS_PER_DAY := 3  # from this many records in one day each further one raises c ...
 const BUSY_DAY_RATE := 0.06  # ... by this
 const AWAY_PLATEAU := 0.15  # back after a break: c down by this
-## Intensity 1 cuts the chance of beating the record by about e^EFFECT (fitted in the simulation)
+## Intensity 1 cuts the chance of beating the record by about e^EFFECT
 const EFFECT := 0.5
 ## Natural chance estimate: minimum log-score spread and runs needed
 const P_NAT_MIN_SD := 0.12
 const P_NAT_MIN_RUNS := 5
-const ZONE_LO_MIN := 0.60  # the pressure zone starts at a random share of best in this range ...
-const ZONE_LO_MAX := 0.70
-const ZONE_FULL := 0.92  # ... and is at full strength here
+const NEW_RUNS := 5  # no record pressure at all in a player's first runs
+const MIN_BEST := 30  # ... nor while the record on this map is below this
+const ZONE_LO := 0.85  # the pressure starts at this share of the record ...
+const ZONE_FULL := 1.0  # ... and is at full strength at the record itself
 const RUN_JITTER := 0.15  # per-run random strength (±)
 const SOFT_FLOOR := 0.15  # softening signals alone never push the pressure below this
 const SOFT_STEP_MAX := 0.15  # most the soft signals move the pressure in one run
@@ -99,58 +103,22 @@ const UP_ENGAGED := 0.04  # quick retry after a near miss that got closer
 const UP_IMPROVING := 0.03  # skill trend improving
 const BIAS_MAX := 0.15  # most the up signals add on top of the base pressure
 const CHOKE_RELIEF := 0.5  # share of pressure removed for a player whose spread near the record is 50%+ worse
-## Help (negative intensity) when the natural chance is under the target pace. Its cap grows with
-## how overdue the record is (runs since it beyond the intended runs) and with near misses beyond the
-## intended number
-## Off (0): the system only ever adds difficulty. The new-player warm-up (WARM_MAX) is separate and stays.
-const HELP_MAX := 0.0
-const HELP_START := 2.5  # help starts only after 2.5x the intended runs without a record ...
-const HELP_OVERDUE := 1.0  # ... and reaches HELP_MAX after this many further "intended runs"
 const ASSIST_AFTER := 1  # (kept for the profile) near misses beyond the intended number
 const ASSIST_STEP := 0.35
-const HELP_BASE := 0.6  # share of the help given from the start of the run (the rest ramps up near the record)
 
-# ------------------------------------------------------------------ record pacing (past the old best)
-## Past the old best the strength depends on how cheaply this record is falling (0 = hard-earned,
-## 1 = cheap): it is full at a margin between PACE_FULL_CHEAP and PACE_FULL_HARD, with a peak
-## between PACE_MAX_HARD and PACE_MAX_CHEAP
-const PACE_START := 0.0
-const PACE_FULL_CHEAP := 0.05
-const PACE_FULL_HARD := 0.25
-const PACE_MAX_CHEAP := 1.0
-const PACE_MAX_HARD := 0.6
-const PACE_MIN_BEST := 30  # only once the best score is worth protecting
-## Cheapness weights: few runs since the last record, few near misses, records today, small recent gains
-const CHEAP_W_RUNS := 0.4
-const CHEAP_W_NEAR := 0.3
-const CHEAP_W_TODAY := 0.15
-const CHEAP_W_GAINS := 0.15
-const CHEAP_RUNS_RATE := 0.12  # a record that came in fewer runs than intended raises the plateau by up to this
-## Before the record, clearly over-performing mature players may get slightly larger caps (x1 + this).
-## Off: in the simulation x1.3 and x1.5 did not shorten or lengthen waits, so the caps stay as they are.
-const PRE_BOOST := 0.0
-
-# ------------------------------------------------------------------ levers (all hard-capped)
-const EASE_PER_SKIP := 0.25  # intensity change per skip, so every lever eases in and out
-const PERFECT_DROP := 0.4  # intensity 1 cuts the player's own PERFECT chance by up to this share
-const PERFECT_GAIN := 0.5  # intensity -1 raises it by up to this share
-const WINDOW_NARROW_MAX := 0.012  # seconds
-const WINDOW_WIDEN_MAX := 0.010
-const WINDOW_FLOOR := 0.022
-const NEAR_NARROW := 0.08  # EARLY/LATE window share at intensity 1 (scaled by recovery skill)
-const NEAR_WIDEN := 0.12
-const SPEED_UP := 0.07  # skip time share at intensity 1 (scaled by rhythm sensitivity)
-const SLOW_DOWN := 0.06
-## Visible rhythm events (LONG, QUICK, wind, patterns, RUSH) are a lever of both phases: they already
-## happen in normal play, so a few more are invisible while the rate stays plausible. The "pressure"
-## lever (0..1) goes to the event director (scripts/director.gd): a bigger event budget per wave,
-## shorter calm gaps and heavier events, still within its rules. Only for players who handle events.
+# ------------------------------------------------------------------ levers
+const EASE_PER_SKIP := 0.25  # intensity rise per skip while closing in on the record
+const FADE_PER_SKIP := 0.4  # intensity drop per skip past the record (or away from it): gone in 2-3 skips
+## Event pressure for the director at intensity 1 (scripts/director.gd: budget x(1 + 0.5 * this) = x1.15;
+## it stays under the director's PRESSED_AT, so the calm gap after events never shrinks)
+const PRESSURE_MAX := 0.3
 const EVENT_FAIR := 0.6  # average event survival needed before events are used at all
-const EVENT_FAIR_LO := 0.6  # an event type this player survives less often is too hard: not favoured
-const EVENT_TILT := 1.5  # how strongly the type choice leans toward this player's fair-but-real challenges
-const QUICK_AFTER_RECORD := 2.0  # past the record QUICK SKIP is favoured: x(1 + this) at full strength (75% quick)
-const EVENT_JITTER := 0.2  # per-run random share on the event weights
-const CUE_SHORTER := 0.08  # cue ring lead time share at intensity 1
+## Warm-up levers at full strength (WARM_MAX)
+const PERFECT_GAIN := 0.5  # raises the player's own PERFECT chance by up to this share
+const WINDOW_WIDEN_MAX := 0.010  # seconds
+const WINDOW_FLOOR := 0.022
+const NEAR_WIDEN := 0.12
+const SLOW_DOWN := 0.06
 const DEFAULT_ERR_SD := 30.0  # timing model (ms) before the profile has data
 
 ## The profile, saved with the game
@@ -163,20 +131,15 @@ var last_run_closer := false
 var pending_soft := 0.0
 ## Current run
 var active := false
-var run_best := 0
-var zone_lo := 0.8
+var run_best := 0  # the record this run is paced against: the current map's best
+var zone_lo := ZONE_LO
 var jitter := 1.0
-var pre_cap := 0.0  # pre-record intensity decided for this run (before the closeness ramp)
-var cheapness := 0.0  # how cheaply a record would fall on this run (0 = hard-earned, 1 = cheap)
-var pace_full := 0.1
-var pace_max := 0.8
-var boost := 0.0  # extra cap share for over-performers, before the record only
-var cap_boost := 1.0
-var post_record := false  # past the old best in this run
-var event_jitter := {}
+var pre_cap := 0.0  # record intensity decided for this run (before the closeness ramp)
+var warm := 0.0  # new-player warm-up for this run (0..WARM_MAX)
+var post_record := false  # past the record in this run
 var intensity := 0.0
 var levers := {"window": 0.0, "near": 1.0, "speed": 1.0, "pressure": 0.0, "cue": 1.0, "rush": 0.0}
-var lever_split := Vector3(1.0, 1.0, 0.0)  # window, speed, events weights
+var events_w := 1.0  # 1 = this player handles events, 0 = the pressure lever stays off
 var run_peak_window := 0.0
 var run_peak_help := 0.0
 var run_peak_speed := 0.0
@@ -397,13 +360,6 @@ func base_pressure() -> float:
 	return lerpf(BASE_LO, BASE_HI, float(d["plateau"]))
 
 
-## How much help (0..HELP_MAX) the player may get on this record
-func help_cap() -> float:
-	var runs := target_runs()
-	var overdue := clampf((float(d["runs_since_record"]) - runs * HELP_START) / (runs * HELP_OVERDUE), 0.0, 1.0)
-	return HELP_MAX * overdue
-
-
 func p_target() -> float:
 	return 1.0 / target_runs()
 
@@ -447,13 +403,14 @@ func on_quit() -> void:
 
 # ================================================================= in-run
 
-## enabled = false records nothing special: the run plays exactly as without the system
-func begin_run(rng: RandomNumberGenerator, now_unix: float, enabled := true) -> void:
+## enabled = false records nothing special: the run plays exactly as without the system.
+## record = the best score on the map being played (the record the player sees); -1 = the profile's best.
+func begin_run(rng: RandomNumberGenerator, now_unix: float, enabled := true, record := -1) -> void:
 	session_tick(now_unix)
 	run_start_unix = now_unix
 	active = enabled and ENABLED
-	run_best = int(d["best_score"])
-	zone_lo = rng.randf_range(ZONE_LO_MIN, ZONE_LO_MAX)
+	run_best = record if record >= 0 else int(d["best_score"])
+	zone_lo = ZONE_LO
 	jitter = 1.0 + rng.randf_range(-RUN_JITTER, RUN_JITTER)
 	intensity = 0.0
 	levers = {"window": 0.0, "near": 1.0, "speed": 1.0, "pressure": 0.0, "cue": 1.0, "rush": 0.0}
@@ -464,53 +421,24 @@ func begin_run(rng: RandomNumberGenerator, now_unix: float, enabled := true) -> 
 	_first_near = false
 	_recovered = 0
 	_cache_key = -999
-	# Pre-record intensity for this run: only the gap between the natural chance and the target pace
-	# (positive: harder, capped by the near-miss pressure; negative: help, capped by how overdue the record is)
-	var pn := maxf(p_natural(), 1e-4)
-	var pt := p_target()
-	var need := log(pn / pt) / EFFECT
-	if need > 0.0:
-		var ch := choke()
-		var relief := clampf((ch - 1.0) / 0.5, 0.0, 1.0) * CHOKE_RELIEF
-		pre_cap = minf(float(d["pressure"]), need) * maturity() * (1.0 - relief)
-	else:
-		pre_cap = maxf(-help_cap(), need)
-	# Record pacing for this run, from how cheaply a record would fall now
-	var tr := target_runs()
-	var a := clampf(1.0 - float(d["runs_since_record"]) / tr, 0.0, 1.0)
-	var b := clampf(1.0 - float(d["near_misses_since_record"]) / attempts(), 0.0, 1.0)
-	var today := clampf(float(d["records_today"]) / float(RECORDS_PER_DAY), 0.0, 1.0) if int(d["records_day"]) == day_of(now_unix) else 0.0
-	var gs: Array = d["record_gains"]
-	var g := 0.0
-	if gs.size() >= 2:
-		var avg := 0.0
-		for x in gs:
-			avg += float(x)
-		avg /= gs.size()
-		g = clampf(1.0 - avg / PLATEAU_GAIN, 0.0, 1.0)
-	cheapness = CHEAP_W_RUNS * a + CHEAP_W_NEAR * b + CHEAP_W_TODAY * today + CHEAP_W_GAINS * g
-	pace_full = lerpf(PACE_FULL_HARD, PACE_FULL_CHEAP, cheapness)
-	pace_max = lerpf(PACE_MAX_HARD, PACE_MAX_CHEAP, cheapness)
-	boost = PRE_BOOST * maturity() * clampf((pn / pt - 2.0) / 2.0, 0.0, 1.0)
 	post_record = false
-	for e in ["break_long", "break_quick", "tailwind", "headwind"]:
-		event_jitter[e] = 1.0 + rng.randf_range(-EVENT_JITTER, EVENT_JITTER)
+	var m := maturity()
+	warm = WARM_MAX * (1.0 - m) * (1.0 - m)
+	# Record intensity for this run: only the gap between the natural chance and the target pace,
+	# capped by the near-miss pressure. Never negative: the record never makes a run easier.
+	pre_cap = 0.0
+	if int(d["total_runs"]) >= NEW_RUNS and run_best >= MIN_BEST:
+		var need := log(maxf(p_natural(), 1e-4) / p_target()) / EFFECT
+		if need > 0.0:
+			var relief := clampf((choke() - 1.0) / 0.5, 0.0, 1.0) * CHOKE_RELIEF
+			pre_cap = minf(float(d["pressure"]), need) * m * (1.0 - relief)
 	_split()
 	if active:
-		intensity = _target(0)
-		_set_levers(intensity, 0.04)
+		_set_levers(0.04)
 
 
-## How intensity is shared between the window and the rhythm, and whether events are used
+## Whether this player handles events well enough for the pressure lever to be used at all
 func _split() -> void:
-	var slow := rhythm_spread("medium")
-	var fast := rhythm_spread("floor")
-	if fast < 0.0:
-		fast = rhythm_spread("fast")
-	var speed_w := 1.0
-	if slow > 0.0 and fast > 0.0:
-		# Breaks down at speed: the rhythm lever is the fair one; steady at speed: favour the window
-		speed_w = clampf((fast / slow - 1.0) / 0.3, 0.3, 1.5)
 	var ev := 0.0
 	var n := 0
 	for name in EVENT_NAMES:
@@ -518,64 +446,49 @@ func _split() -> void:
 		if r >= 0.0:
 			ev += r
 			n += 1
-	var events_w := 1.0
-	if n > 0 and ev / n < EVENT_FAIR:
-		events_w = 0.0
-	lever_split = Vector3(1.0, speed_w, events_w)
+	events_w = 0.0 if n > 0 and ev / n < EVENT_FAIR else 1.0
 
 
-## Target intensity at a score: -1 (most forgiving) to 1 (hardest)
+## Record intensity at a score (0..1): a ramp from ZONE_LO of the record to the record, nothing past it
 func _target(score: int) -> float:
-	var m := maturity()
-	var t := -WARM_MAX * (1.0 - m) * (1.0 - m)
 	if run_best <= 0:
-		return t
+		return 0.0
 	var frac := float(score) / float(run_best)
-	cap_boost = 1.0 + boost if frac <= 1.0 else 1.0
 	post_record = frac > 1.0
-	if frac <= 1.0:
-		var close := smoothstep(zone_lo, ZONE_FULL, frac)
-		if pre_cap >= 0.0:
-			t += pre_cap * close * jitter
-		else:
-			t += pre_cap * (HELP_BASE + (1.0 - HELP_BASE) * close)
-	elif run_best >= PACE_MIN_BEST:
-		t += pace_max * smoothstep(PACE_START, pace_full, frac - 1.0) * jitter
-	return clampf(t, -1.0, 1.0)
+	if post_record:
+		return 0.0
+	return clampf(pre_cap * smoothstep(ZONE_LO, ZONE_FULL, frac) * jitter, 0.0, 1.0)
 
 
 ## Call after every skip with the new score and the current PERFECT window (seconds)
 func step(score: int, base_window: float) -> void:
 	if not active:
 		return
-	intensity = move_toward(intensity, _target(score), EASE_PER_SKIP)
-	_set_levers(intensity, base_window)
+	var t := _target(score)
+	intensity = move_toward(intensity, t, EASE_PER_SKIP if t > intensity else FADE_PER_SKIP)
+	_set_levers(base_window)
 
 
-func _set_levers(i: float, base_window: float) -> void:
-	var up := maxf(0.0, i)
-	var down := maxf(0.0, -i)
-	levers["window"] = _window_delta(i * lever_split.x, base_window)
-	var rec := clampf(recovery() / 0.8, 0.3, 1.0)
-	levers["near"] = 1.0 - NEAR_NARROW * cap_boost * up * rec + NEAR_WIDEN * down
-	levers["speed"] = 1.0 - SPEED_UP * cap_boost * minf(1.0, up * lever_split.y) + SLOW_DOWN * down  # factor on skip time
-	# Event pressure 0..1 for the director (bigger budget, shorter gaps, heavier events)
-	levers["pressure"] = clampf(up * lever_split.z, 0.0, 1.0)
-	levers["cue"] = 1.0 - CUE_SHORTER * up
-	# RUSH power 0..1 (scripts/rush.gd: up to 3% quicker)
-	levers["rush"] = clampf(up * lever_split.z, 0.0, 1.0)
+func _set_levers(base_window: float) -> void:
+	# The record only adds events; the warm-up only makes timing easier
+	levers["pressure"] = clampf(intensity * events_w, 0.0, 1.0) * PRESSURE_MAX
+	levers["window"] = _window_delta(warm, base_window)
+	levers["near"] = 1.0 + NEAR_WIDEN * warm
+	levers["speed"] = 1.0 + SLOW_DOWN * warm  # factor on skip time
+	levers["cue"] = 1.0
+	levers["rush"] = 0.0
 	run_peak_window = minf(run_peak_window, float(levers["window"]))
 	run_peak_help = maxf(run_peak_help, float(levers["window"]))
 	run_peak_speed = maxf(run_peak_speed, 1.0 - float(levers["speed"]))
 
 
-## PERFECT window change (seconds) that moves this player's own PERFECT chance by the intensity
-func _window_delta(i: float, base_window: float) -> float:
-	var key := roundi(clampf(i, -1.0, 1.0) * 40.0)
-	var ck := key + roundi((cap_boost - 1.0) * 1000.0) * 100
-	if ck == _cache_key and is_equal_approx(base_window, _cache_base):
+## Warm-up PERFECT window widening (seconds) that raises this player's own PERFECT chance by up to
+## PERFECT_GAIN * w (w = 0..1)
+func _window_delta(w: float, base_window: float) -> float:
+	var key := roundi(clampf(w, 0.0, 1.0) * 40.0)
+	if key == _cache_key and is_equal_approx(base_window, _cache_base):
 		return _cache_window
-	_cache_key = ck
+	_cache_key = key
 	_cache_base = base_window
 	_cache_window = 0.0
 	if key == 0:
@@ -583,34 +496,20 @@ func _window_delta(i: float, base_window: float) -> float:
 	var tm := timing()
 	var mu := tm.x / 1000.0
 	var sd := maxf(0.003, tm.y / 1000.0)
-	var p0 := p_perfect(base_window, mu, sd)
+	var k := float(key) / 40.0
+	var target := minf(0.999, p_perfect(base_window, mu, sd) * (1.0 + PERFECT_GAIN * k))
 	var lo := base_window
-	var hi := base_window
-	var target := p0
-	# The cap scales with the intensity too, so a small intensity never uses the whole cap
-	var k := absf(float(key)) / 40.0
-	if key > 0:
-		target = p0 * (1.0 - PERFECT_DROP * k)
-		lo = maxf(minf(WINDOW_FLOOR, base_window), base_window - WINDOW_NARROW_MAX * cap_boost * k)
-	else:
-		target = minf(0.999, p0 * (1.0 + PERFECT_GAIN * k))
-		hi = base_window + WINDOW_WIDEN_MAX * k
-	if lo >= hi:
-		return 0.0
-	if p_perfect(lo, mu, sd) >= target:
-		_cache_window = lo - base_window  # even the cap can't reach the target: use the cap
-	elif p_perfect(hi, mu, sd) <= target:
+	var hi := base_window + WINDOW_WIDEN_MAX * k
+	if p_perfect(hi, mu, sd) <= target:
 		_cache_window = hi - base_window
 	else:
-		var a := lo
-		var b := hi
 		for n in 16:
-			var c := (a + b) * 0.5
+			var c := (lo + hi) * 0.5
 			if p_perfect(c, mu, sd) < target:
-				a = c
+				lo = c
 			else:
-				b = c
-		_cache_window = (a + b) * 0.5 - base_window
+				hi = c
+		_cache_window = (lo + hi) * 0.5 - base_window
 	return _cache_window
 
 
@@ -630,22 +529,11 @@ static func _erf(x: float) -> float:
 	return s * y
 
 
-## Weights for which rhythm event to place (break_long, break_quick, tailwind, headwind). At intensity 0
-## all are 1 (the game's normal 50/50 splits). With pressure they lean toward the events this player
-## survives less often but still fairly (EVENT_FAIR_LO+), and past the record toward QUICK SKIP.
+## Weights for which rhythm event to place (break_long, break_quick, tailwind, headwind). The record
+## system no longer leans the type: always the game's normal splits (the skill profile in skill.gd
+## adds its own mild tilt).
 func event_weights() -> Dictionary:
-	var up := maxf(0.0, intensity) if active else 0.0
-	var w := {}
-	for e in ["break_long", "break_quick", "tailwind", "headwind"]:
-		var r := event_rate(e)
-		var challenge := 0.5
-		if r >= 0.0:
-			challenge = clampf((1.0 - r) / (1.0 - EVENT_FAIR_LO), 0.0, 1.0) if r >= EVENT_FAIR_LO else 0.0
-		var x := 1.0 + EVENT_TILT * up * challenge * float(event_jitter.get(e, 1.0))
-		if e == "break_quick" and post_record:
-			x *= 1.0 + QUICK_AFTER_RECORD * up
-		w[e] = x
-	return w
+	return {"break_long": 1.0, "break_quick": 1.0, "tailwind": 1.0, "headwind": 1.0}
 
 
 ## A judged tap. err in real seconds (< 0 early); grade 2 = PERFECT, 1 = EARLY/LATE, 0 = too early;
