@@ -6,6 +6,7 @@ extends Node2D
 
 const Obstacles := preload("res://scripts/obstacles.gd")
 const Art := preload("res://scripts/art.gd")
+const Album := preload("res://scripts/album.gd")
 const OUTLINE := Color("#2b2235")
 ## Plain placeholder colors (until the pack 9 art arrives)
 const PH_FILL := Color("#b9b0c6")
@@ -48,7 +49,8 @@ var _phase := 0.0
 
 func setup(obstacle_id: String, phase: float) -> void:
 	id = obstacle_id
-	var cfg: Dictionary = Obstacles.ALL[id]
+	# Older obstacles have their settings in obstacles.gd; album creatures take theirs from the roster
+	var cfg: Dictionary = Obstacles.ALL[id] if Obstacles.ALL.has(id) else Album.obstacle_cfg(id)
 	kind = cfg["kind"]
 	hang = bool(cfg.get("hang", false))
 	qscale = Obstacles.QUICK_SCALE * float(cfg.get("scale", 1.0))
@@ -124,6 +126,15 @@ func _art_bottom() -> float:
 	if idle2_tex:
 		b = maxf(b, _used(idle2_tex).end.y)
 	return minf(b, Obstacles.QUICK_BOTTOM)
+
+
+## Height of a QUICK creature's highest drawn point above the water (world units, before its bob)
+func quick_top() -> float:
+	var top := Obstacles.QUICK_CANVAS.y
+	for t in [tex, react_tex, idle2_tex]:
+		if t:
+			top = minf(top, _art_top(t))
+	return _lift() + (Obstacles.QUICK_CANVAS.y - top) * qscale
 
 
 ## How far the QUICK canvas' bottom edge sits above the water, so the art's lowest point is at QUICK_GAP

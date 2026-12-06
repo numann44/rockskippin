@@ -409,8 +409,9 @@ func _air_pose(_delta: float) -> void:
 	var pk := _perfect_t / 0.5                  # 1 right after a PERFECT, fading to 0
 	var t := _t
 	# Rise / glide / dive weights, for the optional FLY pose art
-	var wr := smoothstep(0.25, 0.55, s)
-	var wd := smoothstep(0.25, 0.55, -s)
+	# Short handovers between the poses (a few frames), so two different drawings are never seen together for long
+	var wr := smoothstep(0.36, 0.44, s)
+	var wd := smoothstep(0.36, 0.44, -s)
 	_pose_w = Vector3(wr, 1.0 - wr - wd, wd) * _fly_k
 	# With the FLY pose art in, the drawings already tilt: the code adds only a little on top
 	var rot0 := _rot
@@ -791,8 +792,34 @@ func _draw_body(rect: Rect2, col: Color) -> void:
 	var lo := mini(a, b)
 	var hi := maxi(a, b)
 	var k := float(layers[hi][1]) / (float(layers[lo][1]) + float(layers[hi][1]))
-	_draw_layer(layers[lo][0], rect, col)
-	_draw_layer(layers[hi][0], rect, Color(col, col.a * clampf(k * 2.0, 0.0, 1.0)))
+	# While two poses hand over, each is drawn at the other's size a little, so the outlines meet
+	var s_lo := _used_size(layers[lo][0])
+	var s_hi := _used_size(layers[hi][0])
+	var r_lo := _scaled_rect(rect, Vector2.ONE.lerp(s_hi / s_lo, k))
+	var r_hi := _scaled_rect(rect, (s_lo / s_hi).lerp(Vector2.ONE, k))
+	_draw_layer(layers[lo][0], r_lo, col)
+	_draw_layer(layers[hi][0], r_hi, Color(col, col.a * clampf(k * 2.0, 0.0, 1.0)))
+
+
+var _used_sizes: Dictionary = {}
+
+## The size of the drawn part of a pose picture (null = the spin strip, counted as the side view)
+func _used_size(tex: Texture2D) -> Vector2:
+	var t := tex if tex else tex_side
+	if t == null:
+		return Vector2.ONE
+	if not _used_sizes.has(t):
+		var img := t.get_image()
+		if img and img.is_compressed():
+			img.decompress()
+		var used := Vector2(img.get_used_rect().size) if img else Vector2.ONE
+		_used_sizes[t] = used.max(Vector2.ONE)
+	return _used_sizes[t]
+
+
+func _scaled_rect(rect: Rect2, k: Vector2) -> Rect2:
+	var size := rect.size * k
+	return Rect2(rect.get_center() - size / 2.0, size)
 
 
 func _draw_layer(tex: Texture2D, rect: Rect2, col: Color) -> void:
