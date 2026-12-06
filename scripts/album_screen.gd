@@ -1,0 +1,485 @@
+extends Control
+## The creature album screen: one page per map (swipe left/right or the arrows), each a scrolling
+## grid of small cards grouped by rarity, Legendary first. A found creature's card shows its picture;
+## one not found yet shows the card back with a dark silhouette (or "?" while its art is missing).
+## Tapping a card opens it big: picture, name, rarity, three made-up traits and its SEEN count.
+##
+## Art (all optional, plain placeholders until it arrives; prompts in album pack 01-album-ui.md):
+##   card_frame_common / _rare / _epic / _legendary  700x1000, transparent picture window
+##   card_back, badge_<tier>, trait_<trait>, card_bg_<map> (620x560), ui_button_album (menu)
+##   ui_dot_full / ui_dot_empty (already in the game) for the trait dots
+
+signal closed
+
+const Album := preload("res://scripts/album.gd")
+const Art := preload("res://scripts/art.gd")
+const Themes := preload("res://scripts/themes.gd")
+
+const INK := Color("#2b2235")
+const PANEL_TEXT := Color("#5a3d2b")
+const CREAM := Color("#f7e4c3")
+const CARD := Vector2(700, 1000)
+const WINDOW := Rect2(40, 40, 620, 560)
+const LIQUID_Y := 400.0
+const SMALL := 0.33
+const COLS := 4
+const GAP := 22.0
+const SWIPE := 110.0
+const TIER_NAMES := {"legendary": "LEGENDARY", "epic": "EPIC", "rare": "RARE", "common": "COMMON"}
+
+## main.gd, for its label/button helpers and the album data
+var main: Node
+var page := 0
+var _box: Control
+var _title: Label
+var _count: Label
+var _prev: Control
+var _next: Control
+var _back: Control
+var _scroll: ScrollContainer
+var _list: VBoxContainer
+var _big: Control
+var _dots: Array = []
+var _down := false
+var _down_at := Vector2.ZERO
+var _moved := false
+
+
+func build() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.12, 0.09, 0.18, 0.72)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	_box = Control.new()
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main._anchor(_box, Vector4(0.5, 0, 0.5, 1), Vector4(-540, 0, 540, 0))
+	add_child(_box)
+	var title: Label = main._label(84, Color.WHITE)
+	title.text = "ALBUM"
+	main._anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
+	_box.add_child(title)
+	_title = main._label(58, Color.WHITE)
+	main._anchor(_title, Vector4(0, 0, 1, 0), Vector4(140, 170, -140, 250))
+	_box.add_child(_title)
+	_count = main._label(40, Color(1, 1, 1, 0.85))
+	main._anchor(_count, Vector4(0, 0, 1, 0), Vector4(140, 245, -140, 300))
+	_box.add_child(_count)
+	_prev = main._button("ui_button_next", "<", 100)
+	if _prev is TextureRect:
+		(_prev as TextureRect).flip_h = true
+	main._anchor(_prev, Vector4(0, 0, 0, 0), Vector4(30, 180, 130, 280))
+	_box.add_child(_prev)
+	_next = main._button("ui_button_next", ">", 100)
+	main._anchor(_next, Vector4(1, 0, 1, 0), Vector4(-130, 180, -30, 280))
+	_box.add_child(_next)
+	var dots := HBoxContainer.new()
+	dots.alignment = BoxContainer.ALIGNMENT_CENTER
+	dots.add_theme_constant_override("separation", 18)
+	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main._anchor(dots, Vector4(0, 0, 1, 0), Vector4(0, 305, 0, 335))
+	_box.add_child(dots)
+	for i in Themes.all().size():
+		var d := Control.new()
+		d.custom_minimum_size = Vector2(22, 22)
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		d.set_meta("on", false)
+		d.draw.connect(func() -> void:
+			var on := bool(d.get_meta("on"))
+			var r := 11.0 if on else 7.0
+			d.draw_circle(d.size / 2.0, r + 3.0, INK)
+			d.draw_circle(d.size / 2.0, r, Color("#ffd166") if on else Color(1, 1, 1, 0.7)))
+		dots.add_child(d)
+		_dots.append(d)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	main._anchor(_scroll, Vector4(0, 0, 1, 1), Vector4(30, 355, -30, -20))
+	_box.add_child(_scroll)
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 14)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.mouse_filter = Control.MOUSE_FILTER_PASS
+	_scroll.add_child(_list)
+	var has_back := Art.tex("ui_button_back") != null
+	_back = main._button("ui_button_back" if has_back else "ui_button_next", "<", 120)
+	if _back is TextureRect and not has_back:
+		(_back as TextureRect).flip_h = true
+	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40, 150, 160))
+	add_child(_back)
+	_big = Control.new()
+	_big.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_big.mouse_filter = Control.MOUSE_FILTER_STOP
+	_big.visible = false
+	add_child(_big)
+
+
+## Opens on a map's page
+func open(map_id: String) -> void:
+	var maps := Themes.all()
+	for i in maps.size():
+		if maps[i]["id"] == map_id:
+			page = i
+	_big.visible = false
+	_fill()
+
+
+func _go(step: int) -> void:
+	var n := Themes.all().size()
+	var to := clampi(page + step, 0, n - 1)
+	if to == page:
+		return
+	page = to
+	main._play("click", 1.15, -4.0)
+	_fill()
+	_list.position.x = 160.0 * step
+	_list.modulate.a = 0.3
+	var tw := create_tween()
+	tw.tween_property(_list, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_list, "modulate:a", 1.0, 0.18)
+
+
+func _fill() -> void:
+	var t: Dictionary = Themes.all()[page]
+	var map_id := String(t["id"])
+	_title.text = String(t["name"])
+	var all := Album.of_map(map_id)
+	_count.text = "%d / %d" % [main.album.found_count(map_id), all.size()]
+	_prev.modulate.a = 0.35 if page == 0 else 1.0
+	_next.modulate.a = 0.35 if page == Themes.all().size() - 1 else 1.0
+	for i in _dots.size():
+		_dots[i].set_meta("on", i == page)
+		_dots[i].queue_redraw()
+	for c in _list.get_children():
+		_list.remove_child(c)
+		c.queue_free()
+	for tier in ["legendary", "epic", "rare", "common"]:
+		var entries := Album.of_map(map_id, "", tier)
+		if entries.is_empty():
+			continue
+		var found := 0
+		for e in entries:
+			if main.album.is_found(String(e["id"])):
+				found += 1
+		var head: Label = main._label(42, Album.COLOR[tier])
+		head.text = "%s  %d/%d" % [TIER_NAMES[tier], found, entries.size()]
+		head.custom_minimum_size = Vector2(0, 70)
+		_list.add_child(head)
+		var grid := GridContainer.new()
+		grid.columns = COLS
+		grid.add_theme_constant_override("h_separation", int(GAP))
+		grid.add_theme_constant_override("v_separation", int(GAP))
+		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		grid.mouse_filter = Control.MOUSE_FILTER_PASS
+		_list.add_child(grid)
+		for e in entries:
+			var holder := Control.new()
+			holder.custom_minimum_size = CARD * SMALL
+			holder.mouse_filter = Control.MOUSE_FILTER_PASS
+			var card := make_card(e, false)
+			card.scale = Vector2(SMALL, SMALL)
+			holder.add_child(card)
+			holder.set_meta("entry", e)
+			grid.add_child(holder)
+	_scroll.scroll_vertical = 0
+
+
+## A card for a roster entry, 700x1000. big: the full card with traits and SEEN.
+func make_card(e: Dictionary, big: bool) -> Control:
+	var id := String(e["id"])
+	var tier := String(e["tier"])
+	var found: bool = main.album.is_found(id)
+	var card := Control.new()
+	card.size = CARD
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not found:
+		_add_back(card, id)
+		return card
+	# Under the frame: the placeholder body, the map backdrop and the creature in the window
+	var frame_tex := Art.tex("card_frame_" + tier)
+	if frame_tex == null:
+		card.add_child(_panel(Rect2(Vector2.ZERO, CARD), CREAM, Album.COLOR[tier], 18, 48))
+	card.add_child(_backdrop(String(e["map"])))
+	var pic := _creature(id, String(e["kind"]))
+	if pic:
+		card.add_child(pic)
+	if frame_tex:
+		var f := _tex_rect(frame_tex, Rect2(Vector2.ZERO, CARD))
+		card.add_child(f)
+	else:
+		card.add_child(_panel(WINDOW, Color(0, 0, 0, 0), INK, 6, 28))
+	card.add_child(_badge(tier))
+	var name_l: Label = main._label(58 if big else 72, PANEL_TEXT, false)
+	name_l.text = String(e["name"])
+	name_l.position = Vector2(20, 660)
+	name_l.size = Vector2(CARD.x - 40, 90)
+	name_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name_l.clip_text = false
+	card.add_child(name_l)
+	_shrink_to_fit(name_l, CARD.x - 60)
+	if big:
+		_add_info(card, e)
+	else:
+		name_l.position.y = 700
+	return card
+
+
+func _add_back(card: Control, id: String) -> void:
+	var back_tex := Art.tex("card_back")
+	if back_tex:
+		card.add_child(_tex_rect(back_tex, Rect2(Vector2.ZERO, CARD)))
+	else:
+		card.add_child(_panel(Rect2(Vector2.ZERO, CARD), Color("#5bb8b0"), INK, 8, 48))
+		card.add_child(_panel(Rect2(90, 170, 520, 520), Color("#3f8f88"), Color("#3f8f88"), 0, 260))
+	var e := Album.entry(id)
+	var tex := Art.tex(id) if Album.has_art(id) else null
+	if tex:
+		var sil := _creature(id, String(e["kind"]))
+		sil.modulate = Color(0.13, 0.1, 0.2, 0.9)
+		card.add_child(sil)
+	else:
+		var q: Label = main._label(260, Color(1, 1, 1, 0.55), false)
+		q.text = "?"
+		q.position = Vector2(90, 170)
+		q.size = Vector2(520, 520)
+		card.add_child(q)
+	var n: Label = main._label(72, Color(1, 1, 1, 0.8), false)
+	n.text = "???"
+	n.position = Vector2(20, 760)
+	n.size = Vector2(CARD.x - 40, 120)
+	card.add_child(n)
+
+
+## The map's little scene behind a creature: card_bg_<map>, else its sky and liquid colors
+func _backdrop(map_id: String) -> Control:
+	var tex := Art.tex("card_bg_" + map_id)
+	if tex:
+		return _tex_rect(tex, WINDOW)
+	var t: Dictionary = {}
+	for m in Themes.all():
+		if m["id"] == map_id:
+			t = m
+	var c := Control.new()
+	c.position = WINDOW.position
+	c.size = WINDOW.size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var liquid: Color = t.get("liquid", Color("#62a6ae"))
+	var foam: Color = t.get("foam", Color.WHITE)
+	c.draw.connect(func() -> void:
+		c.draw_rect(Rect2(Vector2.ZERO, Vector2(WINDOW.size.x, LIQUID_Y)), liquid.lightened(0.5).lerp(foam, 0.3))
+		c.draw_rect(Rect2(0, LIQUID_Y, WINDOW.size.x, WINDOW.size.y - LIQUID_Y), liquid)
+		c.draw_line(Vector2(0, LIQUID_Y), Vector2(WINDOW.size.x, LIQUID_Y), foam, 6.0))
+	return c
+
+
+## The creature's idle art in the picture window: LONG ones sit on the liquid line, QUICK ones above it
+func _creature(id: String, kind: String) -> Control:
+	var tex := Art.tex(id)
+	if tex == null:
+		return null
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var w := float(tex.get_width())
+	var h := float(tex.get_height())
+	if kind == "long":
+		# 640x480 canvas, waterline at y = 400
+		var k := 0.92 * 640.0 / maxf(1.0, w)
+		r.size = Vector2(w, h) * k
+		r.position = Vector2(WINDOW.position.x + (WINDOW.size.x - r.size.x) / 2.0, WINDOW.position.y + LIQUID_Y - 400.0 * k * (h / 480.0))
+	else:
+		# 640x720 canvas, the art lives in y = 120-480
+		var k := 1.05 * 640.0 / maxf(1.0, w)
+		r.size = Vector2(w, h) * k
+		r.position = Vector2(WINDOW.position.x + (WINDOW.size.x - r.size.x) / 2.0, WINDOW.position.y + LIQUID_Y - 40.0 - 480.0 * k * (h / 720.0))
+	# Keep it inside the window
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.position = WINDOW.position
+	clip.size = WINDOW.size
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.position -= WINDOW.position
+	clip.add_child(r)
+	return clip
+
+
+func _badge(tier: String) -> Control:
+	var tex := Art.tex("badge_" + tier)
+	var rect := Rect2(Vector2(350, 600) - Vector2(70, 70), Vector2(140, 140))
+	if tex:
+		return _tex_rect(tex, rect)
+	var c := Control.new()
+	c.position = rect.position
+	c.size = rect.size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var col: Color = Album.COLOR[tier]
+	c.draw.connect(func() -> void:
+		c.draw_circle(rect.size / 2.0, 58.0, INK)
+		c.draw_circle(rect.size / 2.0, 50.0, col)
+		c.draw_circle(rect.size / 2.0 + Vector2(-16, -16), 12.0, col.lightened(0.5)))
+	return c
+
+
+## Traits (made-up, flavor only) with 1-5 dots, and how many times it was seen
+func _add_info(card: Control, e: Dictionary) -> void:
+	# Drawn dots in the rarity color: the game's HUD dot art is white and vanishes on the cream card
+	var tint: Color = Album.COLOR[String(e["tier"])]
+	var y := 752.0
+	for tr in e["traits"]:
+		var name := String(tr[0])
+		var v := int(tr[1])
+		var icon := Art.tex("trait_" + name)
+		if icon:
+			card.add_child(_tex_rect(icon, Rect2(70, y, 54, 54)))
+		var l: Label = main._label(40, PANEL_TEXT, false)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.text = name.to_upper()
+		l.position = Vector2(140, y - 4)
+		l.size = Vector2(260, 60)
+		card.add_child(l)
+		for i in 5:
+			var r := Rect2(400 + i * 46, y + 10, 34, 34)
+			var dot := Control.new()
+			dot.position = r.position
+			dot.size = r.size
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var on := i < v
+			dot.draw.connect(func() -> void:
+				dot.draw_circle(r.size / 2.0, 16.0, INK)
+				dot.draw_circle(r.size / 2.0, 12.0, tint if on else Color("#e8d3ad")))
+			card.add_child(dot)
+		y += 56.0
+	var seen: Label = main._label(38, Color(PANEL_TEXT, 0.8), false)
+	seen.text = "SEEN %d" % int(main.album.seen.get(String(e["id"]), 0))
+	seen.position = Vector2(20, 922)
+	seen.size = Vector2(CARD.x - 40, 46)
+	card.add_child(seen)
+
+
+func _open_big(e: Dictionary) -> void:
+	for c in _big.get_children():
+		_big.remove_child(c)
+		c.queue_free()
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.08, 0.06, 0.12, 0.75)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_big.add_child(dim)
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main._anchor(holder, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-CARD.x / 2.0, -CARD.y / 2.0, CARD.x / 2.0, CARD.y / 2.0))
+	_big.add_child(holder)
+	var card := make_card(e, true)
+	holder.add_child(card)
+	var k := minf(1.35, (get_viewport_rect().size.x - 60.0) / CARD.x)
+	holder.pivot_offset = CARD / 2.0
+	holder.scale = Vector2(0.05, k * 0.9)
+	_big.visible = true
+	var tw := create_tween()
+	tw.tween_property(holder, "scale", Vector2(k, k), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	main._play("click", 1.3, -4.0)
+
+
+func _hit(c: Control, pos: Vector2) -> bool:
+	return c.is_visible_in_tree() and c.get_global_rect().has_point(pos)
+
+
+## Taps act on release; a sideways drag turns the page, an up/down drag scrolls the grid
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	var pos := Vector2.ZERO
+	var pressed := false
+	if event is InputEventScreenTouch:
+		if (event as InputEventScreenTouch).index != 0:
+			return
+		pos = event.position
+		pressed = event.pressed
+	elif event is InputEventScreenDrag:
+		if (event as InputEventScreenDrag).index != 0 or not _down:
+			return
+		if event.position.distance_to(_down_at) > 24.0:
+			_moved = true
+		# Up/down drags scroll the grid
+		var dr := event as InputEventScreenDrag
+		if not _big.visible and absf(event.position.y - _down_at.y) > absf(event.position.x - _down_at.x):
+			_scroll.scroll_vertical -= int(dr.relative.y)
+		return
+	else:
+		return
+	if pressed:
+		_down = true
+		_down_at = pos
+		_moved = false
+		return
+	if not _down:
+		return
+	_down = false
+	var d := pos - _down_at
+	get_viewport().set_input_as_handled()
+	if _big.visible:
+		if not _moved:
+			_big.visible = false
+		return
+	if absf(d.x) > SWIPE and absf(d.x) > absf(d.y) * 1.5:
+		_go(-1 if d.x > 0 else 1)
+		return
+	if _moved:
+		return
+	if _hit(_back, pos):
+		main._press(_back)
+		closed.emit()
+	elif _hit(_prev, pos):
+		_go(-1)
+	elif _hit(_next, pos):
+		_go(1)
+	else:
+		for grid in _list.get_children():
+			if not grid is GridContainer:
+				continue
+			for h in grid.get_children():
+				if _hit(h, pos) and _hit(_scroll, pos):
+					var e: Dictionary = h.get_meta("entry")
+					if main.album.is_found(String(e["id"])):
+						_open_big(e)
+					else:
+						main._play("click", 0.8, -6.0)
+					return
+
+
+func _panel(r: Rect2, fill: Color, border: Color, bw: int, radius: int) -> Panel:
+	var p := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(radius)
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = r.position
+	p.size = r.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+func _tex_rect(t: Texture2D, r: Rect2) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = t
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.position = r.position
+	tr.size = r.size
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func _shrink_to_fit(l: Label, w: float) -> void:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	while fs > 26 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)

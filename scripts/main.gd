@@ -29,6 +29,8 @@ const Biomes := preload("res://scripts/biomes.gd")
 const MusicScript := preload("res://scripts/music.gd")
 const Gold := preload("res://scripts/gold.gd")
 const TestGrant := preload("res://scripts/test_grant.gd")
+const AlbumScript := preload("res://scripts/album.gd")
+const AlbumScreen := preload("res://scripts/album_screen.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -325,6 +327,12 @@ var pending_break := 0
 var break_obstacle: Node2D = null
 ## Obstacles still in the world (freed once far behind the camera)
 var obstacles: Array = []
+## Creature album: what each obstacle wears and what the player has found (scripts/album.gd)
+var album = AlbumScript.new()
+## Test switch (--no-album): obstacles keep the older per-map list (tests/album_check.gd compares runs)
+var album_off := false
+var album_root: Control
+var btn_album: Control
 ## Shuffle bags per break kind, so a map's obstacles take turns
 var obstacle_bags := {"long": [], "quick": []}
 ## The second half of a LONG-normal-QUICK pattern: its kind (1 LONG, -1 QUICK) and the skip on which
@@ -553,6 +561,7 @@ func _ready() -> void:
 		elif a.begins_with("--fly="):
 			fly_above = float(a.get_slice("=", 1))
 	demo = "--demo" in args
+	album_off = "--no-album" in args
 	if demo:
 		rhythm_test = true
 	theme_index = posmod(theme_index, themes.size())
@@ -952,6 +961,19 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 			c.draw_line(o + Vector2(-13, -34) * u, o + Vector2(-13, 26) * u, TEXT_DARK, w * 0.6, true)
 			c.draw_line(o + Vector2(13, -26) * u, o + Vector2(13, 34) * u, TEXT_DARK, w * 0.6, true)
 			c.draw_circle(o + Vector2(22, -8) * u, 7 * u, Color("#e76f51"))
+		"album":
+			# Two collectible cards fanned out (placeholder until ui_button_album arrives)
+			for k in [[-0.22, Vector2(-8, 2), Color("#cfe6c4")], [0.16, Vector2(8, -2), ink]]:
+				var r := Rect2(Vector2(-20, -28) * u, Vector2(40, 56) * u)
+				c.draw_set_transform(o + (k[1] as Vector2) * u, float(k[0]))
+				var csb := StyleBoxFlat.new()
+				csb.bg_color = k[2]
+				csb.set_corner_radius_all(int(7 * u))
+				csb.border_color = TEXT_DARK
+				csb.set_border_width_all(int(w * 0.8))
+				c.draw_style_box(csb, r)
+			c.draw_circle(Vector2(0, -4) * u, 9 * u, Color("#6fb7e0"))
+			c.draw_set_transform(Vector2.ZERO)
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -1161,6 +1183,7 @@ func _build_hud() -> void:
 	_build_title()
 	_build_menu()
 	_build_maps()
+	_build_album()
 	_build_hint()
 	_build_howto()
 
@@ -1483,14 +1506,18 @@ func _build_menu() -> void:
 	_refresh_lock()
 
 	# Music on/off, sound effects on/off and how-to-play, in one row under PLAY
+	# Music, sound effects, the creature album and how-to-play, in one row under PLAY
 	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
-	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-315, 1470, -165, 1620))
+	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 1470, -285, 1620))
 	mbox.add_child(btn_music)
 	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
-	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-75, 1470, 75, 1620))
+	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-195, 1470, -45, 1620))
 	mbox.add_child(btn_sound)
+	btn_album = _icon_button("ui_button_album", "album", true)
+	_anchor(btn_album, Vector4(0.5, 0, 0.5, 0), Vector4(45, 1470, 195, 1620))
+	mbox.add_child(btn_album)
 	btn_help = _icon_button("ui_button_help", "help", true)
-	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(165, 1470, 315, 1620))
+	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(285, 1470, 435, 1620))
 	mbox.add_child(btn_help)
 
 
@@ -1583,6 +1610,61 @@ func _build_maps() -> void:
 	map_scroll = float(theme_index)
 	_layout_maps()
 	_refresh_maps()
+
+
+# ================================================================= creature album
+
+## The album screen (scripts/album_screen.gd): one page per map, its creature cards, a big card view.
+func _build_album() -> void:
+	album_root = AlbumScreen.new()
+	album_root.main = self
+	ready_root.add_child(album_root)
+	album_root.build()
+	album_root.closed.connect(func() -> void:
+		_play("click")
+		_show_screen("menu"))
+
+
+func _open_album() -> void:
+	album_root.open(String(theme_cfg["id"]))
+	_show_screen("album")
+
+
+## After a landed skip: creatures the stone passed over or under on that hop are counted.
+## A first find shows a small NEW! in its rarity color by the creature.
+func _album_passes() -> void:
+	for o in obstacles:
+		if not is_instance_valid(o) or not o.reacted_once or o.has_meta("album_counted"):
+			continue
+		o.set_meta("album_counted", true)
+		if AlbumScript.entry(o.id).is_empty():
+			continue
+		if album.passed(o.id, score):
+			_album_new_word(o)
+
+
+func _album_new_word(o: Node2D) -> void:
+	var tier := String(AlbumScript.entry(o.id)["tier"])
+	var l := _label(58, AlbumScript.COLOR[tier], true)
+	l.text = "NEW!"
+	l.size = Vector2(320, 90)
+	l.pivot_offset = l.size / 2.0
+	# Screen space like the other cues. By the time the skip lands the creature is usually already
+	# behind the left edge, so the word leans toward it and sits above the PERFECT line
+	var ct := get_viewport().get_canvas_transform()
+	var sp := ct * stone.position
+	var op := ct * o.position
+	l.position = Vector2(maxf(20.0, minf(op.x - 160.0, sp.x - 300.0)), maxf(sp.y - 520.0, 440.0))
+	l.rotation = -0.06
+	hud_root.add_child(l)
+	l.scale = Vector2(0.3, 0.3)
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.6)
+	tw.tween_property(l, "position:y", l.position.y - 40, 0.45)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.45)
+	tw.tween_callback(l.queue_free)
+	_play("perfect", 1.6, -8.0)
 
 
 ## UNLOCK button: the word, a coin and the price. Returns [button, price label].
@@ -2034,6 +2116,7 @@ func _show_screen(which: String) -> void:
 	title_root.visible = which == "title"
 	menu_root.visible = which == "menu"
 	maps_root.visible = which == "maps"
+	album_root.visible = which == "album"
 	hint_root.visible = which == "play"
 	gold_root.visible = which == "menu" or which == "maps"
 	stone.visible = which == "play"
@@ -2295,6 +2378,8 @@ func _load_save() -> void:
 		cf.set_value("gold", "coins", gold)
 		cf.save(SAVE_PATH)
 	shown_gold = gold
+	album.rng.randomize()
+	album.load_from(cf)
 	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
@@ -2375,6 +2460,8 @@ func _save() -> void:
 		cf.set_value("settings", "throwable", thr["id"])
 	adaptive.save_to(cf)
 	skill.save_to(cf)
+	if not (demo or autoplay):
+		album.save_to(cf)
 	latency.save_to(cf)
 	cf.save(SAVE_PATH)
 
@@ -2388,6 +2475,9 @@ func _hit(c: Control, pos: Vector2) -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
+		return
+	# The album screen takes its own input (scripts/album_screen.gd)
+	if state == State.READY and screen == "album":
 		return
 	if not (event is InputEventScreenTouch):
 		return
@@ -2441,6 +2531,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(btn_help, pos):
 					_press(btn_help)
 					howto_root.visible = true
+				elif _hit(btn_album, pos):
+					_press(btn_album)
+					_open_album()
 			else:
 				_throw()
 		State.FLYING:
@@ -2621,6 +2714,7 @@ func _throw() -> void:
 	if adaptive_debug:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
+	album.start_run()
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
 	stone.water_color = theme_cfg["liquid"]
@@ -2888,6 +2982,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		# A new FLY gauge starts filling: the director pushes its first events (no charge on empty water)
 		director.flight_landed()
 	skips += 1
+	_album_passes()
 	var old_mult := mult
 	var clutch := false
 	if perfect:
@@ -3261,6 +3356,11 @@ func _spawn_break_obstacle(kind: int) -> void:
 	var id: String = bag.pop_front()
 	obstacle_bags[k] = bag
 	obstacle_bags["last_" + k] = id
+	# The creature album picks which creature this break wears (presentation only, its own random
+	# stream); the map's older list above stays as the fallback until the album art is in
+	var pick := "" if album_off else album.pick(String(theme_cfg["id"]), k, score)
+	if pick != "":
+		id = pick
 	var o := ObstacleScript.new()
 	o.position = Vector2(stone.position.x + VIEW_W, WATER_Y)
 	o.setup(id, fx_rng.randf() * TAU)
@@ -4335,6 +4435,8 @@ func _show_result() -> void:
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
 	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "new_best": new_best and score > 0})
+	# Creatures found this run and any map set completed
+	lines.append_array(album.reward_lines())
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false
@@ -4460,7 +4562,21 @@ func _fill_result_lines(lines: Array) -> void:
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if int(l["count"]) > 0 else "")
-		row.add_child(name_l)
+		if l.has("icons"):
+			# NEW creatures: the word, then a few of their pictures in a row
+			name_l.size_flags_horizontal = Control.SIZE_FILL
+			row.add_child(name_l)
+			var icons := HBoxContainer.new()
+			icons.add_theme_constant_override("separation", 4)
+			icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			for id in (l["icons"] as Array).slice(0, 5):
+				var ic := _image(Art.tex(id))
+				ic.custom_minimum_size = Vector2(line_h * 1.25, line_h)
+				icons.add_child(ic)
+			row.add_child(icons)
+		else:
+			row.add_child(name_l)
 		var gold_l := _label(font, GOLD_TEXT, false)
 		gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		gold_l.text = "+%d" % int(l["gold"])

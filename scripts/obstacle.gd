@@ -6,6 +6,7 @@ extends Node2D
 
 const Obstacles := preload("res://scripts/obstacles.gd")
 const Art := preload("res://scripts/art.gd")
+const Album := preload("res://scripts/album.gd")
 const OUTLINE := Color("#2b2235")
 ## Plain placeholder colors (until the pack 9 art arrives)
 const PH_FILL := Color("#b9b0c6")
@@ -48,7 +49,8 @@ var _phase := 0.0
 
 func setup(obstacle_id: String, phase: float) -> void:
 	id = obstacle_id
-	var cfg: Dictionary = Obstacles.ALL[id]
+	# Older obstacles have their settings in obstacles.gd; album creatures take theirs from the roster
+	var cfg: Dictionary = Obstacles.ALL[id] if Obstacles.ALL.has(id) else Album.obstacle_cfg(id)
 	kind = cfg["kind"]
 	hang = bool(cfg.get("hang", false))
 	qscale = Obstacles.QUICK_SCALE * float(cfg.get("scale", 1.0))
