@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://nl65pslgppmq"
-path="res://.godot/imported/obs_blue_tit.png-cab45788885da6d0627099d8a476984d.ctex"
+uid="uid://dv02twek52ujo"
+path="res://.godot/imported/obs_ladybug_idle2.png-83d5255bbed7e57096d29709bb3990eb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/obstacles/album/obs_blue_tit.png"
-dest_files=["res://.godot/imported/obs_blue_tit.png-cab45788885da6d0627099d8a476984d.ctex"]
+source_file="res://art/obstacles/album/obs_ladybug_idle2.png"
+dest_files=["res://.godot/imported/obs_ladybug_idle2.png-83d5255bbed7e57096d29709bb3990eb.ctex"]
 
 [params]
 

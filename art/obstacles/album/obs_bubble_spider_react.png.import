@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://di86c842vy1yf"
-path="res://.godot/imported/obs_dawn_lark.png-e2d006853a255c42d28d31b8107acd86.ctex"
+uid="uid://fr5mqudwjbnh"
+path="res://.godot/imported/obs_bubble_spider_react.png-20683a7543017485f32109d5b2e3c34c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/obstacles/album/obs_dawn_lark.png"
-dest_files=["res://.godot/imported/obs_dawn_lark.png-e2d006853a255c42d28d31b8107acd86.ctex"]
+source_file="res://art/obstacles/album/obs_bubble_spider_react.png"
+dest_files=["res://.godot/imported/obs_bubble_spider_react.png-20683a7543017485f32109d5b2e3c34c.ctex"]
 
 [params]
 

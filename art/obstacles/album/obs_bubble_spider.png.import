@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://boi15t87i33vo"
-path="res://.godot/imported/obs_blue_tit_idle2.png-c96ce3ad53eb2cff674518ca8ba5a966.ctex"
+uid="uid://c0vde22kuq5df"
+path="res://.godot/imported/obs_bubble_spider.png-649b74e7970436045b2b9ce21c69b1c2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/obstacles/album/obs_blue_tit_idle2.png"
-dest_files=["res://.godot/imported/obs_blue_tit_idle2.png-c96ce3ad53eb2cff674518ca8ba5a966.ctex"]
+source_file="res://art/obstacles/album/obs_bubble_spider.png"
+dest_files=["res://.godot/imported/obs_bubble_spider.png-649b74e7970436045b2b9ce21c69b1c2.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5r3bm0kcpb5a"
-path="res://.godot/imported/obs_dawn_lark_idle2.png-d451e3f375631c3380d4022bfd88b4fd.ctex"
+uid="uid://reyebwavr8kd"
+path="res://.godot/imported/obs_ladybug.png-9132de91016ce07f1431c08a353b5151.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/obstacles/album/obs_dawn_lark_idle2.png"
-dest_files=["res://.godot/imported/obs_dawn_lark_idle2.png-d451e3f375631c3380d4022bfd88b4fd.ctex"]
+source_file="res://art/obstacles/album/obs_ladybug.png"
+dest_files=["res://.godot/imported/obs_ladybug.png-9132de91016ce07f1431c08a353b5151.ctex"]
 
 [params]
 
