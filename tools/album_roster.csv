@@ -45,8 +45,8 @@ tropical_beach,long,legendary,obs_pearl_clam_queen,Pearl Clam Queen,new
 tropical_beach,long,rare,obs_clownfish_anemone,Clownfish Home,new
 tropical_beach,long,epic,obs_mola_sunfish,Mola Sunfish,new
 tropical_beach,long,common,obs_sea_urchin,Flower Urchin,new
-tropical_beach,long,common,obs_coral_polyps,Coral Polyp Club,new
-tropical_beach,long,common,obs_sea_cucumber,Sea Cucumber,new
+tropical_beach,long,common,obs_nautilus,Nautilus,new
+tropical_beach,long,common,obs_moray_eel,Moray Eel,new
 tropical_beach,long,common,obs_boxfish,Boxfish,new
 tropical_beach,long,common,obs_lionfish,Lionfish,new
 tropical_beach,long,common,obs_sandpiper_driftwood,Driftwood Sandpiper,new
@@ -62,9 +62,9 @@ tropical_beach,quick,rare,obs_draco_lizard,Glider Gecko,new
 tropical_beach,quick,epic,obs_blue_glaucus,Blue Sea Dragon,new
 tropical_beach,quick,legendary,obs_sunset_albatross,Sunset Albatross,new
 tropical_beach,quick,rare,obs_blue_footed_booby,Blue-Footed Booby,new
-tropical_beach,quick,epic,obs_tropicbird,Ribbon Tropicbird,new
-tropical_beach,quick,common,obs_gannet,Gannet,new
-tropical_beach,quick,common,obs_fruit_dove,Fruit Dove,new
+tropical_beach,quick,epic,obs_sailfish,Sailfish Leap,new
+tropical_beach,quick,common,obs_flying_snake,Paradise Flying Snake,new
+tropical_beach,quick,common,obs_pineapple_puff,Pineapple Puff,new
 tropical_beach,quick,common,obs_palm_cicada,Palm Cicada,new
 tropical_beach,quick,common,obs_bananaquit,Bananaquit,new
 swamp,long,rare,obs_bog_peeker,Bog Peeker,existing
@@ -76,12 +76,12 @@ swamp,long,rare,obs_shoebill,Shoebill,new
 swamp,long,epic,obs_bunyip,Bunyip,new
 swamp,long,legendary,obs_moss_giant,Moss Giant,new
 swamp,long,rare,obs_mudskipper,Mudskipper,new
-swamp,long,epic,obs_bog_troll,Bog Troll,new
+swamp,long,epic,obs_wading_moose,Wading Moose,new
 swamp,long,common,obs_armadillo_float,Floating Armadillo,new
-swamp,long,common,obs_pitcher_plant,Pitcher Plant,new
+swamp,long,common,obs_water_deer,Water Deer,new
 swamp,long,common,obs_snap_flytrap,Snappy Flytrap,new
 swamp,long,common,obs_anhinga_snag,Anhinga,new
-swamp,long,common,obs_bog_gnome,Bog Gnome,new
+swamp,long,common,obs_marsh_rabbit,Marsh Rabbit,new
 swamp,long,common,obs_platypus,Platypus,new
 swamp,long,common,obs_stump_buddy,Stump Buddy,new
 swamp,quick,rare,obs_will_o_wisp,Will O Wisp,existing
@@ -98,8 +98,8 @@ swamp,quick,rare,obs_spoonbill,Roseate Spoonbill,new
 swamp,quick,epic,obs_gourd_possum,Gourd Balloon Possum,new
 swamp,quick,common,obs_maple_seed_sprite,Maple Seed Sprite,new
 swamp,quick,common,obs_purple_gallinule,Purple Gallinule,new
-swamp,quick,common,obs_grackle,Grackle,new
-swamp,quick,common,obs_nightjar,Nightjar,new
+swamp,quick,common,obs_moss_mop,Moss Mop Sprite,new
+swamp,quick,common,obs_colugo,Colugo,new
 swamp,quick,common,obs_ghost_orchid,Ghost Orchid,new
 frozen_lake,long,rare,obs_narwhal,Narwhal,existing
 frozen_lake,long,common,obs_penguin_floe,Penguin Floe,existing
@@ -110,7 +110,7 @@ frozen_lake,long,rare,obs_mammoth_calf,Mammoth Calf,new
 frozen_lake,long,rare,obs_lemming_iceboat,Lemming Crew,new
 frozen_lake,long,epic,obs_yeti_tub,Yeti Fisher,new
 frozen_lake,long,legendary,obs_frost_kraken,Frost Kraken,new
-frozen_lake,long,rare,obs_woolly_rhino,Woolly Rhino Calf,new
+frozen_lake,long,rare,obs_polar_bear_cub,Polar Bear Cub,new
 frozen_lake,long,epic,obs_snowman_captain,Snowman Captain,new
 frozen_lake,long,common,obs_wolverine_floe,Wolverine,new
 frozen_lake,long,common,obs_snow_goose,Snow Goose,new
@@ -125,14 +125,14 @@ frozen_lake,quick,common,obs_snow_cloudlet,Snow Cloudlet,existing
 frozen_lake,quick,common,obs_snow_sprites,Snow Sprites,existing
 frozen_lake,quick,common,obs_owl_flight,Owl Flight,existing
 frozen_lake,quick,common,obs_puffin,Puffin,existing
-frozen_lake,quick,rare,obs_snow_bunting,Snow Bunting,new
+frozen_lake,quick,rare,obs_hot_water_bottle,Hot Water Bottle Buddy,new
 frozen_lake,quick,rare,obs_kite_ermine,Kite Ermine,new
-frozen_lake,quick,epic,obs_aurora_reindeer,Aurora Reindeer,new
+frozen_lake,quick,epic,obs_aurora_reindeer,Frost Reindeer,new
 frozen_lake,quick,legendary,obs_aurora_fox,Aurora Fox,new
-frozen_lake,quick,rare,obs_ptarmigan,Ptarmigan,new
+frozen_lake,quick,rare,obs_snowshoe_hare,Ear-Glider Hare,new
 frozen_lake,quick,epic,obs_gyrfalcon,Gyrfalcon,new
 frozen_lake,quick,common,obs_redpoll,Redpoll,new
-frozen_lake,quick,common,obs_waxwing,Waxwing,new
+frozen_lake,quick,common,obs_krill_cloud,Krill Cloud,new
 frozen_lake,quick,common,obs_snow_flea,Snow Flea,new
 frozen_lake,quick,common,obs_skua,Skua,new
 lava_volcano,long,rare,obs_lava_serpent,Lava Serpent,existing
@@ -146,7 +146,7 @@ lava_volcano,long,epic,obs_geyser_golem,Geyser Golem,new
 lava_volcano,long,legendary,obs_ember_angler,Ember Angler,new
 lava_volcano,long,rare,obs_fire_ant_raft,Fire Ant Raft,new
 lava_volcano,long,epic,obs_lava_bison,Magma Bison,new
-lava_volcano,long,common,obs_rock_hyrax,Rock Hyrax,new
+lava_volcano,long,common,obs_coal_caterpillar,Coal Cart Caterpillar,new
 lava_volcano,long,common,obs_cauldron_imp,Cauldron Imp,new
 lava_volcano,long,common,obs_magma_meerkats,Meerkat Lookouts,new
 lava_volcano,long,common,obs_lava_cactus,Lava Cactus,new
@@ -164,11 +164,11 @@ lava_volcano,quick,epic,obs_lamp_genie,Lamp Genie,new
 lava_volcano,quick,legendary,obs_ember_kirin,Ember Kirin,new
 lava_volcano,quick,rare,obs_ember_weaver,Ember Weaverbird,new
 lava_volcano,quick,epic,obs_ember_pterosaur,Ember Pterosaur,new
-lava_volcano,quick,common,obs_cardinal,Cardinal,new
+lava_volcano,quick,common,obs_fire_opal_beetle,Fire Opal Beetle,new
 lava_volcano,quick,common,obs_hornbill,Obsidian Hornbill,new
 lava_volcano,quick,common,obs_firecracker_critter,Firecracker Critter,new
 lava_volcano,quick,common,obs_popcorn_sprite,Popcorn Sprite,new
-lava_volcano,quick,common,obs_pyro_pigeon,Scarf Pigeon,new
+lava_volcano,quick,common,obs_steam_kettle,Steam Kettle,new
 candy_land,long,rare,obs_jelly_whale,Jelly Whale,existing
 candy_land,long,common,obs_marshmallow_hippo,Marshmallow Hippo,existing
 candy_land,long,common,obs_licorice_serpent,Licorice Serpent,existing
@@ -182,7 +182,7 @@ candy_land,long,legendary,obs_candy_unicorn,Candy Unicorn,new
 candy_land,long,rare,obs_gumball_machine,Gumball Buddy,new
 candy_land,long,epic,obs_gummy_shark,Gummy Shark,new
 candy_land,long,common,obs_candy_corn_buddy,Candy Corn Buddy,new
-candy_land,long,common,obs_jawbreaker,Jawbreaker,new
+candy_land,long,common,obs_gingerbread_rafter,Gingerbread Rafter,new
 candy_land,long,common,obs_jelly_cubes,Jelly Cubes,new
 candy_land,long,common,obs_cherry_twins,Cherry Twins,new
 candy_land,long,common,obs_pie_buddy,Pie Buddy,new
@@ -218,8 +218,8 @@ space,long,epic,obs_ring_camel,Ring-Hump Camel,new
 space,long,common,obs_space_quokka,Helmet Quokka,new
 space,long,common,obs_geode_critter,Geode Critter,new
 space,long,common,obs_lander_buggy,Lander Buggy,new
-space,long,common,obs_space_dumpling,Space Dumpling,new
-space,long,common,obs_sea_pig,Nebula Sea Pig,new
+space,long,common,obs_moon_rabbit,Moon Rabbit,new
+space,long,common,obs_space_octopus,Space Octopus,new
 space,quick,rare,obs_space_manta,Space Manta,existing
 space,quick,common,obs_comet_sprite,Comet Sprite,existing
 space,quick,common,obs_rocket_pup,Rocket Pup,existing
@@ -231,27 +231,27 @@ space,quick,rare,obs_ring_finch,Ring Finch,new
 space,quick,rare,obs_starfish_glider,Starfish Glider,new
 space,quick,epic,obs_nebula_seahorse,Nebula Seahorse,new
 space,quick,legendary,obs_sun_lion,Sun Lion,new
-space,quick,rare,obs_starling,Starling,new
+space,quick,rare,obs_alien_scooter,Alien Scooter,new
 space,quick,epic,obs_zero_g_panda,Zero-G Panda,new
 space,quick,common,obs_dust_bunny,Dust Bunny,new
 space,quick,common,obs_eyeball_flyer,Eyeball Flyer,new
 space,quick,common,obs_pinwheel_sprite,Pinwheel Sprite,new
-space,quick,common,obs_satellite_sparrow,Satellite Sparrow,new
+space,quick,common,obs_fishbowl_goldfish,Fishbowl Goldfish,new
 chocolate_factory,long,rare,obs_bonbon_sub,Bonbon Sub,existing
 chocolate_factory,long,common,obs_praline_hippo,Praline Hippo,existing
 chocolate_factory,long,common,obs_toffee_snail,Toffee Snail,existing
 chocolate_factory,long,common,obs_whisk_robot,Whisk Robot,existing
 chocolate_factory,long,rare,obs_gummy_worms,Gummy Worm Trio,new
 chocolate_factory,long,rare,obs_choco_bunny_rower,Chocolate Bunny Rower,new
-chocolate_factory,long,epic,obs_truffle_tapir,Truffle Tapir,new
+chocolate_factory,long,epic,obs_truffle_tapir,Ganache Tapir,new
 chocolate_factory,long,legendary,obs_truffle_king,Truffle King,new
 chocolate_factory,long,rare,obs_cocoa_tugboat,Cocoa Tugboat,new
 chocolate_factory,long,epic,obs_bonbon_caterpillar,Bonbon Express,new
 chocolate_factory,long,common,obs_hazelnut_buddy,Hazelnut Buddy,new
-chocolate_factory,long,common,obs_cocoa_bean_twins,Cocoa Bean Twins,new
+chocolate_factory,long,common,obs_choco_milk_cow,Chocolate Milk Cow,new
 chocolate_factory,long,common,obs_sugar_cube,Sugar Cube,new
 chocolate_factory,long,common,obs_choco_strawberry,Dipped Strawberry,new
-chocolate_factory,long,common,obs_brownie_block,Brownie Block,new
+chocolate_factory,long,common,obs_swiss_roll_pillbug,Swiss Roll Pillbug,new
 chocolate_factory,long,common,obs_teaspoon_swimmer,Teaspoon Swimmer,new
 chocolate_factory,long,common,obs_cocoa_mug,Cocoa Mug,new
 chocolate_factory,quick,rare,obs_steam_puff_chef,Steam Puff Chef,existing
@@ -269,5 +269,5 @@ chocolate_factory,quick,rare,obs_cuckoo_bird,Cuckoo Clock Bird,new
 chocolate_factory,quick,epic,obs_choco_cherub,Choco Cherub,new
 chocolate_factory,quick,common,obs_almond_parachute,Almond Parachuter,new
 chocolate_factory,quick,common,obs_flying_eclair,Flying Eclair,new
-chocolate_factory,quick,common,obs_cocoa_wren,Cocoa Wren,new
+chocolate_factory,quick,common,obs_teacup_mouse,Umbrella Teacup Mouse,new
 chocolate_factory,quick,common,obs_choco_drop,Choco Drop Sprite,new
