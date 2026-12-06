@@ -39,6 +39,8 @@ var _back: Control
 var _scroll: ScrollContainer
 var _list: VBoxContainer
 var _big: Control
+## Set-complete stamp next to the count (album_stamp_complete), only on a finished map page
+var _stamp: TextureRect
 var _dots: Array = []
 var _down := false
 var _down_at := Vector2.ZERO
@@ -75,6 +77,16 @@ func build() -> void:
 	_next = main._button("ui_button_next", ">", 100)
 	main._anchor(_next, Vector4(1, 0, 1, 0), Vector4(-130, 180, -30, 280))
 	_box.add_child(_next)
+	var stamp_tex := Art.tex("album_stamp_complete")
+	if stamp_tex:
+		_stamp = TextureRect.new()
+		_stamp.texture = stamp_tex
+		_stamp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_stamp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stamp.rotation = 0.12
+		main._anchor(_stamp, Vector4(1, 0, 1, 0), Vector4(-290, 150, -150, 290))
+		_box.add_child(_stamp)
 	var dots := HBoxContainer.new()
 	dots.alignment = BoxContainer.ALIGNMENT_CENTER
 	dots.add_theme_constant_override("separation", 18)
@@ -147,7 +159,10 @@ func _fill() -> void:
 	var map_id := String(t["id"])
 	_title.text = String(t["name"])
 	var all := Album.of_map(map_id)
-	_count.text = "%d / %d" % [main.album.found_count(map_id), all.size()]
+	var done: int = main.album.found_count(map_id)
+	_count.text = "%d / %d" % [done, all.size()]
+	if _stamp:
+		_stamp.visible = done >= all.size()
 	_prev.modulate.a = 0.35 if page == 0 else 1.0
 	_next.modulate.a = 0.35 if page == Themes.all().size() - 1 else 1.0
 	for i in _dots.size():

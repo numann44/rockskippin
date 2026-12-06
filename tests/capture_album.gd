@@ -68,6 +68,26 @@ func _process(_delta: float) -> bool:
 			wait = 30
 		5:
 			_snap("5_album_beach_locked")
+			# A finished map page shows the set-complete stamp
+			for e in main.get("album").of_map("tropical_beach"):
+				main.get("album").seen[e["id"]] = 3
+			main.get("album_root").call("_fill")
+			wait = 20
+			phase = 50
+			return false
+		50:
+			_snap("5b_album_complete")
+			main.get("album_root").call("_open_big", main.get("album").entry("obs_manatee_nap"))
+			wait = 40
+			phase = 51
+			return false
+		51:
+			_snap("5c_big_common")
+			main.get("album_root").get("_big").visible = false
+			phase = 52
+			return false
+		52:
+			phase = 5
 			# In-run: a fresh album, autoplay until the first find
 			main.get("album").seen = {}
 			main.call("_show_screen", "menu")
