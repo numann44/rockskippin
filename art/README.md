@@ -8,6 +8,7 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   `fx_crystal_glints`, `fx_gold_glints`, `fx_pebble_drops`, `fx_classic_drops`, `fx_sink_bubbles`, `fx_heart_ring`,
   and `fx_ripple_thin` (512x512). White sheets (air, droplets, bubbles) are tinted in code. Sinking is code-driven
   (the object goes into the real water, `shaders/underwater.gdshader`); the pack's `<id>_sink` strips are not used.
+  Pack 24 (optional, FLY poses): `<id>_rise`, `<id>_glide`, `<id>_dive` (512x512). All three must be present for a throwable; the game crossfades them by flight phase, otherwise it poses the spin strip in code.
 - `backgrounds/`: per theme `bg_<theme>_sky` (1080x1920), `_far` (1080x800), `_mid` (1080x600), `_liquid` (1080x700 tile),
   plus `palettes.json` (liquid and splash colors, copied into `scripts/themes.gd`) and `parallax-layout.json`
 - `obstacles/`: obstacles, pickups and targets (buoys are used as distance markers; the rest is for later)

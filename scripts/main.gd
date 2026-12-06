@@ -2987,7 +2987,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# The only thing a skip throws up is a small squirt of the map's own liquid: an EARLY tap squirts
 	# forward (ahead of the stone), a LATE one backward, a PERFECT one to both sides
 	_squirt(at, 0.0 if perfect else (1.0 if tap_early else -1.0), perfect)
-	stone.on_skip(perfect, near_streak)
+	stone.on_skip(perfect, near_streak, 0.0 if perfect else (1.0 if tap_early else -1.0))
 	if biome.active:
 		# The liquid lightly coats the throwable (presentation only)
 		stone.biome_touch()
@@ -3387,6 +3387,7 @@ func _start_flight(gained: int) -> void:
 	breather_left = BREATHER_HOPS
 	flight_fx_t = 0.0
 	stone.spin_speed = 45.0
+	stone.on_liftoff()
 	trail.width = 26.0
 	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % gained, GOLD, 100)
 	_pop(mult_badge, 1.5)

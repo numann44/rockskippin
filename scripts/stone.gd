@@ -8,6 +8,13 @@ extends Node2D
 ## feel never changes timing or scoring. Optional frames from art pack 8 replace the
 ## code-driven poses: <id>_squash, <id>_stretch, <id>_happy (512x512). Sinking is always code-driven:
 ## the drawing goes into the real water (shaders/underwater.gdshader tints and fades the part under it).
+##
+## In the air every throwable moves through phases: rising, the top of the arc, coming down and
+## levelling out just before it touches the liquid. Each one has its own pose style for them
+## (feel "pose", see _air_pose), stronger in a FLY and lighter on a normal skip, and every pose
+## eases back to level by touchdown, so nothing snaps at the landing. Optional FLY pose art
+## (art pack 24): <id>_rise, <id>_glide, <id>_dive (512x512), crossfaded by phase; until it
+## arrives the throwable's own spin strip is posed in code.
 
 const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
@@ -35,6 +42,10 @@ var feel: Dictionary = Throwables.DEFAULT_FEEL
 var tex_squash: Texture2D
 var tex_stretch: Texture2D
 var tex_happy: Texture2D
+## Optional FLY pose art (art pack 24): rising, top of the arc, coming down
+var tex_rise: Texture2D
+var tex_glide: Texture2D
+var tex_dive: Texture2D
 ## Particle sheets by name (null = use the fallback shapes)
 var fx_tex: Dictionary = {}
 ## Fallback particle shapes, set by the game
@@ -71,6 +82,15 @@ var _squash_t := 0.0
 var _stretch_t := 0.0
 var _happy_t := 0.0
 var _air_t := 0.0
+## How much of the FLY pose is on (eases in at lift-off and out after the landing)
+var _fly_k := 0.0
+## Seconds since lift-off (FLY) and the phase of the last air pose (for the art crossfade)
+var _fly_t := 0.0
+var _pose_w := Vector3.ZERO  # rise, glide, dive weights of the current air pose
+## A little extra reaction after a skip: +1 EARLY (nose dips), -1 LATE (rocks back), 0 PERFECT
+var _lean := 0.0
+var _lean_t := 0.0
+var _perfect_t := 0.0
 var _doom_t := 0.0
 var sinking := false
 var sink_t := 0.0
@@ -121,6 +141,9 @@ func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
 	tex_squash = Art.tex(id + "_squash")
 	tex_stretch = Art.tex(id + "_stretch")
 	tex_happy = Art.tex(id + "_happy")
+	tex_rise = Art.tex(id + "_rise")
+	tex_glide = Art.tex(id + "_glide")
+	tex_dive = Art.tex(id + "_dive")
 	fx_tex.clear()
 	for k in ["skip_fx", "perfect_fx", "air_fx"]:
 		var n := String(feel[k])
@@ -144,6 +167,12 @@ func reset_feel() -> void:
 	_stretch_t = 0.0
 	_happy_t = 0.0
 	_doom_t = 0.0
+	_fly_k = 0.0
+	_fly_t = 0.0
+	_pose_w = Vector3.ZERO
+	_lean = 0.0
+	_lean_t = 0.0
+	_perfect_t = 0.0
 	sinking = false
 	sink_t = 0.0
 	coat = 0.0
@@ -175,8 +204,15 @@ func on_throw() -> void:
 	_stretch_t = 0.22
 
 
-## The stone bounced off the water. perfect: a PERFECT hit; heavy: 0..3 slips in a row
-func on_skip(perfect: bool, heavy: int) -> void:
+## A FLY starts: a short burst of the stretch pose, then the flight poses take over
+func on_liftoff() -> void:
+	_stretch_t = 0.32
+	_fly_t = 0.0
+
+
+## The stone bounced off the water. perfect: a PERFECT hit; heavy: 0..3 slips in a row;
+## lean: +1 for an EARLY tap, -1 for a LATE one (a small rock of the body, presentation only)
+func on_skip(perfect: bool, heavy: int, lean := 0.0) -> void:
 	var sq: Vector2 = feel["squash"]
 	var k := 1.0 if perfect else 0.8
 	# A squash frame from the art already shows the pose: the code adds less on top
@@ -189,6 +225,9 @@ func on_skip(perfect: bool, heavy: int) -> void:
 	# Land flat: a tumbling throwable straightens up for the contact and PERFECT pose
 	_tumble = 0.0
 	_happy_t = 0.42 if perfect else 0.0
+	_lean = 0.0 if perfect else lean
+	_lean_t = 0.0 if perfect else 0.45
+	_perfect_t = 0.5 if perfect else 0.0
 	if perfect:
 		_glow = 1.0
 	# No bursts at the skip point: the skip shows only the map's liquid squirting (main.gd _squirt)
@@ -261,14 +300,22 @@ func on_sink() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	var phase_mul := float(feel["spin"])
+	# The spin strip turns at the throwable's own speed, and at its own FLY speed in a flight
+	var phase_mul := float(feel["spin"]) * lerpf(1.0, float(feel["fly_spin"]), _fly_k)
 	if spin_speed != 0.0:
 		_phase += delta * spin_speed * phase_mul
 	_squash_t = maxf(0.0, _squash_t - delta)
 	_stretch_t = maxf(0.0, _stretch_t - delta)
 	_happy_t = maxf(0.0, _happy_t - delta)
 	_doom_t = maxf(0.0, _doom_t - delta)
+	_lean_t = maxf(0.0, _lean_t - delta)
+	_perfect_t = maxf(0.0, _perfect_t - delta)
 	_glow = maxf(0.0, _glow - delta * 2.5)
+	# The FLY pose eases in over the lift-off and out over the first hop after the landing
+	_fly_k = move_toward(_fly_k, 1.0 if (flying_long and airborne) else 0.0, delta * (3.0 if flying_long else 2.5))
+	if flying_long:
+		_fly_t += delta
+	_pose_w = Vector3.ZERO
 
 	# Squash/stretch spring toward the flight stretch
 	var target := Vector2.ZERO
@@ -277,7 +324,8 @@ func _process(delta: float) -> void:
 		var st := float(feel["stretch"])
 		target = Vector2(st, -st * 0.6) * rise
 		if flying_long:
-			target = Vector2(st, -st * 0.5) * 1.4
+			# Stretched only while it shoots up; the flight poses shape it from there on
+			target = Vector2(st, -st * 0.5) * 1.4 * clampf(1.0 - hop_u * 2.5, 0.0, 1.0)
 	var acc := (target - _d) * float(feel["k"]) - _dv * float(feel["damp"])
 	_dv += acc * delta
 	_d += _dv * delta
@@ -298,6 +346,10 @@ func _process(delta: float) -> void:
 		else:
 			_tumble = lerp_angle(_tumble, 0.0, minf(1.0, 12.0 * delta))
 		_rot += _tumble
+		if _lean_t > 0.0:
+			# EARLY: the nose dips as it leaves; LATE: it rocks back, then settles
+			var lk := _lean_t / 0.45
+			_rot += _lean * 0.16 * sin(PI * (1.0 - lk)) * lk
 		if _doom_t > 0.0:
 			_rot += sin(_t * 60.0) * 0.12 * (_doom_t / 0.35)
 	queue_redraw()
@@ -315,7 +367,12 @@ func _update_air(delta: float) -> void:
 		_rot += sin(_t * TAU * float(feel["wobble_hz"])) * w
 	var tb := float(feel["tumble"])
 	if tb > 0.0:
-		_tumble += tb * delta * (1.6 if flying_long else 1.0)
+		if flying_long and String(feel["pose"]) == "dart" and hop_u > 0.42:
+			# Pizza in a FLY: tumbles on the way up, then lines up tip-first like a dart
+			_tumble = lerp_angle(_tumble, 0.0, minf(1.0, 5.0 * delta))
+		else:
+			_tumble += tb * delta * (1.6 if flying_long else 1.0)
+	_air_pose(delta)
 	var fl := float(feel["flop"])
 	if fl > 0.0:
 		var f := sin(_t * TAU * float(feel["flop_hz"])) * fl
@@ -327,6 +384,140 @@ func _update_air(delta: float) -> void:
 		if _air_t <= 0.0:
 			_air_t = every * (0.6 if flying_long else 1.0)
 			_fx(String(feel["air_fx"]), drawn_position(), feel["air_col"], 1, "air")
+	# Bits that only come out in a FLY (the record's little notes)
+	var fly_every := float(feel["fly_air_every"])
+	if flying_long and fly_every > 0.0 and hop_u > 0.12 and hop_u < 0.85:
+		_air_t -= delta
+		if _air_t <= 0.0:
+			_air_t = fly_every
+			_fx(String(feel["fly_air_fx"]), drawn_position() + Vector2(-20, -16), feel["perfect_col"], 1, "air")
+
+
+## The pose in the air, by phase: rising, top of the arc, coming down, levelling out for the
+## touchdown. Every throwable has its own style (feel "pose"). The same style runs on every skip,
+## lighter, and in full in a FLY. All of it is drawn on top of the gameplay position.
+func _air_pose(_delta: float) -> void:
+	var u := hop_u
+	var s := 1.0 - 2.0 * u              # +1 leaving the water, 0 at the top, -1 touching down
+	var up := clampf(s, 0.0, 1.0)
+	var down := clampf(-s, 0.0, 1.0)
+	var top := 1.0 - absf(s)
+	# Eases in right after takeoff and back to level just before touchdown: no snap at either end
+	var env := smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.84, 0.985, u))
+	var a := lerpf(float(feel["hop_pose"]), 1.0, _fly_k) * env
+	var fly := _fly_k if flying_long else 0.0   # the big FLY-only moves
+	var pk := _perfect_t / 0.5                  # 1 right after a PERFECT, fading to 0
+	var t := _t
+	# Rise / glide / dive weights, for the optional FLY pose art
+	# Short handovers between the poses (a few frames), so two different drawings are never seen together for long
+	var wr := smoothstep(0.36, 0.44, s)
+	var wd := smoothstep(0.36, 0.44, -s)
+	_pose_w = Vector3(wr, 1.0 - wr - wd, wd) * _fly_k
+	# With the FLY pose art in, the drawings already tilt: the code adds only a little on top
+	var rot0 := _rot
+	var scale0 := _scale
+	var turn := 0.0  # whole turns (cookie roll, crystal snaps): never toned down
+	match String(feel["pose"]):
+		"skim":
+			# Classic: noses up leaving the water, eases level at the top, noses down coming in
+			_rot += (-0.16 * up + 0.2 * down) * a
+			_scale *= 1.0 + 0.03 * top * a
+		"zip":
+			# Tiny Pebble: quick and plucky, sharper pitch and a jittery buzz at the top of a FLY
+			_rot += (-0.26 * up + 0.3 * down) * a + sin(t * 38.0) * 0.05 * top * fly
+			_scale *= 1.0 + 0.05 * sin(t * 20.0) * fly * top
+		"flip":
+			# Pancake: like a flip in a pan. In a FLY it turns over once around the top of the arc,
+			# then comes down like a soft parachute, its edges flopping
+			_rot += (-0.08 * up + 0.1 * down) * a
+			if fly > 0.0:
+				var k := smoothstep(0.26, 0.62, u)
+				_scale.y *= lerpf(1.0, maxf(0.22, absf(cos(TAU * k))), fly * env)
+				_scale.x *= 1.0 + 0.1 * down * fly * env
+			_scale += Vector2(0.04, -0.05) * sin(t * 11.0) * down * a
+		"petal":
+			# Heart: beats as it rises, swells at the top, then rocks down like a falling petal
+			var beat := fposmod(t * 1.8, 1.0)
+			var p := maxf(0.0, 1.0 - absf(beat - 0.1) * 12.0) + 0.6 * maxf(0.0, 1.0 - absf(beat - 0.3) * 12.0)
+			_scale *= 1.0 + (0.05 * p * up + 0.1 * smoothstep(0.35, 0.5, u) * (1.0 - smoothstep(0.5, 0.65, u)) * fly) * a
+			_rot += (-0.1 * up) * a + sin(t * 4.2) * 0.24 * down * a
+			vis_offset.x += sin(t * 4.2 + 0.8) * 10.0 * down * fly * env
+		"roll":
+			# Cookie: in a FLY it rolls forward once like a little wheel on the way up, then
+			# settles flat and drifts down; on a skip it just pitches gently
+			_rot += (-0.12 * up + 0.16 * down) * a
+			if fly > 0.0:
+				turn = TAU * smoothstep(0.04, 0.62, u) * fly
+		"dart":
+			# Pizza: tumbles on the way up (see _update_air), then dives tip-first, the cheese wobbling
+			_rot += (-0.1 * up + 0.42 * down) * a
+			_scale += Vector2(-0.03, 0.04) * sin(t * 13.0) * down * a
+		"lob":
+			# Grumpy Rock: strains on the way up, hangs at the top with a grumpy shudder, then
+			# drops nose-first, heavy, and only half levels out for its thud
+			var heavy_env := smoothstep(0.0, 0.08, u) * (1.0 - 0.6 * smoothstep(0.86, 0.985, u)) * (1.0 - smoothstep(0.97, 1.0, u))
+			var ha := lerpf(float(feel["hop_pose"]), 1.0, _fly_k) * heavy_env
+			_rot += (-0.08 * up + 0.34 * down * down) * ha
+			_rot += sin(t * 52.0) * 0.035 * pow(top, 6.0) * fly
+			_scale *= Vector2(1.0 + 0.04 * up - 0.03 * down, 1.0 - 0.04 * up + 0.05 * down) * 1.0
+		"hover":
+			# Frisbee: tips up so we see its top while it climbs, floats and gently precesses at the
+			# top, glides down nose-high and lifts its nose into a soft flare before the touchdown
+			_scale.y *= 1.0 + (0.24 * up + 0.1 * down) * a
+			var flare := smoothstep(0.8, 0.93, u) * (1.0 - smoothstep(0.93, 0.99, u))
+			_rot += (-0.22 * up - 0.06 * down - 0.14 * flare) * a + sin(t * 3.2) * 0.07 * top * fly
+			vis_offset.y += sin(t * 5.0) * 5.0 * top * fly
+		"paddle":
+			# Squashed Duck: squeezes in little flaps while it climbs, turns around at the top, swings
+			# down like a pendulum and puffs out for a belly flop
+			var q := maxf(0.0, sin(t * 14.0))
+			_scale *= Vector2(1.0 + 0.1 * q * up * a, 1.0 - 0.12 * q * up * a)
+			_rot += (-0.12 * up) * a + sin(t * 5.5) * 0.22 * down * a
+			var belly := smoothstep(0.86, 0.97, u)
+			_scale *= Vector2(1.0 + 0.08 * belly, 1.0 - 0.08 * belly)
+		"record":
+			# Vinyl Record: always spinning flat like it is playing. Tips up to show its label as it
+			# climbs, glides with a slow wobble at the top, dips its front edge coming down, levels
+			# out to land flat. Never seen edge-on for more than a blink
+			_scale.y *= 1.0 + (0.2 * up + 0.05 * sin(t * 2.6 + 1.0) * top + 0.1 * down) * a
+			_rot += (-0.2 * up + 0.22 * down) * a + sin(t * 2.6) * 0.05 * top * fly
+		"shard":
+			# Crystal Shard: in a FLY it tumbles in sharp snaps (eighth turns) on the way up, glints
+			# at the top, then points down like an arrow and straightens for the touchdown
+			_rot += (-0.2 * up + 0.5 * down) * a
+			if fly > 0.0:
+				var ang := TAU * 2.0 * smoothstep(0.03, 0.46, u) / (PI / 4.0)
+				var step := floorf(ang) + smoothstep(0.55, 1.0, ang - floorf(ang))
+				turn = step * (PI / 4.0) * fly
+				_glow = maxf(_glow, 0.7 * pow(top, 8.0) * fly)
+		"coin":
+			# Golden Stone: flips like a tossed coin on the way up (slowing down), shines at the top,
+			# rocks gently on the way down and lands flat
+			_rot += (-0.12 * up + 0.16 * down) * a + sin(t * 3.0) * 0.1 * down * fly
+			if fly > 0.0:
+				var turns := 3.0 * smoothstep(0.02, 0.5, u)
+				_scale.x *= lerpf(1.0, maxf(0.18, absf(cos(TAU * turns))), fly)
+				_glow = maxf(_glow, 0.6 * pow(top, 10.0) * fly)
+	if tex_rise and tex_glide and tex_dive and _fly_k > 0.0:
+		var keep := 1.0 - 0.65 * _fly_k
+		_rot = rot0 + (_rot - rot0) * keep
+		_scale = scale0 + (_scale - scale0) * keep
+	_rot += turn
+	# PERFECT: a small proud flourish in the throwable's own way, right after the skip
+	if pk > 0.0:
+		match String(feel["perfect_pose"]):
+			"spin":
+				_phase += pk * 0.5
+			"lift":
+				vis_offset.y -= sin(PI * (1.0 - pk)) * 8.0
+			"pulse":
+				_scale *= 1.0 + 0.1 * sin(PI * (1.0 - pk))
+			"jiggle":
+				_scale += Vector2(0.06, -0.06) * sin(pk * 25.0) * pk
+			"glint":
+				_glow = maxf(_glow, pk)
+			"nod":
+				_rot += sin(pk * 18.0) * 0.06 * pk
 
 
 func _update_idle() -> void:
@@ -557,14 +748,13 @@ func _draw() -> void:
 		draw_texture_rect(tex_happy, rect, false, col)
 	elif _squash_t > 0.0 and tex_squash:
 		draw_texture_rect(tex_squash, rect, false, col)
-	elif (_stretch_t > 0.0 or flying_long) and tex_stretch:
-		draw_texture_rect(tex_stretch, rect, false, col)
-	elif tex_spin:
-		var frame := int(fposmod(_phase, TAU) / TAU * SPIN_FRAMES) % SPIN_FRAMES
-		var fw := tex_spin.get_width() / float(SPIN_FRAMES)
-		draw_texture_rect_region(tex_spin, rect, Rect2(frame * fw, 0, fw, tex_spin.get_height()), col)
-	elif tex_side:
-		draw_texture_rect(tex_side, rect, false, col)
+	elif tex_spin or tex_side:
+		_draw_body(rect, col)
+		# The stretch pose is a short burst (the throw, the lift-off of a FLY) laid over the body
+		# and fading out, never held through a flight
+		if _stretch_t > 0.0 and tex_stretch:
+			var k := clampf(_stretch_t / 0.14, 0.0, 1.0)
+			draw_texture_rect(tex_stretch, rect, false, Color(col, col.a * k))
 	else:
 		var s := 1.7
 		draw_set_transform(off, _rot, _scale * Vector2(1.0, ry / rx))
@@ -572,3 +762,72 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, rx * s, Color(base, _alpha))
 		draw_circle(Vector2(-rx * 0.3, -rx * 0.4), rx * s * 0.45, Color(detail, _alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The body in the air or on the water: the spin strip (or side view), and in a FLY the optional
+## rise / glide / dive art crossfaded by phase. A crossfade never goes see-through: the pose that
+## comes next in time fades in on top of the current one, which stays solid underneath.
+func _draw_body(rect: Rect2, col: Color) -> void:
+	var pose_art := tex_rise != null and tex_glide != null and tex_dive != null
+	if not (pose_art and _fly_k > 0.0 and airborne):
+		_draw_layer(null, rect, col)
+		return
+	var w := _pose_w
+	var spin_w := 1.0 - _fly_k
+	# In time order: the spin strip hands over to the FLY poses, and takes over again after it
+	var layers: Array = [[null, spin_w], [tex_rise, w.x], [tex_glide, w.y], [tex_dive, w.z]]
+	if not flying_long:
+		layers = [[tex_rise, w.x], [tex_glide, w.y], [tex_dive, w.z], [null, spin_w]]
+	var a := -1
+	var b := -1
+	for i in layers.size():
+		if a < 0 or float(layers[i][1]) > float(layers[a][1]):
+			b = a
+			a = i
+		elif b < 0 or float(layers[i][1]) > float(layers[b][1]):
+			b = i
+	if b < 0 or float(layers[b][1]) <= 0.001:
+		_draw_layer(layers[a][0], rect, col)
+		return
+	var lo := mini(a, b)
+	var hi := maxi(a, b)
+	var k := float(layers[hi][1]) / (float(layers[lo][1]) + float(layers[hi][1]))
+	# While two poses hand over, each is drawn at the other's size a little, so the outlines meet
+	var s_lo := _used_size(layers[lo][0])
+	var s_hi := _used_size(layers[hi][0])
+	var r_lo := _scaled_rect(rect, Vector2.ONE.lerp(s_hi / s_lo, k))
+	var r_hi := _scaled_rect(rect, (s_lo / s_hi).lerp(Vector2.ONE, k))
+	_draw_layer(layers[lo][0], r_lo, col)
+	_draw_layer(layers[hi][0], r_hi, Color(col, col.a * clampf(k * 2.0, 0.0, 1.0)))
+
+
+var _used_sizes: Dictionary = {}
+
+## The size of the drawn part of a pose picture (null = the spin strip, counted as the side view)
+func _used_size(tex: Texture2D) -> Vector2:
+	var t := tex if tex else tex_side
+	if t == null:
+		return Vector2.ONE
+	if not _used_sizes.has(t):
+		var img := t.get_image()
+		if img and img.is_compressed():
+			img.decompress()
+		var used := Vector2(img.get_used_rect().size) if img else Vector2.ONE
+		_used_sizes[t] = used.max(Vector2.ONE)
+	return _used_sizes[t]
+
+
+func _scaled_rect(rect: Rect2, k: Vector2) -> Rect2:
+	var size := rect.size * k
+	return Rect2(rect.get_center() - size / 2.0, size)
+
+
+func _draw_layer(tex: Texture2D, rect: Rect2, col: Color) -> void:
+	if tex:
+		draw_texture_rect(tex, rect, false, col)
+	elif tex_spin:
+		var frame := int(fposmod(_phase, TAU) / TAU * SPIN_FRAMES) % SPIN_FRAMES
+		var fw := tex_spin.get_width() / float(SPIN_FRAMES)
+		draw_texture_rect_region(tex_spin, rect, Rect2(frame * fw, 0, fw, tex_spin.get_height()), col)
+	elif tex_side:
+		draw_texture_rect(tex_side, rect, false, col)
