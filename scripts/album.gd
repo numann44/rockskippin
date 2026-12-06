@@ -44,6 +44,13 @@ const QUICK_SCALE := {"common": 0.8, "rare": 0.82, "epic": 0.86, "legendary": 0.
 ## around 260-300; rarer ones are a little bigger so they stand out. Presentation only: the lowest
 ## point always sits QUICK_GAP above the water.
 const QUICK_SIZE := {"common": 275.0, "rare": 295.0, "epic": 325.0, "legendary": 360.0}
+## Extra size for QUICK creatures the rule above shrinks: thin or wide ones (a snake, an
+## albatross with spread wings), groups with gaps (three birds, krill) and very small drawings.
+## About their covered area against the others'. Presentation only, like QUICK_SIZE.
+const QUICK_BOOST := {
+	"obs_sunset_albatross": 1.35, "obs_flying_snake": 1.45, "obs_sprinkle_birds": 1.45,
+	"obs_krill_cloud": 1.35, "obs_foil_bird": 1.3, "obs_cinder_hummingbird": 1.3,
+}
 
 var rng := RandomNumberGenerator.new()
 ## id -> times passed
@@ -115,6 +122,7 @@ static func quick_scale(id: String) -> float:
 			var drawn := maxf(float(r.size.x), float(r.size.y) * 1.4)
 			if drawn > 8.0:
 				sc = clampf(float(QUICK_SIZE[tier]) / drawn, 0.6, 1.5)
+	sc = minf(sc * float(QUICK_BOOST.get(id, 1.0)), 1.6)
 	_scale[id] = sc
 	return sc
 
