@@ -113,7 +113,7 @@ frozen_lake,long,legendary,obs_frost_kraken,Frost Kraken,new
 frozen_lake,long,rare,obs_polar_bear_cub,Polar Bear Cub,new
 frozen_lake,long,epic,obs_snowman_captain,Snowman Captain,new
 frozen_lake,long,common,obs_wolverine_floe,Wolverine,new
-frozen_lake,long,common,obs_snow_goose,Snow Goose,new
+frozen_lake,long,common,obs_snow_goose,Red-breasted Goose,new
 frozen_lake,long,common,obs_mitten_monster,Mitten Monster,new
 frozen_lake,long,common,obs_arctic_char,Arctic Char,new
 frozen_lake,long,common,obs_snowboard_shrew,Snowboard Shrew,new
@@ -141,7 +141,7 @@ lava_volcano,long,common,obs_basalt_trio,Basalt Trio,existing
 lava_volcano,long,common,obs_pumice_toad,Pumice Toad,existing
 lava_volcano,long,common,obs_salamander_rock,Salamander Rock,existing
 lava_volcano,long,rare,obs_spa_capybara,Hot Spring Capybara,new
-lava_volcano,long,rare,obs_pumice_pangolin,Obsidian Pangolin,new
+lava_volcano,long,rare,obs_pumice_pangolin,Rolling Pangolin,new
 lava_volcano,long,epic,obs_geyser_golem,Geyser Golem,new
 lava_volcano,long,legendary,obs_ember_angler,Ember Angler,new
 lava_volcano,long,rare,obs_fire_ant_raft,Fire Ant Raft,new
@@ -151,7 +151,7 @@ lava_volcano,long,common,obs_cauldron_imp,Cauldron Imp,new
 lava_volcano,long,common,obs_magma_meerkats,Meerkat Lookouts,new
 lava_volcano,long,common,obs_lava_cactus,Lava Cactus,new
 lava_volcano,long,common,obs_bighorn_ram,Bighorn Ram,new
-lava_volcano,long,common,obs_charcoal_kiwi,Charcoal Kiwi,new
+lava_volcano,long,common,obs_charcoal_kiwi,Kiwi Scout,new
 lava_volcano,quick,rare,obs_phoenix_chick,Phoenix Chick,existing
 lava_volcano,quick,common,obs_flame_wisp,Flame Wisp,existing
 lava_volcano,quick,common,obs_ember_dragonling,Ember Dragonling,existing
@@ -164,8 +164,8 @@ lava_volcano,quick,epic,obs_lamp_genie,Lamp Genie,new
 lava_volcano,quick,legendary,obs_ember_kirin,Ember Kirin,new
 lava_volcano,quick,rare,obs_ember_weaver,Ember Weaverbird,new
 lava_volcano,quick,epic,obs_ember_pterosaur,Ember Pterosaur,new
-lava_volcano,quick,common,obs_fire_opal_beetle,Fire Opal Beetle,new
-lava_volcano,quick,common,obs_hornbill,Obsidian Hornbill,new
+lava_volcano,quick,common,obs_fire_opal_beetle,Opal Beetle,new
+lava_volcano,quick,common,obs_hornbill,Helmet Hornbill,new
 lava_volcano,quick,common,obs_firecracker_critter,Firecracker Critter,new
 lava_volcano,quick,common,obs_popcorn_sprite,Popcorn Sprite,new
 lava_volcano,quick,common,obs_steam_kettle,Steam Kettle,new
