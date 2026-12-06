@@ -14,12 +14,15 @@ var wait_skip := -1
 var snap_at := {}
 var done := 0
 var total := 0
+var keep_energy := false
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out_dir = a.get_slice("=", 1)
+		elif a == "--energy":
+			keep_energy = true
 		elif a.begins_with("--ids="):
 			ids = Array(a.get_slice("=", 1).split(","))
 	total = ids.size()
@@ -44,7 +47,8 @@ func _process(_delta: float) -> bool:
 			started = true
 			main.director.off = true
 			wait_skip = 3
-		main.energy = 0
+		if not keep_energy:
+			main.energy = 0
 		if not ids.is_empty() and main.skips >= wait_skip and main.pending_break == 0 and main.rhythm_break == 0 and main.force_break == 0:
 			var id: String = ids.pop_front()
 			main.force_skins = [id]

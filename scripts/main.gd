@@ -4296,6 +4296,24 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	var sp := get_viewport().get_canvas_transform() * stone.position
 	box.size = Vector2(w, h)
 	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0))
+	# A QUICK creature still to be passed flies right through this band: lift the word above it so
+	# the creature (often a new album find) and its reaction stay visible
+	var ct := get_viewport().get_canvas_transform()
+	for o in obstacles:
+		if is_instance_valid(o) and o.kind == "quick" and not o.reacted_once:
+			var top_y: float = (ct * Vector2(o.position.x, o.position.y - o.quick_top() - 12.0)).y
+			# The labels have no size before they enter the tree: estimate the text block's height
+			var text_h := font_size * 1.2 + (44.0 if points != "" else 0.0)
+			var lifted := minf(box.position.y, top_y - text_h)
+			var fly_bottom := fly_meter.position.y + fly_meter.size.y + 8.0 if fly_meter.visible else -INF
+			if lifted >= fly_bottom:
+				box.position.y = lifted
+			else:
+				# The FLY gauge is above: keep the height and step aside to the right. The creature
+				# is passed right above the stone, which the camera keeps at the same screen spot,
+				# so the word goes past half a creature plus half the word right of the stone
+				# The text is centered in a wide box: keep the word itself (about 400 px) on screen
+				box.position.x = clampf(sp.x + 480.0 - w / 2.0, 20.0, screen.x - w / 2.0 - 230.0)
 	box.pivot_offset = Vector2(w / 2.0, h / 2.0)
 	box.scale = Vector2(0.4, 0.4)
 	hud_root.add_child(box)

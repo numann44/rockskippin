@@ -128,6 +128,15 @@ func _art_bottom() -> float:
 	return minf(b, Obstacles.QUICK_BOTTOM)
 
 
+## Height of a QUICK creature's highest drawn point above the water (world units, before its bob)
+func quick_top() -> float:
+	var top := Obstacles.QUICK_CANVAS.y
+	for t in [tex, react_tex, idle2_tex]:
+		if t:
+			top = minf(top, _art_top(t))
+	return _lift() + (Obstacles.QUICK_CANVAS.y - top) * qscale
+
+
 ## How far the QUICK canvas' bottom edge sits above the water, so the art's lowest point is at QUICK_GAP
 func _lift() -> float:
 	return Obstacles.QUICK_GAP - (Obstacles.QUICK_CANVAS.y - _art_bottom()) * qscale
