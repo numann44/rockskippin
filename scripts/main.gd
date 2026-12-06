@@ -333,6 +333,8 @@ var album = AlbumScript.new()
 var album_off := false
 var album_root: Control
 var btn_album: Control
+## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
+var force_skins: Array = []
 ## Shuffle bags per break kind, so a map's obstacles take turns
 var obstacle_bags := {"long": [], "quick": []}
 ## The second half of a LONG-normal-QUICK pattern: its kind (1 LONG, -1 QUICK) and the skip on which
@@ -3361,6 +3363,8 @@ func _spawn_break_obstacle(kind: int) -> void:
 	var pick := "" if album_off else album.pick(String(theme_cfg["id"]), k, score)
 	if pick != "":
 		id = pick
+	if not force_skins.is_empty():
+		id = force_skins.pop_front()
 	var o := ObstacleScript.new()
 	o.position = Vector2(stone.position.x + VIEW_W, WATER_Y)
 	o.setup(id, fx_rng.randf() * TAU)

@@ -44,8 +44,13 @@ def traits_for(cid, tier):
     order = sorted(range(len(TRAITS)), key=lambda i: h[i])
     out = []
     for j, i in enumerate(order[:3]):
-        v = 1 + h[10 + j] % 4 + TIER_BONUS[tier]
+        # The rarity bonus lifts the first trait fully and the others by half, so rare cards
+        # score higher without every legendary reading 5-5-5
+        bonus = TIER_BONUS[tier] if j == 0 else TIER_BONUS[tier] // 2
+        v = 1 + h[10 + j] % 4 + bonus
         out.append([TRAITS[i], min(5, v)])
+    if out[0][1] == out[1][1] == out[2][1]:
+        out[2][1] = out[2][1] - 1 if out[2][1] > 1 else 2
     return out
 
 

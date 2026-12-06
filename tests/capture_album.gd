@@ -45,6 +45,9 @@ func _process(_delta: float) -> bool:
 				if album.has_art(String(e["id"])) and i % 4 != 3:
 					album.seen[e["id"]] = 1 + (i * 7) % 23
 				i += 1
+			for id in ["obs_lake_elder", "obs_sunrise_koi", "obs_kappa", "obs_acorn_airship"]:
+				if album.has_art(id):
+					album.seen[id] = 2
 			main.call("_show_screen", "menu")
 			wait = 40
 		1:
@@ -59,7 +62,7 @@ func _process(_delta: float) -> bool:
 		3:
 			_snap("3_album_scrolled")
 			var ar = main.get("album_root")
-			ar.call("_open_big", main.get("album").entry("obs_swan_pair"))
+			ar.call("_open_big", main.get("album").entry("obs_lake_elder" if main.get("album").has_art("obs_lake_elder") else "obs_swan_pair"))
 			wait = 40
 		4:
 			_snap("4_big_card")

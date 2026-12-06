@@ -39,6 +39,11 @@ const SET_GOLD := 300
 ## Rarity colors (cards, the NEW! word)
 const COLOR := {"common": Color("#8fc77a"), "rare": Color("#6fb7e0"), "epic": Color("#a98be0"), "legendary": Color("#ffd166")}
 const QUICK_SCALE := {"common": 0.8, "rare": 0.82, "epic": 0.86, "legendary": 0.95}
+## New QUICK creatures are drawn at different sizes on their canvas, so each is scaled to a drawn
+## size by rarity (the larger of its width and 1.4x its height, in world units). The older ones sit
+## around 260-300; rarer ones are a little bigger so they stand out. Presentation only: the lowest
+## point always sits QUICK_GAP above the water.
+const QUICK_SIZE := {"common": 275.0, "rare": 295.0, "epic": 325.0, "legendary": 360.0}
 
 var rng := RandomNumberGenerator.new()
 ## id -> times passed
@@ -74,6 +79,9 @@ static func of_map(map_id: String, kind := "", tier := "") -> Array:
 	return out
 
 
+static var _scale := {}
+
+
 ## True once the creature's art is in the game
 static func has_art(id: String) -> bool:
 	if not _art.has(id):
@@ -88,7 +96,27 @@ static func obstacle_cfg(id: String) -> Dictionary:
 		return {}
 	if e["kind"] == "long":
 		return {"kind": "long", "fallback": ""}
-	return {"kind": "quick", "scale": QUICK_SCALE[e["tier"]], "hang": false}
+	return {"kind": "quick", "scale": quick_scale(id), "hang": false}
+
+
+## Scale that brings a QUICK creature's drawn part to its rarity's size (cached per id)
+static func quick_scale(id: String) -> float:
+	if _scale.has(id):
+		return _scale[id]
+	var tier := String(entry(id)["tier"])
+	var sc: float = QUICK_SCALE[tier]
+	var tex := Art.tex(id)
+	if tex:
+		var img := tex.get_image()
+		if img:
+			if img.is_compressed():
+				img.decompress()
+			var r := img.get_used_rect()
+			var drawn := maxf(float(r.size.x), float(r.size.y) * 1.4)
+			if drawn > 8.0:
+				sc = clampf(float(QUICK_SIZE[tier]) / drawn, 0.6, 1.5)
+	_scale[id] = sc
+	return sc
 
 
 func is_found(id: String) -> bool:

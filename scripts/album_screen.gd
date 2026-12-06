@@ -365,8 +365,14 @@ func _add_info(card: Control, e: Dictionary) -> void:
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var on := i < v
 			dot.draw.connect(func() -> void:
-				dot.draw_circle(r.size / 2.0, 16.0, INK)
-				dot.draw_circle(r.size / 2.0, 12.0, tint if on else Color("#e8d3ad")))
+				# Filled: rarity color in a dark ring; empty: a faint hollow ring, so even the pale
+				# legendary yellow reads clearly against an empty dot
+				if on:
+					dot.draw_circle(r.size / 2.0, 16.0, INK)
+					dot.draw_circle(r.size / 2.0, 12.0, tint)
+				else:
+					dot.draw_circle(r.size / 2.0, 14.0, Color(INK, 0.35))
+					dot.draw_circle(r.size / 2.0, 11.0, Color("#efdcbb")))
 			card.add_child(dot)
 		y += 56.0
 	var seen: Label = main._label(38, Color(PANEL_TEXT, 0.8), false)
