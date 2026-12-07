@@ -1760,22 +1760,27 @@ func _mission_tick() -> void:
 			_play("perfect", 2.0, -4.0)
 
 
-## The game over lines of the missions: finished ones in one GOAL line (with a count when more
-## than one), the all-3 bonus and any RANK UP
+## The game over line of the missions: everything they paid this run in ONE line, so the card stays
+## tidy. "GOAL +30", "GOAL x2 +55", with the all-3 bonus folded into the gold and "RANK UP" added to
+## the label when the rank went up ("GOAL x3  RANK UP +131"). A rank up alone reads "RANK UP".
 func _mission_lines(lines: Array) -> Array:
-	var out := []
+	if lines.is_empty():
+		return []
 	var goal_n := 0
-	var goal_gold := 0
+	var rank_up := false
+	var total := 0
 	for l in lines:
+		total += int(l["gold"])
 		if l["label"] == "GOAL":
 			goal_n += 1
-			goal_gold += int(l["gold"])
+		elif l["label"] == "RANK UP":
+			rank_up = true
+	var label := ""
 	if goal_n > 0:
-		out.append({"label": "GOAL", "count": goal_n if goal_n > 1 else 0, "gold": goal_gold})
-	for l in lines:
-		if l["label"] != "GOAL":
-			out.append({"label": l["label"], "count": 0, "gold": l["gold"]})
-	return out
+		label = "GOAL" + ("  x%d" % goal_n if goal_n > 1 else "")
+	if rank_up:
+		label += ("  " if label != "" else "") + "RANK UP"
+	return [{"label": label, "count": 0, "gold": total}]
 
 
 func _open_album() -> void:

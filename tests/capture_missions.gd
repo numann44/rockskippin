@@ -99,6 +99,9 @@ func _process(_delta: float) -> bool:
 		6:
 			# Count this one as a real run for the board (the save stays off)
 			main.set("autoplay", false)
+			# Worst case for the board: every kind of line at once
+			main.set("flights", 2)
+			main.set("rush_clears", 1)
 			main.call("_show_result")
 			wait = 30
 		7:
