@@ -29,6 +29,8 @@ const CARD_W := 960.0
 const CARD_H := 290.0
 const CARD_Y0 := 470.0
 const CARD_GAP := 34.0
+## Rank badge size on screen (the art's disc is about 60% of its canvas; the rest is decoration)
+const BADGE := 230.0
 const SLOT_CAPTION := {"general": "DAILY", "throwable": "STONE", "map": "WORLD"}
 
 ## main.gd, for its helpers, the gold and the missions data
@@ -65,18 +67,18 @@ func build() -> void:
 
 	# Rank: badge, "SKIPPER 9", the 3 dots of this rank, and what the next rank needs
 	_rank_badge = _badge_placeholder()
-	_rank_badge.position = Vector2(180, 190)
-	_rank_badge.size = Vector2(150, 150)
+	_rank_badge.position = Vector2(110, 160)
+	_rank_badge.size = Vector2(BADGE, BADGE)
 	_box.add_child(_rank_badge)
 	_rank = main._label(72, Color.WHITE)
 	_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_rank.position = Vector2(350, 190)
+	_rank.position = Vector2(355, 190)
 	_rank.size = Vector2(600, 90)
 	_box.add_child(_rank)
 	var dots := HBoxContainer.new()
 	dots.add_theme_constant_override("separation", 14)
 	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dots.position = Vector2(354, 285)
+	dots.position = Vector2(359, 285)
 	dots.size = Vector2(300, 46)
 	_box.add_child(dots)
 	for i in Missions.MISSIONS_PER_RANK:
@@ -85,7 +87,7 @@ func build() -> void:
 		_rank_dots.append(d)
 	_rank_hint = main._label(34, Color(1, 1, 1, 0.85))
 	_rank_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_rank_hint.position = Vector2(354, 340)
+	_rank_hint.position = Vector2(359, 340)
 	_rank_hint.size = Vector2(620, 50)
 	_box.add_child(_rank_hint)
 
@@ -128,7 +130,10 @@ func refresh() -> void:
 		_rank_dots[i].queue_redraw()
 	var left: int = Missions.MISSIONS_PER_RANK - ms.rank_step()
 	_rank_hint.text = "%d more to RANK %d" % [left, ms.rank() + 1]
-	(_rank_badge.get_meta("num") as Label).text = str(ms.rank())
+	var num: Label = _rank_badge.get_meta("num")
+	num.text = str(ms.rank())
+	# Three digits get smaller so the number stays inside the disc
+	num.add_theme_font_size_override("font_size", 60 if ms.rank() < 100 else 46)
 	var title_id := Missions.title_for(ms.rank()).to_lower().replace(" ", "_")
 	(_rank_badge.get_meta("pic") as TextureRect).texture = Art.tex("missions_rank_" + title_id)
 	_rank_badge.queue_redraw()
@@ -322,19 +327,19 @@ func _badge_placeholder() -> Control:
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pic.size = Vector2(150, 150)
+	pic.size = Vector2(BADGE, BADGE)
 	c.add_child(pic)
 	c.set_meta("pic", pic)
 	c.draw.connect(func() -> void:
 		if pic.texture:
 			return
-		var o := Vector2(75, 75)
+		var o := Vector2(BADGE, BADGE) / 2.0
 		c.draw_circle(o, 72, INK)
 		c.draw_circle(o, 64, GOLD)
 		c.draw_circle(o, 50, Color("#f5bd4a")))
-	var n: Label = main._label(56, Color.WHITE)
+	var n: Label = main._label(60, Color.WHITE)
 	n.position = Vector2(0, 0)
-	n.size = Vector2(150, 150)
+	n.size = Vector2(BADGE, BADGE)
 	c.add_child(n)
 	c.set_meta("num", n)
 	return c

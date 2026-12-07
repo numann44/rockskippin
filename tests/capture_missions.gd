@@ -13,6 +13,9 @@ var main: Node
 var frames := 0
 var phase := 0
 var wait := 0
+var badge_i := 0
+var keep_done := 0
+const RANKS := [1, 5, 10, 20, 35, 50, 75, 100]
 
 
 func _initialize() -> void:
@@ -70,7 +73,24 @@ func _process(_delta: float) -> bool:
 			main.call("_try_swap_mission", 2, main.get("missions_root")._swaps[2])
 			wait = 30
 		2:
-			_snap("2_after_free_swap")
+			# The 8 rank badges, each with its number (the rank area of the screen, cropped)
+			var ms = main.get("missions")
+			if badge_i == 0:
+				_snap("2_after_free_swap")
+				keep_done = ms.done_total
+			else:
+				var img := root.get_texture().get_image()
+				var k := img.get_width() / 1080.0
+				var top := (img.get_height() - 1700.0 * k) / 2.0
+				img.get_region(Rect2i(int(120 * k), int(top + 160 * k), int(840 * k), int(250 * k))).save_png("%s/badge_%d.png" % [out_dir, badge_i])
+			if badge_i < RANKS.size():
+				ms.done_total = (RANKS[badge_i] - 1) * Missions.MISSIONS_PER_RANK
+				main.get("missions_root").refresh()
+				badge_i += 1
+				wait = 3
+				return false
+			ms.done_total = keep_done
+			main.get("missions_root").refresh()
 			main.get("missions_root").closed.emit()
 			wait = 30
 		3:
