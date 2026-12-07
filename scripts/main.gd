@@ -31,10 +31,12 @@ const Gold := preload("res://scripts/gold.gd")
 const TestGrant := preload("res://scripts/test_grant.gd")
 const AlbumScript := preload("res://scripts/album.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
+const Mastery := preload("res://scripts/mastery.gd")
 const Stars := preload("res://scripts/stars.gd")
 const AlbumScreen := preload("res://scripts/album_screen.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
+const MasteryScreen := preload("res://scripts/mastery_screen.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -342,6 +344,11 @@ var btn_album: Control
 ## Daily missions and rank (scripts/missions.gd) and their screen (scripts/missions_screen.gd)
 var missions = MissionsScript.new()
 var missions_root: Control
+## Stone mastery (scripts/mastery.gd): the screen, and on the menu card the 5 pips, the bar to the
+## next level and the MASTER badge
+var mastery_root: Control
+var stone_card: Control
+var mastery_row: Control
 var btn_missions: Control
 var menu_rank: Label
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
@@ -842,8 +849,7 @@ func _build_world() -> void:
 	stone.dot_tex = dot_tex
 	stone.sparkle_tex = sparkle_tex
 	stone.fx_parent = world
-	var tid: String = thr["id"]
-	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
+	_setup_look(stone, thr)
 	world.add_child(stone)
 	_load_thr_feel()
 
@@ -1216,6 +1222,7 @@ func _build_hud() -> void:
 	_build_maps()
 	_build_album()
 	_build_missions()
+	_build_mastery()
 	_build_hint()
 	_build_howto()
 
@@ -1503,17 +1510,19 @@ func _build_menu() -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(card, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 780, 300, 1150))
 	mbox.add_child(card)
-	stone_img = _image(Art.tex(thr["id"]))
-	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-130, 15, 130, 275))
-	stone_img.pivot_offset = Vector2(130, 130)
+	stone_card = card
+	stone_img = _image(Art.tex(_look(String(thr["id"]))))
+	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-120, 8, 120, 228))
+	stone_img.pivot_offset = Vector2(120, 110)
 	card.add_child(stone_img)
-	stone_name = _label(46, TEXT_PANEL, false)
+	stone_name = _label(44, TEXT_PANEL, false)
 	stone_name.text = String(thr["name"])
-	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 275, -10, 340))
+	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 224, -10, 284))
 	card.add_child(stone_name)
+	_build_mastery_row(card)
 	# Not bought yet: the throwable shows as a dark silhouette with a padlock
 	card_lock = _lock_icon(130)
-	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(70, 150, 200, 280))
+	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(70, 120, 200, 250))
 	card_lock.rotation = 0.12
 	card.add_child(card_lock)
 	stone_prev = _button("ui_button_next", "<", 110)
@@ -1668,6 +1677,109 @@ func _build_album() -> void:
 		_show_screen("menu"))
 
 
+## The mastery screen (scripts/mastery_screen.gd): one throwable's looks, level and progress.
+func _build_mastery() -> void:
+	mastery_root = MasteryScreen.new()
+	mastery_root.main = self
+	ready_root.add_child(mastery_root)
+	mastery_root.build()
+	mastery_root.closed.connect(func() -> void:
+		_play("click")
+		_show_screen("menu"))
+
+
+func _open_mastery() -> void:
+	mastery_root.open(throwable_index)
+	_show_screen("mastery")
+
+
+## The card's mastery row: 5 pips with the reached levels filled, a thin bar to the next level under
+## them; a MASTER badge in their place at level 5. Hidden on a throwable not bought yet.
+func _build_mastery_row(card: Control) -> void:
+	mastery_row = Control.new()
+	mastery_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(mastery_row, Vector4(0, 0, 1, 0), Vector4(0, 286, 0, 352))
+	mastery_row.set_meta("lv", 0)
+	mastery_row.set_meta("frac", 0.0)
+	mastery_row.draw.connect(_draw_mastery_row)
+	card.add_child(mastery_row)
+
+
+func _draw_mastery_row() -> void:
+	var c := mastery_row
+	var lv := int(c.get_meta("lv"))
+	var w := c.size.x
+	if lv >= Mastery.MAX:
+		var badge := Art.tex("ui_mastery_master_badge")
+		var r := Rect2(w / 2.0 - 120, 0, 240, 62)
+		if badge:
+			var sz := Vector2(badge.get_width(), badge.get_height())
+			var k := minf(r.size.x / sz.x, r.size.y / sz.y)
+			c.draw_texture_rect(badge, Rect2(r.get_center() - sz * k / 2.0, sz * k), false)
+		else:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color("#e76f51")
+			sb.border_color = TEXT_DARK
+			sb.set_border_width_all(5)
+			sb.set_corner_radius_all(26)
+			c.draw_style_box(sb, r)
+			var f: Font = ThemeDB.fallback_font if mastery_row.get_theme_default_font() == null else mastery_row.get_theme_default_font()
+			var fs := 38
+			var tw := f.get_string_size("MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			c.draw_string_outline(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, TEXT_DARK)
+			c.draw_string(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+		return
+	var full := Art.tex("ui_mastery_pip_full")
+	var empty := Art.tex("ui_mastery_pip_empty")
+	var pip := 34.0
+	var gap := 14.0
+	var x0 := w / 2.0 - (5 * pip + 4 * gap) / 2.0
+	for i in Mastery.MAX:
+		var r := Rect2(x0 + i * (pip + gap), 2, pip, pip)
+		var on := i < lv
+		var t: Texture2D = full if on else empty
+		if t:
+			c.draw_texture_rect(t, r, false)
+		else:
+			c.draw_circle(r.get_center(), pip / 2.0, TEXT_DARK)
+			c.draw_circle(r.get_center(), pip / 2.0 - 5.0, Color("#57cc99") if on else Color(1, 1, 1, 0.75))
+	# Thin bar to the next level
+	var bar := Rect2(w / 2.0 - 120, 46, 240, 14)
+	var frame := Art.tex("ui_mastery_bar_frame")
+	var fill := Art.tex("ui_mastery_bar_fill")
+	var frac := float(c.get_meta("frac"))
+	if frame:
+		c.draw_texture_rect(frame, bar, false)
+	else:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(TEXT_DARK, 0.25)
+		sb.set_corner_radius_all(7)
+		c.draw_style_box(sb, bar)
+	if frac > 0.0:
+		var fr := Rect2(bar.position, Vector2(maxf(bar.size.y, bar.size.x * frac), bar.size.y))
+		if fill:
+			c.draw_texture_rect_region(fill, fr, Rect2(0, 0, fill.get_width() * fr.size.x / bar.size.x, fill.get_height()))
+		else:
+			var sb2 := StyleBoxFlat.new()
+			sb2.bg_color = Color("#57cc99")
+			sb2.set_corner_radius_all(7)
+			c.draw_style_box(sb2, fr)
+
+
+## The card shows the throwable's current look and its mastery row
+func _refresh_mastery_card() -> void:
+	if mastery_row == null:
+		return
+	var tid := String(thr["id"])
+	var per := int(progress.throwable_perfects.get(tid, 0))
+	mastery_row.visible = is_owned(thr)
+	mastery_row.set_meta("lv", Mastery.level(per))
+	mastery_row.set_meta("frac", Mastery.frac(per))
+	mastery_row.queue_redraw()
+	if stone_img and (stone_tween == null or not stone_tween.is_running()):
+		stone_img.texture = Art.tex(_look(tid))
+
+
 ## The missions screen (scripts/missions_screen.gd): rank, today's 3 missions, swaps.
 func _build_missions() -> void:
 	missions_root = MissionsScreen.new()
@@ -1697,7 +1809,10 @@ func _mission_ctx() -> Dictionary:
 		if is_map_owned(t):
 			maps.append(t["id"])
 	var tot: Dictionary = progress.totals
-	return {"throwables": thrs, "maps": maps,
+	var mastery := {}
+	for id in thrs:
+		mastery[id] = progress.mastery_level(String(id))
+	return {"throwables": thrs, "maps": maps, "mastery": mastery,
 		"met": {"fly": int(tot.get("flights", 0)) > 0, "rush": int(tot.get("rush_clears", 0)) > 0}}
 
 
@@ -2313,9 +2428,11 @@ func _show_screen(which: String) -> void:
 	maps_root.visible = which == "maps"
 	album_root.visible = which == "album"
 	missions_root.visible = which == "missions"
+	mastery_root.visible = which == "mastery"
 	hint_root.visible = which == "play"
 	gold_root.visible = which == "menu" or which == "maps" or which == "missions"
 	if which == "menu":
+		_refresh_mastery_card()
 		_refresh_missions_day()
 		_maybe_auto_open_missions.call_deferred()
 	stone.visible = which == "play"
@@ -2386,11 +2503,11 @@ func _change_throwable(step: int) -> void:
 	thr = Throwables.all()[throwable_index]
 	_refresh_lock()
 	var tid: String = thr["id"]
-	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
+	_setup_look(stone, thr)
 	_load_thr_feel()
 	_play_thr("skip", 1.0, -4.0)
 	_refresh_ghost()
-	var new_tex := Art.tex(tid)
+	var new_tex := Art.tex(_look(tid))
 	if stone_tween:
 		stone_tween.kill()
 	stone_tween = create_tween()
@@ -2410,6 +2527,16 @@ func _change_throwable(step: int) -> void:
 	_prefetch_neighbors()
 
 
+## The picture id of a throwable's current look (its mastery level, scripts/mastery.gd)
+func _look(tid: String) -> String:
+	return Mastery.art_id(tid, progress.mastery_level(tid))
+
+
+func _setup_look(s: Node, cfg: Dictionary) -> void:
+	var look := _look(String(cfg["id"]))
+	s.setup(cfg, Art.tex(look), Art.tex(look + "_spin"), look)
+
+
 ## The ghost looks like the throwable of the best run (or the current one when there is none).
 func _refresh_ghost() -> void:
 	ghost.map_id = String(theme_cfg["id"])
@@ -2418,7 +2545,8 @@ func _refresh_ghost() -> void:
 	for t in Throwables.all():
 		if t["id"] == gid:
 			gcfg = t
-	ghost.setup(gcfg, Art.tex(gcfg["id"]), Art.tex(gcfg["id"] + "_spin"))
+	var glook := _look(String(gcfg["id"]))
+	ghost.setup(gcfg, Art.tex(glook), Art.tex(glook + "_spin"), glook)
 
 
 func _refresh_menu_best() -> void:
@@ -2431,6 +2559,7 @@ func _refresh_lock() -> void:
 	var own := is_owned(thr)
 	stone_img.self_modulate = Color.WHITE if own else Color(0.17, 0.13, 0.22, 0.92)
 	card_lock.visible = not own
+	_refresh_mastery_card()
 	card_lock.scale = Vector2.ONE
 	card_lock.modulate.a = 1.0
 	btn_play.visible = own
@@ -2516,7 +2645,7 @@ func _prefetch_neighbors() -> void:
 			ids.append("bg_%s_%s" % [tid, layer])
 		ids.append("buoy_" + tid)
 		ids.append("buoy_%s_best" % tid)
-		var sid: String = things[posmod(throwable_index + d, things.size())]["id"]
+		var sid: String = _look(String(things[posmod(throwable_index + d, things.size())]["id"]))
 		ids.append(sid)
 		ids.append(sid + "_spin")
 	Art.prefetch(ids)
@@ -2680,7 +2809,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_maps_input(event)
 		return
 	# The album and missions screens take their own input
-	if state == State.READY and (screen == "album" or screen == "missions"):
+	if state == State.READY and (screen == "album" or screen == "missions" or screen == "mastery"):
 		return
 	if not (event is InputEventScreenTouch):
 		return
@@ -2737,6 +2866,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(btn_album, pos):
 					_press(btn_album)
 					_open_album()
+				elif _hit(stone_card, pos) and is_owned(thr):
+					_press(stone_img)
+					_open_mastery()
 				elif _hit(btn_missions, pos) or _hit(menu_rank, pos):
 					_press(btn_missions)
 					_play("click")
@@ -2870,6 +3002,7 @@ func _go_home() -> void:
 	_refresh_menu_best()
 	_refresh_ghost()
 	_reset()
+	_refresh_mastery_card()
 
 
 func _set_paused(on: bool) -> void:
@@ -4860,6 +4993,9 @@ func _fly_coins(amount: int, duration := 0.45) -> void:
 
 func _reset() -> void:
 	state = State.READY
+	# A mastery level reached in the last run brings the new look to the next throw
+	if stone and stone.art_id != _look(String(thr["id"])):
+		_setup_look(stone, thr)
 	if result_tween:
 		result_tween.kill()
 		result_tween = null

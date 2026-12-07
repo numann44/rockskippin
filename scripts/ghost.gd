@@ -58,13 +58,13 @@ func _key() -> String:
 
 
 ## Builds the faint stone from a throwable's look. Called again, it only changes the look.
-func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
+func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D, art := "") -> void:
 	if body != null:
-		body.setup(cfg, side, spin)
+		body.setup(cfg, side, spin, art)
 		tag.position = Vector2(-60, -body.display_size * 0.5 * LANE_SCALE - 34)
 		return
 	body = StoneScript.new()
-	body.setup(cfg, side, spin)
+	body.setup(cfg, side, spin, art)
 	body.spin_speed = 26.0
 	body.scale = Vector2(LANE_SCALE, LANE_SCALE)
 	add_child(body)

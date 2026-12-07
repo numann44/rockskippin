@@ -123,7 +123,14 @@ var _melt_at_sink := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
+## art: the picture id prefix (an evolved mastery look "<id>_m<n>", scripts/mastery.gd); "" = the id.
+## An evolved look without its own squash / stretch pictures squashes in code instead of borrowing
+## the base look's.
+## The picture id prefix in use (id, or a mastery look)
+var art_id := ""
+
+
+func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D, art := "") -> void:
 	rx = float(cfg["rx"])
 	ry = float(cfg["ry"])
 	base = cfg["color"]
@@ -138,12 +145,14 @@ func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
 		_water_mat.set_shader_parameter("water_y", WATER_Y)
 		material = _water_mat
 	feel = Throwables.feel(id)
-	tex_squash = Art.tex(id + "_squash")
-	tex_stretch = Art.tex(id + "_stretch")
-	tex_happy = Art.tex(id + "_happy")
-	tex_rise = Art.tex(id + "_rise")
-	tex_glide = Art.tex(id + "_glide")
-	tex_dive = Art.tex(id + "_dive")
+	var a := id if art == "" else art
+	art_id = a
+	tex_squash = Art.tex(a + "_squash")
+	tex_stretch = Art.tex(a + "_stretch")
+	tex_happy = Art.tex(a + "_happy")
+	tex_rise = Art.tex(a + "_rise")
+	tex_glide = Art.tex(a + "_glide")
+	tex_dive = Art.tex(a + "_dive")
 	fx_tex.clear()
 	for k in ["skip_fx", "perfect_fx", "air_fx"]:
 		var n := String(feel[k])

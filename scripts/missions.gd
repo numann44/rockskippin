@@ -30,6 +30,8 @@ const SECTION := "missions"
 const SLOTS := ["general", "throwable", "map"]
 ## Gold for finishing a mission, per slot
 const GOLD := {"general": 30, "throwable": 25, "map": 25}
+## How much more often a low-mastery throwable is picked, per level below MASTER (see _pick_thr)
+const MASTERY_TILT := 0.15
 ## Gold for finishing all 3 missions of a day
 const ALL_DONE_BONUS := 40
 ## Price of the 1st, 2nd, 3rd ... swap of a day (the last one repeats)
@@ -169,10 +171,29 @@ func _make(slot: String, ctx: Dictionary, avoid_stats: Array, avoid_ids: Array =
 	var t: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
 	var m := {"tpl": t["id"], "target": target_for(t), "thr": "", "map": "", "have": 0, "done": false, "paid": false}
 	if slot == "throwable":
-		m["thr"] = _pick(ctx.get("throwables", ["stone_classic"]))
+		m["thr"] = _pick_thr(ctx.get("throwables", ["stone_classic"]), ctx.get("mastery", {}))
 	elif slot == "map":
 		m["map"] = _pick(ctx.get("maps", ["lake_morning"]))
 	return m
+
+
+## A throwable for a mission: ones with a low mastery level come up a little more often (a level 0
+## one about 1.75x as often as a MASTER one), so the missions lead back to throwables used less.
+func _pick_thr(ids: Array, mastery: Dictionary) -> String:
+	if ids.is_empty() or mastery.is_empty():
+		return _pick(ids)
+	var total := 0.0
+	var w := []
+	for id in ids:
+		var x := 1.0 + MASTERY_TILT * (5 - clampi(int(mastery.get(id, 0)), 0, 5))
+		w.append(x)
+		total += x
+	var r := rng.randf() * total
+	for i in ids.size():
+		r -= float(w[i])
+		if r <= 0.0:
+			return String(ids[i])
+	return String(ids[ids.size() - 1])
 
 
 func _pick(ids: Array) -> String:

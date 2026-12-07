@@ -43,6 +43,11 @@ static func _path(id: String) -> String:
 	return _index.get(id, "")
 
 
+## True when art/ has a picture with this id (nothing is loaded)
+static func has(id: String) -> bool:
+	return _path(id) != ""
+
+
 static func tex(id: String) -> Texture2D:
 	var path := _path(id)
 	if path == "":

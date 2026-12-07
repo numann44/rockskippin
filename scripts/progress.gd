@@ -8,6 +8,7 @@ extends RefCounted
 ## Run summary (end_run): {"map", "throwable", "score", "skips", "perfects", "flights", "rush_clears"}
 
 const Stars := preload("res://scripts/stars.gd")
+const Mastery := preload("res://scripts/mastery.gd")
 
 const SECTION := "progress"
 
@@ -19,6 +20,10 @@ var totals := {}
 var map_runs := {}
 ## throwable id -> PERFECTs landed with it
 var throwable_perfects := {}
+
+## throwable id -> highest mastery level already paid (scripts/mastery.gd). PERFECTs counted before
+## mastery existed pay their levels on the next run with that throwable.
+var mastery_paid := {}
 
 ## The run in progress: its map, stars it started with, stars its score has reached so far
 var run_map := ""
@@ -33,6 +38,11 @@ func stars_on(map_id: String) -> int:
 ## The next score goal on a map, or -1 once all three stars are earned
 func next_goal(map_id: String) -> int:
 	return Stars.next_goal(map_id, stars_on(map_id))
+
+
+## Mastery level of a throwable (0-5)
+func mastery_level(thr_id: String) -> int:
+	return Mastery.level(int(throwable_perfects.get(thr_id, 0)))
 
 
 func start_run(map_id: String) -> void:
@@ -72,6 +82,16 @@ func end_run(summary: Dictionary, keep: bool) -> Array:
 		for i in reached - had:
 			icons.append("ui_star_full")
 		out.append({"label": "STAR", "count": 0, "gold": Stars.gold_for(mid, had, reached), "icons": icons})
+	# Mastery: levels reached with this throwable (and not paid yet) pay their gold once
+	var thr_id := String(summary.get("throwable", ""))
+	if thr_id != "":
+		var paid := int(mastery_paid.get(thr_id, 0))
+		var lv := Mastery.level(int(throwable_perfects.get(thr_id, 0)) + int(summary.get("perfects", 0)))
+		if lv > paid:
+			out.append({"label": Mastery.title(lv), "count": 0, "gold": Mastery.gold_between(paid, lv),
+				"icons": [Mastery.art_id(thr_id, lv)]})
+			if keep:
+				mastery_paid[thr_id] = lv
 	if keep:
 		if reached > had:
 			stars[mid] = reached
@@ -97,6 +117,7 @@ func load_from(cf: ConfigFile) -> void:
 	totals = cf.get_value(SECTION, "totals", {})
 	map_runs = cf.get_value(SECTION, "map_runs", {})
 	throwable_perfects = cf.get_value(SECTION, "throwable_perfects", {})
+	mastery_paid = cf.get_value(SECTION, "mastery_paid", {})
 
 
 func save_to(cf: ConfigFile) -> void:
@@ -104,3 +125,4 @@ func save_to(cf: ConfigFile) -> void:
 	cf.set_value(SECTION, "totals", totals)
 	cf.set_value(SECTION, "map_runs", map_runs)
 	cf.set_value(SECTION, "throwable_perfects", throwable_perfects)
+	cf.set_value(SECTION, "mastery_paid", mastery_paid)
