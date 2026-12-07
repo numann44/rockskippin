@@ -75,9 +75,13 @@ func _initialize() -> void:
 	var c := Album.new()
 	c.rng.seed = 7
 	var most := 0
+	var dry := 0
+	var longest_dry := 0
 	for run in 200:
 		c.start_run()
 		var news := 0
+		var commons_left := not c._with_art("space", "long", "common", false).is_empty() \
+			or not c._with_art("space", "quick", "common", false).is_empty()
 		for s in range(0, 3000, 150):
 			for kind in ["long", "quick"]:
 				var id := c.pick("space", kind, s)
@@ -85,7 +89,11 @@ func _initialize() -> void:
 					news += 1
 		if run > 0:
 			most = maxi(most, news)
+		dry = 0 if news > 0 or not commons_left else dry + 1
+		longest_dry = maxi(longest_dry, dry)
 	_check(most <= Album.NEW_COMMON + 1, "at most %d new per run after the first (got %d)" % [Album.NEW_COMMON + 1, most])
+	_check(longest_dry < Album.COMMON_GAP + 4, "a new Common at least every %d runs (longest wait %d)" % [Album.COMMON_GAP + 4, longest_dry])
+	print("longest wait for a new Common: ", longest_dry, " runs")
 	print("most new in one run: ", most, ", space found after 200 long runs: ", c.found_count("space"))
 
 	# Bookkeeping
