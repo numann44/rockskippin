@@ -30,6 +30,8 @@ const MusicScript := preload("res://scripts/music.gd")
 const Gold := preload("res://scripts/gold.gd")
 const TestGrant := preload("res://scripts/test_grant.gd")
 const AlbumScript := preload("res://scripts/album.gd")
+const ProgressScript := preload("res://scripts/progress.gd")
+const Stars := preload("res://scripts/stars.gd")
 const AlbumScreen := preload("res://scripts/album_screen.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
@@ -329,6 +331,8 @@ var break_obstacle: Node2D = null
 var obstacles: Array = []
 ## Creature album: what each obstacle wears and what the player has found (scripts/album.gd)
 var album = AlbumScript.new()
+## Long-term progress: map stars and lifetime counters (scripts/progress.gd)
+var progress = ProgressScript.new()
 ## Test switch (--no-album): obstacles keep the older per-map list (tests/album_check.gd compares runs)
 var album_off := false
 var album_root: Control
@@ -1755,13 +1759,38 @@ func _map_card(t: Dictionary) -> Control:
 	name_l.position = Vector2(10, 800)
 	name_l.size = Vector2(MAP_CARD_W - 20, 90)
 	card.add_child(name_l)
+	# The map's record and its three stars on one line, the next star's goal under it
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.position = Vector2(10, 872)
+	row.size = Vector2(MAP_CARD_W - 20, 60)
+	card.add_child(row)
 	var best_l := _label(40, Color(TEXT_PANEL, 0.75), false)
-	best_l.position = Vector2(10, 885)
-	best_l.size = Vector2(MAP_CARD_W - 20, 60)
-	card.add_child(best_l)
+	best_l.custom_minimum_size = Vector2(0, 60)
+	row.add_child(best_l)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(18, 0)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	var star_icons := []
+	for i in 3:
+		var st := _image(Art.tex("ui_star_empty"))
+		st.custom_minimum_size = Vector2(54, 54)
+		row.add_child(st)
+		star_icons.append(st)
+	var next_l := _label(32, Color(TEXT_PANEL, 0.6), false)
+	next_l.position = Vector2(10, 932)
+	next_l.size = Vector2(MAP_CARD_W - 20, 44)
+	card.add_child(next_l)
 	card.set_meta("pic", pic)
 	card.set_meta("lock", lock)
 	card.set_meta("best", best_l)
+	card.set_meta("stars_row", row)
+	card.set_meta("stars", star_icons)
+	card.set_meta("next", next_l)
+	card.set_meta("gap", gap)
 	card.set_meta("name", name_l)
 	return card
 
@@ -1846,10 +1875,22 @@ func _refresh_maps() -> void:
 		lock.visible = not own
 		lock.scale = Vector2.ONE
 		lock.modulate.a = 1.0
-		var b := int(map_best.get(String(maps[i]["id"]), 0))
+		var mid := String(maps[i]["id"])
+		var b := int(map_best.get(mid, 0))
 		best_l.text = "BEST %d" % b if own and b > 0 else ""
-		# Without a best line the name sits in the middle of the space under the picture
-		(card.get_meta("name") as Label).position.y = 800.0 if best_l.text != "" else 830.0
+		best_l.visible = best_l.text != ""
+		(card.get_meta("gap") as Control).visible = best_l.visible
+		# Stars and the next goal only on maps the player has (a locked card shows its padlock)
+		(card.get_meta("stars_row") as Control).visible = own
+		var have: int = progress.stars_on(mid)
+		var icons: Array = card.get_meta("stars")
+		for k in icons.size():
+			(icons[k] as TextureRect).texture = Art.tex("ui_star_full" if k < have else "ui_star_empty")
+		var goal: int = progress.next_goal(mid)
+		var next_l: Label = card.get_meta("next")
+		next_l.text = "NEXT %d" % goal if own and goal > 0 else ""
+		# Without the stars line the name sits in the middle of the space under the picture
+		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	map_prev.modulate.a = 0.35 if theme_index == 0 else 1.0
 	map_next.modulate.a = 0.35 if theme_index == maps.size() - 1 else 1.0
 	var own_here := is_map_owned(theme_cfg)
@@ -2382,6 +2423,7 @@ func _load_save() -> void:
 	shown_gold = gold
 	album.rng.randomize()
 	album.load_from(cf)
+	progress.load_from(cf)
 	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
@@ -2464,6 +2506,7 @@ func _save() -> void:
 	skill.save_to(cf)
 	if not (demo or autoplay):
 		album.save_to(cf)
+		progress.save_to(cf)
 	latency.save_to(cf)
 	cf.save(SAVE_PATH)
 
@@ -2717,6 +2760,7 @@ func _throw() -> void:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
 	album.start_run()
+	progress.start_run(String(theme_cfg["id"]))
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
 	stone.water_color = theme_cfg["liquid"]
@@ -3165,6 +3209,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
+	# A map star's score goal passed for the first time: one free word, like PERFECT
+	if progress.on_score(score) > 0:
+		_event("STAR!", GOLD, PRIO_BEST)
+		_play("perfect", 1.8, -4.0)
 
 
 ## Real runs teach and update the skill profile; test runs (demo, autoplay) never touch it
@@ -4457,6 +4505,9 @@ func _show_result() -> void:
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
 	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "new_best": new_best and score > 0})
+	# Map stars reached this run (kept only by real runs)
+	lines.append_array(progress.end_run({"map": mid, "throwable": String(thr["id"]), "score": score, "skips": skips,
+		"perfects": perfects, "flights": flights, "rush_clears": rush_clears}, not test_run))
 	# Creatures found this run and any map set completed
 	lines.append_array(album.reward_lines())
 	var earned := Gold.total(lines)
