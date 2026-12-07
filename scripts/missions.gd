@@ -77,6 +77,7 @@ const TEMPLATES := [
 	{"id": "m_meters", "slot": "map", "stat": "meters", "scope": "run", "text": "Reach {n} m at {map}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.65},
 	{"id": "m_score", "slot": "map", "stat": "score", "scope": "run", "text": "Score {n} at {map}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.65},
 	{"id": "m_streak", "slot": "map", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row at {map}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.65},
+	{"id": "m_day_perfects", "slot": "map", "stat": "perfects", "scope": "day", "text": "{n} PERFECT at {map} today", "start": 30, "lo": 30, "hi": 500, "step": 10},
 	{"id": "m_day_meters", "slot": "map", "stat": "meters", "scope": "day", "text": "Skip {n} m at {map} today", "start": 300, "lo": 300, "hi": 7000, "step": 100},
 	{"id": "m_day_rush", "slot": "map", "stat": "rush_clears", "scope": "day", "text": "Clear {n} RUSH at {map} today", "start": 1, "lo": 1, "hi": 6, "step": 1, "needs": "rush"},
 ]
@@ -148,7 +149,8 @@ func _used_stats() -> Array:
 func _make(slot: String, ctx: Dictionary, avoid_stats: Array, avoid_ids: Array = []) -> Dictionary:
 	var met: Dictionary = ctx.get("met", {})
 	var pool := []
-	for strict in [true, false]:
+	# Rules loosen only when nothing fits: first a repeat from yesterday, then a stat used twice
+	for level in 3:
 		for t in TEMPLATES:
 			if t["slot"] != slot:
 				continue
@@ -157,7 +159,9 @@ func _make(slot: String, ctx: Dictionary, avoid_stats: Array, avoid_ids: Array =
 				continue
 			if String(t["id"]) in avoid_ids:
 				continue
-			if strict and (String(t["id"]) in prev_ids or String(t["stat"]) in avoid_stats):
+			if level < 1 and String(t["id"]) in prev_ids:
+				continue
+			if level < 2 and String(t["stat"]) in avoid_stats:
 				continue
 			pool.append(t)
 		if not pool.is_empty():
@@ -226,8 +230,6 @@ static func text(m: Dictionary) -> String:
 
 ## Progress as "have/target", e.g. "320/450"
 static func progress_text(m: Dictionary) -> String:
-	if bool(m["done"]):
-		return "DONE"
 	return "%s/%s" % [_num(mini(int(m["have"]), int(m["target"]))), _num(int(m["target"]))]
 
 

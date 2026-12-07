@@ -33,6 +33,8 @@ const AlbumScript := preload("res://scripts/album.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
 const Stars := preload("res://scripts/stars.gd")
 const AlbumScreen := preload("res://scripts/album_screen.gd")
+const MissionsScript := preload("res://scripts/missions.gd")
+const MissionsScreen := preload("res://scripts/missions_screen.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -337,6 +339,13 @@ var progress = ProgressScript.new()
 var album_off := false
 var album_root: Control
 var btn_album: Control
+## Daily missions and rank (scripts/missions.gd) and their screen (scripts/missions_screen.gd)
+var missions = MissionsScript.new()
+var missions_root: Control
+var btn_missions: Control
+var menu_rank: Label
+## Tests only (--day=YYYY-MM-DD): the date the missions think it is
+var day_override := ""
 ## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
 var force_skins: Array = []
 ## Shuffle bags per break kind, so a map's obstacles take turns
@@ -555,6 +564,8 @@ func _ready() -> void:
 			throwable_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--screen="):
 			screen = a.get_slice("=", 1)
+		elif a.begins_with("--day="):
+			day_override = a.get_slice("=", 1)
 	autoplay_early = "--autoplay-early" in args
 	autoplay_late = "--autoplay-late" in args
 	autoplay = "--autoplay" in args or autoplay_early or autoplay_late
@@ -980,6 +991,20 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 				c.draw_style_box(csb, r)
 			c.draw_circle(Vector2(0, -4) * u, 9 * u, Color("#6fb7e0"))
 			c.draw_set_transform(Vector2.ZERO)
+		"missions":
+			# A little checklist (placeholder until ui_button_missions arrives)
+			var r := Rect2(o + Vector2(-30, -38) * u, Vector2(60, 76) * u)
+			var psb := StyleBoxFlat.new()
+			psb.bg_color = ink
+			psb.set_corner_radius_all(int(8 * u))
+			psb.border_color = TEXT_DARK
+			psb.set_border_width_all(int(w * 0.8))
+			c.draw_style_box(psb, r)
+			for k in 3:
+				var y := (-20 + k * 20) * u
+				c.draw_line(o + Vector2(-18 * u, y), o + Vector2(-12 * u, y + 6 * u), Color("#57cc99"), w * 0.9, true)
+				c.draw_line(o + Vector2(-12 * u, y + 6 * u), o + Vector2(-4 * u, y - 6 * u), Color("#57cc99"), w * 0.9, true)
+				c.draw_line(o + Vector2(2 * u, y), o + Vector2(20 * u, y), TEXT_DARK, w * 0.7, true)
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -1190,6 +1215,7 @@ func _build_hud() -> void:
 	_build_menu()
 	_build_maps()
 	_build_album()
+	_build_missions()
 	_build_hint()
 	_build_howto()
 
@@ -1526,6 +1552,17 @@ func _build_menu() -> void:
 	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(285, 1470, 435, 1620))
 	mbox.add_child(btn_help)
 
+	# Missions: a button in the top left corner (the gold counter has the right one) and the rank next to it
+	btn_missions = _icon_button("ui_button_missions", "missions", true)
+	btn_missions.custom_minimum_size = Vector2(130, 130)
+	btn_missions.pivot_offset = Vector2(65, 65)
+	_anchor(btn_missions, Vector4(0, 0, 0, 0), Vector4(40, 36, 170, 166))
+	menu_root.add_child(btn_missions)
+	menu_rank = _label(44, Color.WHITE)
+	menu_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_anchor(menu_rank, Vector4(0, 0, 0, 0), Vector4(186, 66, 560, 136))
+	menu_root.add_child(menu_rank)
+
 
 # ================================================================= map cards
 
@@ -1629,6 +1666,116 @@ func _build_album() -> void:
 	album_root.closed.connect(func() -> void:
 		_play("click")
 		_show_screen("menu"))
+
+
+## The missions screen (scripts/missions_screen.gd): rank, today's 3 missions, swaps.
+func _build_missions() -> void:
+	missions_root = MissionsScreen.new()
+	missions_root.main = self
+	ready_root.add_child(missions_root)
+	missions_root.build()
+	missions_root.closed.connect(func() -> void:
+		_play("click")
+		missions.mark_auto_opened(_today())
+		_save()
+		_show_screen("menu"))
+
+
+## Today's date for the missions (local time; tests can set it with --day=)
+func _today() -> String:
+	return day_override if day_override != "" else MissionsScript.today()
+
+
+## What the missions may ask for: owned throwables and maps, mechanics the player has done once
+func _mission_ctx() -> Dictionary:
+	var thrs := []
+	for t in Throwables.all():
+		if is_owned(t):
+			thrs.append(t["id"])
+	var maps := []
+	for t in Themes.all():
+		if is_map_owned(t):
+			maps.append(t["id"])
+	var tot: Dictionary = progress.totals
+	return {"throwables": thrs, "maps": maps,
+		"met": {"fly": int(tot.get("flights", 0)) > 0, "rush": int(tot.get("rush_clears", 0)) > 0}}
+
+
+func _refresh_missions_day() -> void:
+	if missions.ensure_day(_today(), _mission_ctx()):
+		_save()
+	if menu_rank:
+		menu_rank.text = missions.rank_text()
+
+
+func _open_missions() -> void:
+	_refresh_missions_day()
+	missions_root.open()
+	_show_screen("missions")
+
+
+## The first menu visit of a day opens the missions by themselves (not before the very first run)
+func _maybe_auto_open_missions() -> void:
+	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY:
+		return
+	if missions.should_auto_open(_today()):
+		_open_missions()
+
+
+## SWAP on a mission card: the day's first is free, then it costs gold
+func _try_swap_mission(i: int, button: Control) -> void:
+	if not missions.can_swap(i):
+		return
+	var price: int = missions.swap_price()
+	if gold < price:
+		_play("click", 0.7, -4.0)
+		missions_root.shake(button)
+		return
+	if not missions.swap(i, _mission_ctx()):
+		_play("click", 0.7, -4.0)
+		missions_root.shake(button)
+		return
+	gold -= price
+	shown_gold = gold
+	gold_label.text = str(gold)
+	_save()
+	_play("click", 1.3, -3.0)
+	missions_root.refresh()
+	missions_root.pop(i)
+
+
+## During a real run: missions the run has just finished say GOAL! once (in the PERFECT style)
+func _mission_tick() -> void:
+	var stats := {"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER), "score": score,
+		"perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}
+	if missions.on_stats(stats) > 0:
+		if is_instance_valid(event_chip) and ui_time - event_born < 0.6:
+			# Another word is showing: GOAL! follows it instead of cutting it off
+			get_tree().create_timer(0.7).timeout.connect(func() -> void:
+				if state == State.FLYING:
+					_event("GOAL!", GOLD, PRIO_BEST)
+					_play("perfect", 2.0, -4.0))
+		else:
+			_event("GOAL!", GOLD, PRIO_BEST)
+			_play("perfect", 2.0, -4.0)
+
+
+## The game over lines of the missions: finished ones in one GOAL line (with a count when more
+## than one), the all-3 bonus and any RANK UP
+func _mission_lines(lines: Array) -> Array:
+	var out := []
+	var goal_n := 0
+	var goal_gold := 0
+	for l in lines:
+		if l["label"] == "GOAL":
+			goal_n += 1
+			goal_gold += int(l["gold"])
+	if goal_n > 0:
+		out.append({"label": "GOAL", "count": goal_n if goal_n > 1 else 0, "gold": goal_gold})
+	for l in lines:
+		if l["label"] != "GOAL":
+			out.append({"label": l["label"], "count": 0, "gold": l["gold"]})
+	return out
 
 
 func _open_album() -> void:
@@ -2160,8 +2307,12 @@ func _show_screen(which: String) -> void:
 	menu_root.visible = which == "menu"
 	maps_root.visible = which == "maps"
 	album_root.visible = which == "album"
+	missions_root.visible = which == "missions"
 	hint_root.visible = which == "play"
-	gold_root.visible = which == "menu" or which == "maps"
+	gold_root.visible = which == "menu" or which == "maps" or which == "missions"
+	if which == "menu":
+		_refresh_missions_day()
+		_maybe_auto_open_missions.call_deferred()
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -2424,6 +2575,7 @@ func _load_save() -> void:
 	album.rng.randomize()
 	album.load_from(cf)
 	progress.load_from(cf)
+	missions.load_from(cf)
 	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
@@ -2507,6 +2659,7 @@ func _save() -> void:
 	if not (demo or autoplay):
 		album.save_to(cf)
 		progress.save_to(cf)
+		missions.save_to(cf)
 	latency.save_to(cf)
 	cf.save(SAVE_PATH)
 
@@ -2521,8 +2674,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
 		return
-	# The album screen takes its own input (scripts/album_screen.gd)
-	if state == State.READY and screen == "album":
+	# The album and missions screens take their own input
+	if state == State.READY and (screen == "album" or screen == "missions"):
 		return
 	if not (event is InputEventScreenTouch):
 		return
@@ -2579,6 +2732,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(btn_album, pos):
 					_press(btn_album)
 					_open_album()
+				elif _hit(btn_missions, pos) or _hit(menu_rank, pos):
+					_press(btn_missions)
+					_play("click")
+					_open_missions()
 			else:
 				_throw()
 		State.FLYING:
@@ -2761,6 +2918,12 @@ func _throw() -> void:
 	ghost.start(thr["id"])
 	album.start_run()
 	progress.start_run(String(theme_cfg["id"]))
+	# Missions count real runs only (test runs leave them alone)
+	if _learning():
+		missions.ensure_day(_today(), _mission_ctx())
+		missions.start_run(String(theme_cfg["id"]), String(thr["id"]))
+	else:
+		missions.run_map = ""
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
 	stone.water_color = theme_cfg["liquid"]
@@ -3213,6 +3376,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if progress.on_score(score) > 0:
 		_event("STAR!", GOLD, PRIO_BEST)
 		_play("perfect", 1.8, -4.0)
+	_mission_tick()
 
 
 ## Real runs teach and update the skill profile; test runs (demo, autoplay) never touch it
@@ -4510,6 +4674,9 @@ func _show_result() -> void:
 		"perfects": perfects, "flights": flights, "rush_clears": rush_clears}, not test_run))
 	# Creatures found this run and any map set completed
 	lines.append_array(album.reward_lines())
+	# Daily missions finished by this run, the all-3 bonus and rank ups (kept only by real runs)
+	lines.append_array(_mission_lines(missions.end_run({"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER),
+		"score": score, "perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}, not test_run)))
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false

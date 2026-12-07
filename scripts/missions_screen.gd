@@ -1,0 +1,435 @@
+extends Control
+## The missions screen: the player's rank on top (title + number, 3 dots for the missions inside this
+## rank), then today's 3 missions as cards, the all-3 bonus and the time until new missions.
+## A mission card: an icon (the throwable or the map it asks for; a flag for a general one), the
+## mission text, a progress bar with "have/target", its gold, and a SWAP button (FREE for the day's
+## first swap, then the coin price). A finished card shows DONE instead.
+##
+## It opens by itself on the first menu visit of each day (main.gd) and from the menu button.
+##
+## Art (all optional, plain placeholders until it arrives):
+##   missions_card (960x300 card), missions_rank_badge, missions_icon_general,
+##   missions_button_swap (wide pill), missions_check (done mark), ui_button_missions (menu)
+
+signal closed
+
+const Missions := preload("res://scripts/missions.gd")
+const Art := preload("res://scripts/art.gd")
+const Themes := preload("res://scripts/themes.gd")
+
+const INK := Color("#2b2235")
+const PANEL_TEXT := Color("#5a3d2b")
+const CREAM := Color("#f7e4c3")
+const GOLD := Color("#ffd166")
+const GOLD_TEXT := Color("#d99a1e")
+const TEAL := Color("#5bb8b0")
+const GREEN := Color("#57cc99")
+const CARD_W := 960.0
+const CARD_H := 290.0
+const CARD_Y0 := 470.0
+const CARD_GAP := 34.0
+const SLOT_CAPTION := {"general": "DAILY", "throwable": "STONE", "map": "WORLD"}
+
+## main.gd, for its helpers, the gold and the missions data
+var main: Node
+var _box: Control
+var _rank: Label
+var _rank_badge: Control
+var _rank_dots: Array = []
+var _rank_hint: Label
+var _cards: Array = []
+var _swaps: Array = []
+var _bonus: Label
+var _refresh_l: Label
+var _back: Control
+var _clock := 0.0
+
+
+func build() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.12, 0.09, 0.18, 0.72)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	_box = Control.new()
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
+	add_child(_box)
+	var title: Label = main._label(84, Color.WHITE)
+	title.text = "MISSIONS"
+	main._anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
+	_box.add_child(title)
+
+	# Rank: badge, "SKIPPER 9", the 3 dots of this rank, and what the next rank needs
+	_rank_badge = _badge_placeholder()
+	_rank_badge.position = Vector2(180, 190)
+	_rank_badge.size = Vector2(150, 150)
+	_box.add_child(_rank_badge)
+	_rank = main._label(72, Color.WHITE)
+	_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rank.position = Vector2(350, 190)
+	_rank.size = Vector2(600, 90)
+	_box.add_child(_rank)
+	var dots := HBoxContainer.new()
+	dots.add_theme_constant_override("separation", 14)
+	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dots.position = Vector2(354, 285)
+	dots.size = Vector2(300, 46)
+	_box.add_child(dots)
+	for i in Missions.MISSIONS_PER_RANK:
+		var d := _dot()
+		dots.add_child(d)
+		_rank_dots.append(d)
+	_rank_hint = main._label(34, Color(1, 1, 1, 0.85))
+	_rank_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rank_hint.position = Vector2(354, 340)
+	_rank_hint.size = Vector2(620, 50)
+	_box.add_child(_rank_hint)
+
+	for i in Missions.SLOTS.size():
+		var holder := Control.new()
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.position = Vector2((1080.0 - CARD_W) / 2.0, CARD_Y0 + i * (CARD_H + CARD_GAP))
+		holder.size = Vector2(CARD_W, CARD_H)
+		holder.pivot_offset = holder.size / 2.0
+		_box.add_child(holder)
+		_cards.append(holder)
+		_swaps.append(null)
+
+	_bonus = main._label(44, Color.WHITE)
+	main._anchor(_bonus, Vector4(0, 0, 1, 0), Vector4(0, 1450, 0, 1520))
+	_box.add_child(_bonus)
+	_refresh_l = main._label(34, Color(1, 1, 1, 0.75))
+	main._anchor(_refresh_l, Vector4(0, 0, 1, 0), Vector4(0, 1525, 0, 1580))
+	_box.add_child(_refresh_l)
+
+	var has_back := Art.tex("ui_button_back") != null
+	_back = main._button("ui_button_back" if has_back else "ui_button_next", "<", 120)
+	if _back is TextureRect and not has_back:
+		(_back as TextureRect).flip_h = true
+	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40, 150, 160))
+	add_child(_back)
+
+
+func open() -> void:
+	refresh()
+
+
+func refresh() -> void:
+	var ms = main.missions
+	# The badge holds the number, the title stands next to it
+	_rank.text = Missions.title_for(ms.rank())
+	_shrink_to_fit(_rank, 600.0)
+	for i in _rank_dots.size():
+		_rank_dots[i].set_meta("on", i < ms.rank_step())
+		_rank_dots[i].queue_redraw()
+	var left: int = Missions.MISSIONS_PER_RANK - ms.rank_step()
+	_rank_hint.text = "%d more to RANK %d" % [left, ms.rank() + 1]
+	(_rank_badge.get_meta("num") as Label).text = str(ms.rank())
+	for i in _cards.size():
+		_fill_card(i)
+	_bonus.text = "ALL 3 DONE  +%d" % Missions.ALL_DONE_BONUS
+	_bonus.add_theme_color_override("font_color", GOLD if ms.all_done() else Color.WHITE)
+	_update_clock()
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_clock -= delta
+	if _clock <= 0.0:
+		_update_clock()
+
+
+## "NEW MISSIONS IN 9h 41m": time left until local midnight
+func _update_clock() -> void:
+	_clock = 20.0
+	var t := Time.get_time_dict_from_system()
+	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	_refresh_l.text = "NEW MISSIONS IN %dh %02dm" % [left / 3600, (left % 3600) / 60]
+
+
+func _fill_card(i: int) -> void:
+	var holder: Control = _cards[i]
+	for c in holder.get_children():
+		holder.remove_child(c)
+		c.queue_free()
+	var ms = main.missions
+	if i >= ms.list.size():
+		return
+	var m: Dictionary = ms.list[i]
+	var t := Missions.template(m)
+	var done := bool(m["done"])
+	var card_tex := Art.tex("missions_card")
+	if card_tex:
+		holder.add_child(_tex_rect(card_tex, Rect2(Vector2.ZERO, holder.size)))
+	else:
+		holder.add_child(_panel(Rect2(Vector2.ZERO, holder.size), Color(CREAM, 0.96), INK, 7, 44))
+	if done:
+		holder.add_child(_panel(Rect2(Vector2.ZERO, holder.size), Color(GREEN, 0.22), Color(0, 0, 0, 0), 0, 44))
+
+	# Icon: the throwable, the map, or the general flag
+	var icon_r := Rect2(34, 50, 190, 190)
+	holder.add_child(_icon(m, icon_r))
+
+	var cap: Label = main._label(30, Color(PANEL_TEXT, 0.65), false)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	cap.text = SLOT_CAPTION.get(String(t.get("slot", "")), "")
+	cap.position = Vector2(250, 26)
+	cap.size = Vector2(440, 40)
+	holder.add_child(cap)
+	var txt: Label = main._label(46, PANEL_TEXT, false)
+	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	txt.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.text = Missions.text(m)
+	txt.position = Vector2(250, 66)
+	txt.size = Vector2(500, 130)
+	holder.add_child(txt)
+	_shrink_lines(txt, 500.0, 2)
+
+	# Progress bar and "have/target"
+	var frac := clampf(float(m["have"]) / maxf(1.0, float(m["target"])), 0.0, 1.0)
+	if done:
+		frac = 1.0
+	var bar := Rect2(250, 208, 360, 40)
+	holder.add_child(_panel(bar, Color(INK, 0.18), INK, 4, 20))
+	if frac > 0.0:
+		holder.add_child(_panel(Rect2(bar.position, Vector2(maxf(40.0, bar.size.x * frac), bar.size.y)), GREEN if done else GOLD, INK, 4, 20))
+	var prog: Label = main._label(34, PANEL_TEXT, false)
+	prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	prog.text = Missions.progress_text(m)
+	prog.position = Vector2(628, 204)
+	prog.size = Vector2(150, 48)
+	holder.add_child(prog)
+	_shrink_to_fit(prog, 150.0)
+
+	# Gold: coin and +30, top right
+	var coin: Control = main._coin_icon(64)
+	coin.position = Vector2(770, 36)
+	coin.size = Vector2(64, 64)
+	holder.add_child(coin)
+	var g: Label = main._label(48, GOLD_TEXT, false)
+	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	g.text = "+%d" % Missions.gold_of(m)
+	g.position = Vector2(840, 30)
+	g.size = Vector2(110, 76)
+	holder.add_child(g)
+
+	if done:
+		_swaps[i] = null
+		var check := Art.tex("missions_check")
+		if check:
+			holder.add_child(_tex_rect(check, Rect2(790, 130, 130, 130)))
+		else:
+			var d: Label = main._label(50, GREEN, true)
+			d.text = "DONE"
+			d.position = Vector2(770, 160)
+			d.size = Vector2(170, 80)
+			d.rotation = -0.08
+			holder.add_child(d)
+		return
+	# SWAP: FREE for the first one of the day, then the coin price
+	var price: int = ms.swap_price()
+	var sw := Control.new()
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sw.position = Vector2(780, 150)
+	sw.size = Vector2(160, 110)
+	sw.pivot_offset = sw.size / 2.0
+	holder.add_child(sw)
+	var sw_tex := Art.tex("missions_button_swap")
+	if sw_tex:
+		sw.add_child(_tex_rect(sw_tex, Rect2(Vector2.ZERO, sw.size)))
+	else:
+		var p := _panel(Rect2(Vector2.ZERO, sw.size), TEAL, INK, 6, 30)
+		(p.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = 12
+		sw.add_child(p)
+	var sl: Label = main._label(34, Color.WHITE)
+	sl.text = "SWAP"
+	sl.position = Vector2(0, 8)
+	sl.size = Vector2(sw.size.x, 50)
+	sw.add_child(sl)
+	var pl: Label = main._label(30, GOLD if price > 0 else Color.WHITE)
+	pl.text = "FREE" if price == 0 else str(price)
+	pl.position = Vector2(0, 52)
+	pl.size = Vector2(sw.size.x, 44)
+	if price > 0:
+		var c2: Control = main._coin_icon(36)
+		c2.position = Vector2(30, 56)
+		c2.size = Vector2(36, 36)
+		sw.add_child(c2)
+		pl.position.x = 26
+	sw.add_child(pl)
+	_swaps[i] = sw
+
+
+func _icon(m: Dictionary, r: Rect2) -> Control:
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.position = r.position
+	holder.size = r.size
+	if String(m["map"]) != "":
+		# The map's own picture in a rounded window
+		var pic := Panel.new()
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pic.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color.WHITE
+		sb.set_corner_radius_all(34)
+		pic.add_theme_stylebox_override("panel", sb)
+		pic.size = r.size
+		holder.add_child(pic)
+		for t in Themes.all():
+			if t["id"] == m["map"]:
+				main._fill_map_picture(pic, t)
+		holder.add_child(_panel(Rect2(Vector2.ZERO, r.size), Color(0, 0, 0, 0), INK, 6, 34))
+	elif String(m["thr"]) != "":
+		holder.add_child(_panel(Rect2(Vector2.ZERO, r.size), Color(TEAL, 0.35), INK, 6, 34))
+		var tex: Texture2D = Art.tex(String(m["thr"]))
+		if tex:
+			holder.add_child(_tex_rect_fit(tex, Rect2(r.size * 0.1, r.size * 0.8)))
+	else:
+		var tex := Art.tex("missions_icon_general")
+		if tex:
+			holder.add_child(_tex_rect_fit(tex, Rect2(Vector2.ZERO, r.size)))
+		else:
+			# Placeholder: a little flag on a round plate
+			var d := Control.new()
+			d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			d.size = r.size
+			d.draw.connect(func() -> void:
+				var o := d.size / 2.0
+				d.draw_circle(o, d.size.x * 0.46, INK)
+				d.draw_circle(o, d.size.x * 0.42, Color("#e76f51"))
+				d.draw_line(o + Vector2(-22, 50), o + Vector2(-22, -52), CREAM, 9.0, true)
+				d.draw_colored_polygon(PackedVector2Array([o + Vector2(-18, -52), o + Vector2(44, -32), o + Vector2(-18, -10)]), CREAM))
+			holder.add_child(d)
+	return holder
+
+
+func _badge_placeholder() -> Control:
+	var tex := Art.tex("missions_rank_badge")
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if tex:
+		c.add_child(_tex_rect_fit(tex, Rect2(0, 0, 150, 150)))
+	else:
+		c.draw.connect(func() -> void:
+			var o := Vector2(75, 75)
+			c.draw_circle(o, 72, INK)
+			c.draw_circle(o, 64, GOLD)
+			c.draw_circle(o, 50, Color("#f5bd4a")))
+	var n: Label = main._label(56, Color.WHITE)
+	n.position = Vector2(0, 0)
+	n.size = Vector2(150, 150)
+	c.add_child(n)
+	c.set_meta("num", n)
+	return c
+
+
+func _dot() -> Control:
+	var d := Control.new()
+	d.custom_minimum_size = Vector2(46, 46)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.set_meta("on", false)
+	var full := Art.tex("ui_dot_full")
+	var empty := Art.tex("ui_dot_empty")
+	d.draw.connect(func() -> void:
+		var on := bool(d.get_meta("on"))
+		var t: Texture2D = full if on else empty
+		if t:
+			d.draw_texture_rect(t, Rect2(Vector2.ZERO, d.size), false)
+		else:
+			d.draw_circle(d.size / 2.0, 20, INK)
+			d.draw_circle(d.size / 2.0, 15, GOLD if on else Color(1, 1, 1, 0.6)))
+	return d
+
+
+func _hit(c: Control, pos: Vector2) -> bool:
+	return c != null and c.is_visible_in_tree() and c.get_global_rect().has_point(pos)
+
+
+## Taps act on release: back closes, SWAP swaps (if the gold is there)
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if not (event is InputEventScreenTouch):
+		return
+	var t := event as InputEventScreenTouch
+	if t.index != 0 or t.pressed:
+		return
+	get_viewport().set_input_as_handled()
+	var pos := t.position
+	if _hit(_back, pos):
+		main._press(_back)
+		closed.emit()
+		return
+	for i in _swaps.size():
+		if _hit(_swaps[i], pos):
+			main._try_swap_mission(i, _swaps[i])
+			return
+
+
+## A small "no" shake on a button (not enough gold)
+func shake(c: Control) -> void:
+	var x := c.position.x
+	var tw := create_tween()
+	for k in [14.0, -12.0, 8.0, -4.0, 0.0]:
+		tw.tween_property(c, "position:x", x + k, 0.05)
+
+
+## A swapped card pops in
+func pop(i: int) -> void:
+	var c: Control = _cards[i]
+	c.scale = Vector2(0.85, 0.85)
+	create_tween().tween_property(c, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _panel(r: Rect2, fill: Color, border: Color, bw: int, radius: int) -> Panel:
+	var p := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(radius)
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = r.position
+	p.size = r.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+func _tex_rect(t: Texture2D, r: Rect2) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = t
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.position = r.position
+	tr.size = r.size
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func _tex_rect_fit(t: Texture2D, r: Rect2) -> TextureRect:
+	var tr := _tex_rect(t, r)
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	return tr
+
+
+func _shrink_to_fit(l: Label, w: float) -> void:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	while fs > 24 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)
+
+
+## Shrinks a wrapping label until its text fits in `lines` lines of width w
+func _shrink_lines(l: Label, w: float, lines: int) -> void:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	while fs > 28 and font.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y > fs * 1.25 * lines:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)
