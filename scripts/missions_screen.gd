@@ -8,7 +8,8 @@ extends Control
 ## It opens by itself on the first menu visit of each day (main.gd) and from the menu button.
 ##
 ## Art (all optional, plain placeholders until it arrives):
-##   missions_card (960x300 card), missions_rank_badge, missions_icon_general,
+##   missions_card (960x290 card), missions_rank_<title> (8 badges: pebble, ripple, skipper, splasher,
+##   wave_rider, tide_master, storm_skipper, legend), missions_icon_general,
 ##   missions_button_swap (wide pill), missions_check (done mark), ui_button_missions (menu)
 
 signal closed
@@ -128,6 +129,9 @@ func refresh() -> void:
 	var left: int = Missions.MISSIONS_PER_RANK - ms.rank_step()
 	_rank_hint.text = "%d more to RANK %d" % [left, ms.rank() + 1]
 	(_rank_badge.get_meta("num") as Label).text = str(ms.rank())
+	var title_id := Missions.title_for(ms.rank()).to_lower().replace(" ", "_")
+	(_rank_badge.get_meta("pic") as TextureRect).texture = Art.tex("missions_rank_" + title_id)
+	_rank_badge.queue_redraw()
 	for i in _cards.size():
 		_fill_card(i)
 	_bonus.text = "ALL 3 DONE  +%d" % Missions.ALL_DONE_BONUS
@@ -309,18 +313,25 @@ func _icon(m: Dictionary, r: Rect2) -> Control:
 	return holder
 
 
+## The rank badge: one picture per title (missions_rank_<title>, e.g. missions_rank_wave_rider),
+## the rank number on top of it. Placeholder: a plain gold disc.
 func _badge_placeholder() -> Control:
-	var tex := Art.tex("missions_rank_badge")
 	var c := Control.new()
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if tex:
-		c.add_child(_tex_rect_fit(tex, Rect2(0, 0, 150, 150)))
-	else:
-		c.draw.connect(func() -> void:
-			var o := Vector2(75, 75)
-			c.draw_circle(o, 72, INK)
-			c.draw_circle(o, 64, GOLD)
-			c.draw_circle(o, 50, Color("#f5bd4a")))
+	var pic := TextureRect.new()
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.size = Vector2(150, 150)
+	c.add_child(pic)
+	c.set_meta("pic", pic)
+	c.draw.connect(func() -> void:
+		if pic.texture:
+			return
+		var o := Vector2(75, 75)
+		c.draw_circle(o, 72, INK)
+		c.draw_circle(o, 64, GOLD)
+		c.draw_circle(o, 50, Color("#f5bd4a")))
 	var n: Label = main._label(56, Color.WHITE)
 	n.position = Vector2(0, 0)
 	n.size = Vector2(150, 150)
