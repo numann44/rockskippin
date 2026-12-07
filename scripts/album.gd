@@ -7,16 +7,20 @@ extends RefCounted
 ##
 ## Discovery is slow on purpose (user, 2026-12-07: ten NEW in one run was far too fast). Most
 ## obstacles wear a creature the player has already found on that map (FAMILIAR weights). A new
-## one only comes through a small per-run allowance:
+## one only comes through a small per-run allowance (user, 2026-12-07: about two new Commons a
+## run, Rare with low odds, Epic and Legendary very, very rare and only after some distance, odds
+## growing slowly the more the map is played):
 ## - Common: up to NEW_COMMON per run (NEW_COMMON_FIRST in the first run on a map), each obstacle
 ##   rolling COMMON_CHANCE while the allowance lasts.
 ## - Rare, Epic, Legendary: at most one per run. Each tier is rolled ONCE per run, when the score
 ##   passes the point where it opens (TIER_OPEN, rolled per run) and the map already has GATE[tier]
-##   creatures found, with SPECIAL[tier] odds. Every failed roll adds PITY to the next one.
-## Tuned with an album simulation on the game's own score data: an average player finds a map's
-## commons in ~22 runs, its first Legendary in ~60 and the whole map in ~150; a strong one ~18 / ~28
-## / ~57. One kind (LONG or QUICK) with nothing found yet always gets a new Common, so the album
-## never starts empty.
+##   creatures found. Odds start at SPECIAL[tier] and grow by GROW[tier] x SPECIAL for every run
+##   played on the map since that tier's last find (saved in pity), up to CAP[tier].
+## Tuned with an album simulation on the game's own score data (median runs on one map): an
+## average player finds its commons in ~14 runs, a first Rare in ~18, a first Epic in ~60, a first
+## Legendary in ~150 and the whole map in ~400; a strong one ~10 / ~9 / ~32 / ~80 / ~230. A
+## beginner who never passes ~700 does not meet a Legendary. One kind (LONG or QUICK) with nothing
+## found yet always gets a new Common, so the album never starts empty.
 ##
 ## Found: a creature counts once the stone has passed over or under it and landed the skip after
 ## (main.gd calls passed()). Every pass adds to its SEEN count on the card.
@@ -29,16 +33,18 @@ const Art := preload("res://scripts/art.gd")
 
 const TIERS := ["common", "rare", "epic", "legendary"]
 ## Score range in a run where each rarer tier gets its one discovery roll (rolled once per run)
-const TIER_OPEN := {"common": [0, 0], "rare": [100, 250], "epic": [300, 600], "legendary": [600, 1000]}
+const TIER_OPEN := {"common": [0, 0], "rare": [100, 250], "epic": [350, 600], "legendary": [700, 1000]}
 ## Creatures already found on the map before a tier can be discovered (commons come first)
-const GATE := {"rare": 6, "epic": 12, "legendary": 18}
-## Odds of the one roll per run for each rarer tier, and what each failed roll adds (x base odds)
-const SPECIAL := {"rare": 0.35, "epic": 0.15, "legendary": 0.04}
-const PITY := {"epic": 0.3, "legendary": 0.2}
+const GATE := {"rare": 6, "epic": 12, "legendary": 16}
+## Starting odds of the one roll per run for each rarer tier, what each run on the map without a
+## find of that tier adds (x starting odds), and the most the odds can reach
+const SPECIAL := {"rare": 0.10, "epic": 0.012, "legendary": 0.004}
+const GROW := {"rare": 0.05, "epic": 0.06, "legendary": 0.06}
+const CAP := {"rare": 0.4, "epic": 0.15, "legendary": 0.1}
 ## New Commons per run, and per obstacle while that allowance lasts
-const NEW_COMMON := 1
+const NEW_COMMON := 2
 const NEW_COMMON_FIRST := 3
-const COMMON_CHANCE := 0.7
+const COMMON_CHANCE := 0.85
 ## How often each found creature comes back, by tier
 const FAMILIAR := {"common": 1.0, "rare": 0.5, "epic": 0.25, "legendary": 0.1}
 ## Gold for each creature found, by tier, and for completing a map's whole set
@@ -69,7 +75,7 @@ var first := {}
 var sets_done := {}
 ## This run: where each tier opens, ids found, sets completed, the last pick per kind
 var opens := {}
-## map + tier -> failed discovery rolls since its last find (saved)
+## map + tier -> runs played on the map since that tier's last find there (saved)
 var pity := {}
 ## This run, per map: {"common": new Commons left, "special": rarer finds left, "rolled": {tier: true}}
 var budget := {}
@@ -166,6 +172,9 @@ func _budget(map_id: String) -> Dictionary:
 		var fresh_map := found_count(map_id) == 0
 		budget[map_id] = {"common": NEW_COMMON_FIRST if fresh_map else NEW_COMMON,
 			"special": 0 if fresh_map else 1, "rolled": {}}
+		for t in ["rare", "epic", "legendary"]:
+			var key: String = map_id + ":" + t
+			pity[key] = int(pity.get(key, 0)) + 1
 	return budget[map_id]
 
 
@@ -200,13 +209,13 @@ func pick(map_id: String, kind: String, score: int) -> String:
 				continue
 			b["rolled"][t] = true
 			var key: String = map_id + ":" + t
-			var odds: float = float(SPECIAL[t]) * (1.0 + float(PITY.get(t, 0.0)) * float(pity.get(key, 0)))
+			var runs_since: int = maxi(int(pity.get(key, 1)) - 1, 0)
+			var odds: float = minf(float(SPECIAL[t]) * (1.0 + float(GROW[t]) * runs_since), float(CAP[t]))
 			if rng.randf() < odds:
 				id = fresh[rng.randi_range(0, fresh.size() - 1)]
 				b["special"] = int(b["special"]) - 1
 				pity[key] = 0
 				break
-			pity[key] = int(pity.get(key, 0)) + 1
 	# A new Common now and then
 	if id == "" and (int(b["common"]) > 0 and rng.randf() < COMMON_CHANCE or fam.is_empty()):
 		var fresh := _with_art(map_id, kind, "common", false)
