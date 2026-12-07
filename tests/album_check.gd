@@ -62,12 +62,31 @@ func _initialize() -> void:
 					var e := Album.entry(id)
 					_check(e["map"] == m and e["kind"] == kind, "pick %s for %s %s" % [id, m, kind])
 					_check(Album.has_art(id), "pick without art: " + id)
-					_check(float(s) >= float(a.opens[e["tier"]]), "tier %s before it opened (score %d)" % [e["tier"], s])
+					if not a.seen.has(id) and e["tier"] != "common":
+						_check(float(s) >= float(a.opens[e["tier"]]), "new %s before it opened (score %d)" % [e["tier"], s])
+						_check(Album.of_map(m).filter(func(x): return a.seen.has(String(x["id"]))).size() >= int(Album.GATE[e["tier"]]), "new %s before its gate" % e["tier"])
 					tiers_seen[e["tier"]] = true
 					if run % 3 == 0:
 						a.passed(id, s)
 	_check(randi() == before, "album picks touched the global random stream")
 	print("tiers picked: ", tiers_seen.keys())
+
+	# Discovery pace: never more than the per-run allowance of new creatures on a map
+	var c := Album.new()
+	c.rng.seed = 7
+	var most := 0
+	for run in 200:
+		c.start_run()
+		var news := 0
+		for s in range(0, 3000, 150):
+			for kind in ["long", "quick"]:
+				var id := c.pick("space", kind, s)
+				if id != "" and c.passed(id, s):
+					news += 1
+		if run > 0:
+			most = maxi(most, news)
+	_check(most <= Album.NEW_COMMON + 1, "at most %d new per run after the first (got %d)" % [Album.NEW_COMMON + 1, most])
+	print("most new in one run: ", most, ", space found after 200 long runs: ", c.found_count("space"))
 
 	# Bookkeeping
 	var b := Album.new()
