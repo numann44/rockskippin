@@ -84,25 +84,27 @@ const FIRST_HOP_DIST := 560.0
 const FIRST_HOP_HEIGHT := 150.0
 ## Rhythm (the same for every theme and throwable): the skip time goes from START_HOP
 ## to FLOOR_HOP along a quadratic curve that lands on the floor at skip FLOOR_AT
-## (see base_hop_time). The first ~20 skips match the old gentle start; after that the
-## rhythm speeds up sooner, and from FLOOR_AT on it holds at the floor.
+## (see base_hop_time); from FLOOR_AT on it holds at the floor. 0.1.27: the floor is 20% slower
+## (0.30 -> 0.36 s) and the climb about 25% gentler (floor at skip 110 instead of 90).
 const START_HOP := 0.82
-const FLOOR_HOP := 0.30
-const FLOOR_AT := 90.0
+const FLOOR_HOP := 0.36
+const FLOOR_AT := 110.0
 ## Skips never get flatter than this (pixels), so the arc stays readable at speed
 const MIN_HOP_HEIGHT := 40.0
 ## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
 const LEVEL_EVERY := 10
 const MAX_LEVEL := 15
-## From this level on, the PERFECT and EARLY/LATE windows get a little tighter each level,
-## reaching their minimum at MAX_LEVEL
+## From this level on the EARLY/LATE window would get a little tighter each level, down to
+## NEAR_WINDOW_MIN. 0.1.27: the minimum is 20% wider (0.10 -> 0.12 s), the same as NEAR_WINDOW,
+## so the EARLY/LATE window now stays at 120 ms all run.
 const TIGHTEN_FROM := 4
-const NEAR_WINDOW_MIN := 0.1
+const NEAR_WINDOW_MIN := 0.12
 const NEAR_STEP := 0.0017
 ## Streak-driven PERFECT window: every PERFECT_TIGHTEN_EVERY PERFECTs in a row narrow it by
 ## PERFECT_TIGHTEN_STEP, down to PERFECT_WINDOW_MIN. An EARLY/LATE tap wins back half the way to PERFECT_WINDOW.
 const PERFECT_WINDOW := 0.040
-const PERFECT_WINDOW_MIN := 0.026
+## (0.1.27: minimum 20% wider, 26 -> 31 ms)
+const PERFECT_WINDOW_MIN := 0.031
 const PERFECT_TIGHTEN_STEP := 0.001
 const PERFECT_TIGHTEN_EVERY := 3
 ## Risk reward: each ms the PERFECT window is narrower than PERFECT_WINDOW adds this share

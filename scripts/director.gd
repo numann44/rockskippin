@@ -45,7 +45,7 @@ extends RefCounted
 ## the gap after events shrinks, and patterns and RUSH are picked more often. It only ever adds, and
 ## when it drops mid-wave (past the record) its extra budget is taken back at once.
 
-const COST := {"long": 1.0, "quick": 1.0, "gust": 1.0, "pattern": 2.0, "rush": 3.0}
+const COST := {"long": 1.0, "quick": 1.0, "gust": 1.0, "pattern": 2.0, "rush": 2.0}
 ## Base pick weights (LONG and QUICK share BREAK_WEIGHT by the tempo's QUICK share)
 const BREAK_WEIGHT := 2.0
 const GUST_WEIGHT := 0.8
@@ -58,8 +58,9 @@ const RUSH_PRESSED := 2.0
 const WAVE_SLOW := 10
 const WAVE_MID := 9
 const WAVE_FAST := 8
-const SLOW_ABOVE := 0.45
-const MID_ABOVE := 0.36
+## (0.1.27: moved with the slower rhythm floor so waves shorten at the same point of the climb)
+const SLOW_ABOVE := 0.49
+const MID_ABOVE := 0.41
 ## Calm skips at the start of a wave (the very first wave of a run is longer: FIRST_CALM)
 const CALM := 2
 const FIRST_CALM := 3
@@ -72,7 +73,8 @@ const START_PEAK := 0.9
 ## Budget per wave: BUDGET_BASE + BUDGET_STEP * skips, at most BUDGET_MAX; at most CARRY_MAX left over carries on
 const BUDGET_BASE := 1.7
 const BUDGET_STEP := 0.019
-const BUDGET_MAX := 3.8
+## (0.1.27: cap 20% lower, 3.8 -> 3.04, reached around skip 70)
+const BUDGET_MAX := 3.04
 const CARRY_MAX := 1.5
 ## Calm skips after every event (GAP_PRESSED once the pressure passes PRESSED_AT)
 const GAP := 2
@@ -86,8 +88,8 @@ const FLY_EVENTS := 2
 ## ...the first as soon as the calm gap allows, the next ones after FLY_WAIT quiet skips
 const FLY_WAIT := 6
 const PATTERN_LEVEL := 3
-const RUSH_FROM := 30
-const RUSH_GAP := 22
+const RUSH_FROM := 20
+const RUSH_GAP := 18
 const RUSH_GAP_LATE := 16
 const RUSH_LATE_LEVEL := 10
 ## RUSH gap cut at full pressure
@@ -435,7 +437,7 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		opts["pattern"] = (PATTERN_WEIGHT + PATTERN_PRESSED * p) * _w("pattern")
 	var rgap := RUSH_GAP_LATE if level >= RUSH_LATE_LEVEL else RUSH_GAP
 	rgap = roundi(rgap * (1.0 - RUSH_GAP_CUT * p))
-	if (budget >= 3.0 or test) and skips + 1 >= RUSH_FROM and skips - last_rush >= rgap:
+	if (budget >= float(COST["rush"]) or test) and skips + 1 >= RUSH_FROM and skips - last_rush >= rgap:
 		opts["rush"] = (RUSH_WEIGHT + RUSH_PRESSED * p) * _w("rush")
 	if teach:
 		# Onboarding: only mechanics this player has already met
