@@ -3605,7 +3605,6 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, "+%d" % bonus)
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
-			_rush_escaped_fx()
 			_hide_rush_tag()
 		"over":
 			# The dots running out already say it: no message
@@ -3781,25 +3780,6 @@ func _update_obstacles() -> void:
 			o.queue_free()
 		else:
 			o.top_y = top
-
-
-## Optional art ui_rush_escaped: a small burst over the stone when a RUSH is escaped
-func _rush_escaped_fx() -> void:
-	var t := Art.tex("ui_rush_escaped")
-	if t == null:
-		return
-	var img := _image(t)
-	img.size = Vector2(300, 150)
-	img.pivot_offset = img.size / 2.0
-	# Above the grade text, so it never covers the stone or the FLY meter
-	var sp := get_viewport().get_canvas_transform() * stone.position
-	img.position = Vector2(sp.x - 150.0, maxf(330.0, sp.y - 520.0))
-	img.scale = Vector2(0.4, 0.4)
-	hud_root.add_child(img)
-	var tw := img.create_tween()
-	tw.tween_property(img, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(img, "modulate:a", 0.0, 0.4).set_delay(0.4)
-	tw.tween_callback(img.queue_free)
 
 
 func _hide_rush_tag() -> void:
