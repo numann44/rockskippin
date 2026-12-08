@@ -143,7 +143,7 @@ func _plateau(runs: int) -> void:
 		print("  %5d %8.3f %10s %10.0f %8.2f %7d %9d" % [s, Main.base_hop_time(s), "%d-%d" % [roundi(1000.0 * Main.PERFECT_WINDOW_MIN), roundi(1000.0 * Main.PERFECT_WINDOW)], 1000.0 * nw, b, level, rg])
 	print("\n== survival: chance to last the next 100 skips, for runs that got there")
 	for p in PLAYERS.slice(1):
-		var at := {90: [], 120: [], 180: []}
+		var at := {90: [], 110: [], 180: []}
 		var reach := {50: 0, 100: 0, 150: 0, 200: 0, 300: 0}
 		var survive := {50: 0, 100: 0, 150: 0, 200: 0, 300: 0}
 		var n := runs
@@ -265,7 +265,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 		if clutch:
 			pts += Main.CLUTCH_BONUS * mult
 		score += pts
-		if skips in [90, 120, 180]:
+		if skips in [90, 110, 180]:
 			score_at[skips] = score
 		var t := clampf(float(combo - 10) / 10.0, 0.0, 1.0)
 		if energy >= Main.ENERGY_SHOW:
