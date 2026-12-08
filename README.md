@@ -83,8 +83,8 @@ A cute stone skipping game for iOS and Android, made with Godot 4 (portrait, 108
   its own home high in the sky, so the area around the stone stays clean for the hit feedback; a less important one never pushes out a fresh, more
   important one. The top of the screen keeps only the score, the COMBO pill and one BEST line, which
   switches to the points still needed ("120 TO GO") when the record is close.
-- Distance buoys float on the stone's water line, small and faded with a quiet "25 m" label; a gold
-  "BEST" buoy on the same line marks your longest distance.
+- No distance buoys are drawn in a run (removed 2026-12-08); the map's record still shows as the
+  BEST / TO GO line and the ghost stone.
 - Framing: the water line sits at 72% of the screen height, so the water below the stone is shallow.
 - Game over card: just the score and the skip count (with your stone as the icon), plus a NEW BEST
   ribbon when you set one.
@@ -173,7 +173,7 @@ godot --headless --path . -s tests/record_ease_sim.gd -- --runs=3000 --sd=22 --t
 - `scripts/main.gd`: game loop, skip timing, camera, effects, UI
 - `scripts/themes.gd`: the 8 background themes (look only)
 - `scripts/throwables.gd`: the 12 throwables (look only)
-- `scripts/stone.gd`, `stone_fx.gd`, `cue.gd`, `buoys.gd`: the stone and its per-throwable feel and particles, the timing ring, distance buoys
+- `scripts/stone.gd`, `stone_fx.gd`, `cue.gd`: the stone and its per-throwable feel and particles, the timing ring
 - `scripts/wind_tag.gd`, `wind.gd`, `rush.gd`: the timed tag (wind, RUSH, FLY gauge), wind streaks, RUSH rules
 - `tests/capture_cues.gd`: saves screenshots of the in-run cues and the game over card
 - `tests/capture_feel.gd`: records one throwable's throw, skips and sinking frame by frame

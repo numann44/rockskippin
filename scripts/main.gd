@@ -12,7 +12,6 @@ const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
 const StoneScript := preload("res://scripts/stone.gd")
 const CueScript := preload("res://scripts/cue.gd")
-const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const RushScript := preload("res://scripts/rush.gd")
@@ -309,7 +308,7 @@ var best_combo := 0
 var score := 0
 var shown_score := 0.0
 var best_score := 0
-## Longest distance ever reached, in meters (the record buoy stands there)
+## Longest distance ever reached, in meters
 var best_meters := 0
 var mult := 1
 var top_mult_run := 1
@@ -434,7 +433,6 @@ var stone: Node2D
 var ghost: Node2D
 var trail: Line2D
 var cue: Node2D
-var buoys: Node2D
 var dot_tex: Texture2D
 var blob_tex: Texture2D
 var splash_tex: Texture2D
@@ -790,15 +788,6 @@ func _build_world() -> void:
 		if p:
 			world.add_child(p)
 			theme_layers.append(p)
-
-	buoys = BuoysScript.new()
-	buoys.set_theme(theme_cfg["id"])
-	buoys.font = load("res://art/fonts/LilitaOne-Regular.ttf")
-	buoys.water_color = theme_cfg["liquid"]
-	buoys.start_x = START_POS.x
-	buoys.px_per_meter = PX_PER_METER
-	buoys.z_index = 2
-	world.add_child(buoys)
 
 	biome = _make_biome()
 	water = _make_water()
@@ -2502,6 +2491,9 @@ func _change_throwable(step: int) -> void:
 	throwable_index = posmod(throwable_index + step, Throwables.all().size())
 	thr = Throwables.all()[throwable_index]
 	_refresh_lock()
+	# Remember the pick right away, so it is still picked after the app is closed (locked ones are not kept)
+	if is_owned(thr):
+		_save()
 	var tid: String = thr["id"]
 	_setup_look(stone, thr)
 	_load_thr_feel()
@@ -2643,8 +2635,6 @@ func _prefetch_neighbors() -> void:
 		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
 		for layer in ["sky", "far", "mid", "liquid"]:
 			ids.append("bg_%s_%s" % [tid, layer])
-		ids.append("buoy_" + tid)
-		ids.append("buoy_%s_best" % tid)
 		var sid: String = _look(String(things[posmod(throwable_index + d, things.size())]["id"]))
 		ids.append(sid)
 		ids.append(sid + "_spin")
@@ -2740,7 +2730,7 @@ func is_map_owned(t: Dictionary) -> bool:
 	return int(t.get("price", 0)) <= 0 or owned_maps.has(String(t["id"])) or demo or autoplay
 
 
-## The records shown and chased in a run are the map's own: best score, the record buoy and the ghost.
+## The records shown and chased in a run are the map's own: best score, distance and the ghost.
 func _apply_map_records() -> void:
 	var mid := String(theme_cfg["id"])
 	best_score = int(map_best.get(mid, 0))
@@ -2852,6 +2842,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_try_buy()
 				elif _hit(btn_play, pos):
 					_press(btn_play)
+					_save()
 					_play("throw", 1.3, -6.0)
 					_show_screen("play")
 				elif _hit(btn_music, pos):
@@ -2923,10 +2914,7 @@ func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
 	theme_cfg = Themes.all()[theme_index]
 	_apply_map_records()
-	buoys.record_m = best_meters
 	_refresh_ghost()
-	buoys.water_color = theme_cfg["liquid"]
-	buoys.set_theme(theme_cfg["id"])
 	if theme_tween:
 		theme_tween.kill()
 	for n in theme_trash:
@@ -3765,7 +3753,6 @@ func _on_obstacle_reacted(o: Node2D) -> void:
 
 ## Ropes reach the top of the screen; obstacles far behind the camera are freed
 func _update_obstacles() -> void:
-	buoys.avoid = obstacles.filter(func(o): return is_instance_valid(o)).map(func(o): return o.target_x)
 	if obstacles.is_empty():
 		return
 	var h := get_viewport().get_visible_rect().size.y
@@ -4106,7 +4093,6 @@ func _update_cue() -> void:
 	cue.tightness = clampf((PERFECT_WINDOW - perfect_win) / (PERFECT_WINDOW - PERFECT_WINDOW_MIN), 0.0, 1.0)
 	cue.target = Vector2(hop_to_x, WATER_Y)
 	cue.queue_redraw()
-	buoys.view_center_x = cam.position.x
 
 
 ## Camera height that puts the water line at water_screen of the screen height
@@ -5059,7 +5045,6 @@ func _reset() -> void:
 	gold_label.text = str(gold)
 	gold_label.modulate = Color.WHITE
 	_refresh_lock()
-	buoys.record_m = best_meters
 	perfect_win = PERFECT_WINDOW
 	tighten_count = 0
 	contact_real = 0.0
