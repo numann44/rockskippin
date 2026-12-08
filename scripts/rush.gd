@@ -15,11 +15,14 @@ extends RefCounted
 ##   a little closer together).
 
 ## Skips over which RUSHes grow from mostly mild to often hard
-const FIRST := 30
+const FIRST := 20
+## Skips after FIRST by which the hard end is common (RUSH strength stops growing at FIRST + RAMP_SPAN)
+const RAMP_SPAN := 90.0
 const MAX_HOPS := 6
 const ESCAPE := 3
-const POWER_MIN := 0.10
-const POWER_MAX := 0.20
+## (0.1.27: 20% milder, was 0.10..0.20)
+const POWER_MIN := 0.08
+const POWER_MAX := 0.16
 ## Share of the power on each RUSH hop (eases in and out)
 const RAMP := [0.6, 1.0, 1.0, 1.0, 1.0, 0.7]
 const BREATHER := [1.1, 1.05]
@@ -72,7 +75,7 @@ func request() -> void:
 
 func pick_power(skips: int, lever: float) -> float:
 	# Early on most RUSHes are mild; later the hard end becomes common
-	var k := lerpf(2.0, 0.6, clampf(float(skips - FIRST) / 150.0, 0.0, 1.0))
+	var k := lerpf(2.0, 0.6, clampf(float(skips - FIRST) / RAMP_SPAN, 0.0, 1.0))
 	var p := lerpf(POWER_MIN, POWER_MAX, pow(rng.randf(), k))
 	return minf(POWER_MAX + LEVER_POWER, p + LEVER_POWER * clampf(lever, 0.0, 1.0))
 
