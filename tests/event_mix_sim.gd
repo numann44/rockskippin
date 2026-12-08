@@ -148,7 +148,7 @@ func _plateau(runs: int) -> void:
 		for s in at:
 			var a: Array = at[s]
 			a.sort()
-			sl += "  %d: %s" % [s, str(a[a.size() / 2]) if a.size() >= 30 else "-"]
+			sl += "  %d: %s" % [s, ("median %d (25%% %d, 75%% %d, mean %d)" % [a[a.size() / 2], a[a.size() / 4], a[a.size() * 3 / 4], _mean(a)]) if a.size() >= 30 else "-"]
 		print(sl)
 
 
@@ -211,6 +211,8 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 		flying = false
 		skips += 1
 		var perfect := grade == 2
+		var win_tap := win
+		var clutch := perfect and near >= 2
 		if perfect:
 			combo += 1
 			near = 0
@@ -234,9 +236,13 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 			if combo >= int(st):
 				mult += 1
 		level = mini(Main.MAX_LEVEL, 1 + skips / Main.LEVEL_EVERY)
-		var pts := (Main.POINTS_PERFECT + level - 1) * mult if perfect else Main.POINTS_NEAR + level - 1
+		# Same points as main.gd: level, the PERFECT window at the tap, multiplier, RUSH double, clutch
+		var pb := Main.POINTS_PERFECT + level - 1
+		var pts := (pb + roundi(pb * maxf(0.0, (Main.PERFECT_WINDOW - win_tap) * 1000.0) * Main.TIGHT_BONUS_PER_MS)) * mult if perfect else Main.POINTS_NEAR + level - 1
 		if rush.active:
 			pts *= RushScript.SCORE_MULT
+		if clutch:
+			pts += Main.CLUTCH_BONUS * mult
 		score += pts
 		if skips in [90, 140, 180]:
 			score_at[skips] = score
@@ -252,7 +258,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 		event = ""
 		if perfect and energy >= Main.ENERGY_FULL:
 			# Long flight: everything running stops, the next landing is free, then a slower breather
-			score += Main.FLIGHT_BONUS * mult
+			score += Main.FLIGHT_BONUS / Main.FLY_TICKS * mult * Main.FLY_TICKS
 			gust = 0
 			rush.abort()
 			pending = 0
@@ -347,3 +353,10 @@ func _note(count: Dictionary, first: Dictionary, k: String, skips: int) -> void:
 	count[k] += 1
 	if not first.has(k):
 		first[k] = skips
+
+
+func _mean(a: Array) -> int:
+	var t := 0.0
+	for x in a:
+		t += float(x)
+	return roundi(t / maxf(1.0, a.size()))
