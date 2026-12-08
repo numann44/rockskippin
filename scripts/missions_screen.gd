@@ -45,6 +45,8 @@ var _swaps: Array = []
 var _bonus: Label
 var _refresh_l: Label
 var _back: Control
+## A touch went down while this screen was up (see _input)
+var _armed := false
 var _clock := 0.0
 
 
@@ -118,6 +120,7 @@ func build() -> void:
 
 func open() -> void:
 	refresh()
+	_armed = false
 
 
 func refresh() -> void:
@@ -374,8 +377,17 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventScreenTouch):
 		return
 	var t := event as InputEventScreenTouch
-	if t.index != 0 or t.pressed:
+	if t.index != 0:
 		return
+	# Only a finger that went down while this screen was up may press its buttons on release: the
+	# tap that opened the screen (the menu acts on press) lifts on this screen, and the MISSIONS menu
+	# button sits right under this screen's BACK, so that release used to close it straight away
+	if t.pressed:
+		_armed = true
+		return
+	if not _armed:
+		return
+	_armed = false
 	get_viewport().set_input_as_handled()
 	var pos := t.position
 	if _hit(_back, pos):
