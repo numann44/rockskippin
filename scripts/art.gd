@@ -15,6 +15,8 @@ static var _scanned := false
 static var _pending: Dictionary = {}
 ## Prefetched textures kept alive until prefetch() is called without them
 static var _held: Dictionary = {}
+## Group name -> {path: true} that the group wants kept
+static var _groups: Dictionary = {}
 
 
 static func _scan(path: String) -> void:
@@ -64,16 +66,24 @@ static func tex(id: String) -> Texture2D:
 	return load(path) as Texture2D
 
 
-## Keeps exactly these images ready: loads the missing ones on a background thread
-## and lets go of earlier prefetched ones that are not in the list.
-static func prefetch(ids: Array) -> void:
+## Keeps exactly these images ready for one group (a screen or part of the game): loads the
+## missing ones on a background thread and lets go of the group's earlier ones that are not in
+## the list (unless another group still wants them). prefetch([], group) releases a group.
+static func prefetch(ids: Array, group := "world") -> void:
 	var keep := {}
 	for id in ids:
 		var path := _path(String(id))
 		if path != "":
 			keep[path] = true
+	if keep.is_empty():
+		_groups.erase(group)
+	else:
+		_groups[group] = keep
+	var wanted := {}
+	for g in _groups:
+		wanted.merge(_groups[g])
 	for path in _held.keys():
-		if not keep.has(path):
+		if not wanted.has(path):
 			_held.erase(path)
 	# Move finished background loads into the held set; drop unwanted ones once done
 	for path in _pending.keys():
@@ -83,7 +93,7 @@ static func prefetch(ids: Array) -> void:
 		_pending.erase(path)
 		if st == ResourceLoader.THREAD_LOAD_LOADED:
 			var r := ResourceLoader.load_threaded_get(path)
-			if keep.has(path) and r:
+			if wanted.has(path) and r:
 				_held[path] = r
 	for path in keep:
 		if _held.has(path) or _pending.has(path):

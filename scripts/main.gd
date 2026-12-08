@@ -2411,7 +2411,10 @@ func _build_howto() -> void:
 
 
 func _show_screen(which: String) -> void:
+	var was := screen
 	screen = which
+	if (was == "play") != (which == "play") or (was == "maps") != (which == "maps"):
+		_prefetch_neighbors()
 	title_root.visible = which == "title"
 	menu_root.visible = which == "menu"
 	maps_root.visible = which == "maps"
@@ -2626,15 +2629,20 @@ func _refresh_theme_text() -> void:
 
 
 ## Loads the art of the neighbouring backgrounds and throwables on a background thread,
-## so the next switch only swaps textures that are already in memory.
+## so the next switch only swaps textures that are already in memory. On the WORLDS screen the
+## neighbouring maps' effect art is loaded too (a swipe switches the whole map). In a run nothing
+## but the current map and throwable is kept: the neighbours only cost memory there.
 func _prefetch_neighbors() -> void:
 	var ids := []
 	var themes := Themes.all()
 	var things := Throwables.all()
-	for d in [0, 1, -1]:
+	var near := [0] if screen == "play" else [0, 1, -1]
+	for d in near:
 		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
 		for layer in ["sky", "far", "mid", "liquid"]:
 			ids.append("bg_%s_%s" % [tid, layer])
+		if screen == "maps":
+			ids.append_array(BiomeFxScript.art_ids(tid))
 		var sid: String = _look(String(things[posmod(throwable_index + d, things.size())]["id"]))
 		ids.append(sid)
 		ids.append(sid + "_spin")
@@ -2894,7 +2902,8 @@ func _notification(what: int) -> void:
 	# Quitting: let the profile go so nothing leaks at exit
 	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
-		Art.prefetch([])
+		Art.prefetch([], "world")
+		Art.prefetch([], "album")
 
 
 func _now() -> float:
@@ -2991,6 +3000,8 @@ func _go_home() -> void:
 	_refresh_ghost()
 	_reset()
 	_refresh_mastery_card()
+	# Back in the menu: the neighbouring maps and throwables load again in the background
+	_prefetch_neighbors()
 
 
 func _set_paused(on: bool) -> void:
@@ -3005,7 +3016,9 @@ func _throw() -> void:
 	if state != State.READY:
 		return
 	state = State.FLYING
-	screen = "play"
+	if screen != "play":
+		screen = "play"
+		_prefetch_neighbors()
 	music.run_start()
 	ready_root.visible = false
 	stone.visible = true
