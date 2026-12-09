@@ -136,6 +136,9 @@ func open(map_id: String) -> void:
 		if maps[i]["id"] == map_id:
 			page = i
 	_big.visible = false
+	# Start every picture of the page loading at once on background threads before the cards ask
+	# for them one by one: they decode in parallel instead of one after another
+	_prefetch_pages()
 	_fill()
 
 
@@ -200,6 +203,32 @@ func _fill() -> void:
 			holder.set_meta("entry", e)
 			grid.add_child(holder)
 	_scroll.scroll_vertical = 0
+	_prefetch_pages()
+
+
+## Loads the creature pictures of the pages next to this one on background threads, so flipping a
+## page only shows pictures that are already in memory (no freeze while they decode).
+func _prefetch_pages() -> void:
+	var ids := []
+	var maps := Themes.all()
+	for p in [page, page + 1, page - 1]:
+		if p < 0 or p >= maps.size():
+			continue
+		var map_id := String(maps[p]["id"])
+		ids.append("card_bg_" + map_id)
+		for e in Album.of_map(map_id):
+			var id := String(e["id"])
+			if Album.has_art(id):
+				ids.append(id)
+	Art.prefetch(ids, "album")
+
+
+## Lets go of the pages' pictures once the album is closed (they are not needed in a run)
+func release() -> void:
+	for c in _list.get_children():
+		_list.remove_child(c)
+		c.queue_free()
+	Art.prefetch([], "album")
 
 
 ## A card for a roster entry, 700x1000. big: the full card with traits and SEEN.
@@ -454,6 +483,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _hit(_back, pos):
 		main._press(_back)
+		release()
 		closed.emit()
 	elif _hit(_prev, pos):
 		_go(-1)

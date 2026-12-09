@@ -19,6 +19,7 @@ const RushScript := preload("res://scripts/rush.gd")
 const Skill := preload("res://scripts/skill.gd")
 
 const LAPSE := 0.001
+const BANDS := [[1, 30], [31, 60], [61, 90], [91, 120], [121, 180]]
 const PLAYERS := [
 	{"name": "new player (first 3 runs)", "sd": 36.0, "teach": true},
 	{"name": "casual player", "sd": 34.0, "teach": false},
@@ -56,6 +57,9 @@ func _report(p: Dictionary, runs: int) -> void:
 	var starved := 0.0
 	var asked := 0.0
 	var skips_all := 0.0
+	var meters := []
+	var band_ev := [0.0, 0.0, 0.0, 0.0, 0.0]
+	var band_sk := [0.0, 0.0, 0.0, 0.0, 0.0]
 	var scores := []
 	for k in KINDS:
 		tot[k] = 0.0
@@ -75,6 +79,15 @@ func _report(p: Dictionary, runs: int) -> void:
 		lens.append(n)
 		scores.append(r["score"])
 		skips_all += n
+		meters.append(r["meters"])
+		for b in BANDS.size():
+			var lo: int = BANDS[b][0]
+			var hi: int = BANDS[b][1]
+			band_sk[b] += float(clampi(n - lo + 1, 0, hi - lo + 1))
+		for at_skip in r["ev_at"]:
+			for b in BANDS.size():
+				if at_skip >= BANDS[b][0] and at_skip <= BANDS[b][1]:
+					band_ev[b] += 1.0
 		gated += r["rush_gated"]
 		asked += r["rush_asked"]
 		starved += r["rush_starved"]
@@ -93,6 +106,12 @@ func _report(p: Dictionary, runs: int) -> void:
 	for k in KINDS:
 		all_ev += tot[k]
 	print("\n== %s (%d runs%s)" % [p["name"], runs, ", the 3rd onboarding run" if p["teach"] else ""])
+	meters.sort()
+	var bl := "  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:"
+	for b in BANDS.size():
+		bl += "  %d-%d %s" % [BANDS[b][0], BANDS[b][1], ("%.1f" % (100.0 * band_ev[b] / band_sk[b])) if band_sk[b] >= 3000.0 else "-"]
+	print("  run distance in meters: median %d | 90%% %d" % [meters[runs / 2], meters[runs * 9 / 10]])
+	print(bl)
 	print("  run length in skips: median %d | 25%% %d | 75%% %d | 90%% %d   (score median %d, 90%% %d)" % [
 		lens[runs / 2], lens[runs / 4], lens[runs * 3 / 4], lens[runs * 9 / 10], scores[runs / 2], scores[runs * 9 / 10]])
 	print("  %-11s %8s %9s %7s %12s" % ["event", "per run", "per 100", "share", "first (med)"])
@@ -121,10 +140,10 @@ func _plateau(runs: int) -> void:
 		var nw := maxf(Main.NEAR_WINDOW_MIN, Main.NEAR_WINDOW - Main.NEAR_STEP * maxi(0, level - Main.TIGHTEN_FROM + 1))
 		var b := minf(Director.BUDGET_MAX, Director.BUDGET_BASE + Director.BUDGET_STEP * s)
 		var rg := Director.RUSH_GAP_LATE if level >= Director.RUSH_LATE_LEVEL else Director.RUSH_GAP
-		print("  %5d %8.3f %10s %10.0f %8.2f %7d %9d" % [s, Main.base_hop_time(s), "26-40", 1000.0 * nw, b, level, rg])
+		print("  %5d %8.3f %10s %10.0f %8.2f %7d %9d" % [s, Main.base_hop_time(s), "%d-%d" % [roundi(1000.0 * Main.PERFECT_WINDOW_MIN), roundi(1000.0 * Main.PERFECT_WINDOW)], 1000.0 * nw, b, level, rg])
 	print("\n== survival: chance to last the next 100 skips, for runs that got there")
 	for p in PLAYERS.slice(1):
-		var at := {90: [], 140: [], 180: []}
+		var at := {90: [], 110: [], 180: []}
 		var reach := {50: 0, 100: 0, 150: 0, 200: 0, 300: 0}
 		var survive := {50: 0, 100: 0, 150: 0, 200: 0, 300: 0}
 		var n := runs
@@ -188,6 +207,8 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 	var starved := 0
 	var requested := 0
 	var score_at := {}
+	var ev_at := []
+	var meters := Main.FIRST_HOP_DIST / Main.PX_PER_METER
 	var sd0: float = p["sd"]
 	while skips < cap:
 		var level := mini(Main.MAX_LEVEL, 1 + skips / Main.LEVEL_EVERY)
@@ -244,7 +265,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 		if clutch:
 			pts += Main.CLUTCH_BONUS * mult
 		score += pts
-		if skips in [90, 140, 180]:
+		if skips in [90, 110, 180]:
 			score_at[skips] = score
 		var t := clampf(float(combo - 10) / 10.0, 0.0, 1.0)
 		if energy >= Main.ENERGY_SHOW:
@@ -278,6 +299,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 			score += RushScript.ESCAPE_BONUS * mult
 		elif rr["event"] == "start":
 			_note(count, first, "rush", skips)
+			ev_at.append(skips)
 		hop *= float(rr["factor"])
 		var running := false
 		if pending != 0:
@@ -334,6 +356,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 				requested += 1
 			elif pick != "":
 				_note(count, first, pick, skips)
+				ev_at.append(skips)
 		if breather > 0:
 			hop *= Main.BREATHER_SLOW if breather == Main.BREATHER_HOPS else 1.1
 			breather -= 1
@@ -345,8 +368,10 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 			hop *= gust_kind
 		elif event == "" and not busy and d.resting():
 			hop *= Director.REST_SLOW
+		meters += minf(Main.MAX_SPEED, Main.BASE_SPEED * (1.0 + 0.012 * skips)) * float(Main.DRAG[near]) * hop / Main.PX_PER_METER
 	return {"skips": skips, "score": score, "count": count, "first": first, "unseen": d.unseen,
-		"rush_gated": gated, "rush_starved": starved, "rush_asked": requested, "at": score_at}
+		"rush_gated": gated, "rush_starved": starved, "rush_asked": requested, "at": score_at,
+		"ev_at": ev_at, "meters": roundi(meters)}
 
 
 func _note(count: Dictionary, first: Dictionary, k: String, skips: int) -> void:

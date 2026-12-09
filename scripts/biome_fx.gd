@@ -34,13 +34,29 @@ const NAMES := ["splash", "mark", "ring", "perfect_ring", "drops", "trail", "fly
 	"perfect_bits", "slip_bits", "sink", "sink_bits", "react_rock", "react_gem", "react_food", "react_toy"]
 
 
+## Pack art that no effect draws any more (a skip only squirts the map's liquid): never loaded
+const UNUSED := ["mark", "ring", "perfect_ring", "launch", "perfect_bits", "slip_bits"]
+
+
+## The art ids setup() loads for a map, for loading them ahead on a background thread
+static func art_ids(id: String) -> Array:
+	var ids := []
+	for n in NAMES:
+		if not n in UNUSED:
+			ids.append("fx_%s_%s" % [id, n])
+	ids.append_array(["coat_" + id, "liq_%s_surface" % id, "liq_%s_floaters" % id])
+	for i in range(1, 5):
+		ids.append("amb_%s_%d" % [id, i])
+	return ids
+
+
 func setup(id: String, layers: Array, camera: Camera2D) -> void:
 	theme_id = id
 	cam = camera
 	prof = Biomes.profile(id)
 	tex.clear()
 	for n in NAMES:
-		tex[n] = Art.tex("fx_%s_%s" % [id, n])
+		tex[n] = null if n in UNUSED else Art.tex("fx_%s_%s" % [id, n])
 	tex["coat"] = Art.tex("coat_" + id)
 	tex["surface"] = Art.tex("liq_%s_surface" % id)
 	tex["floaters"] = Art.tex("liq_%s_floaters" % id)

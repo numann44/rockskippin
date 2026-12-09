@@ -34,6 +34,7 @@ extends RefCounted
 
 const Roster := preload("res://scripts/album_roster.gd")
 const Art := preload("res://scripts/art.gd")
+const Sizes := preload("res://scripts/album_sizes.gd")
 
 const TIERS := ["common", "rare", "epic", "legendary"]
 ## Score range in a run where each rarer tier gets its one discovery roll (rolled once per run)
@@ -120,7 +121,8 @@ static var _scale := {}
 ## True once the creature's art is in the game
 static func has_art(id: String) -> bool:
 	if not _art.has(id):
-		_art[id] = Art.tex(id) != null
+		# Only looks the file up: loading every creature of a map here froze the first event of a run
+		_art[id] = Art.has(id)
 	return _art[id]
 
 
@@ -140,16 +142,22 @@ static func quick_scale(id: String) -> float:
 		return _scale[id]
 	var tier := String(entry(id)["tier"])
 	var sc: float = QUICK_SCALE[tier]
-	var tex := Art.tex(id)
-	if tex:
-		var img := tex.get_image()
+	# The drawn size comes from a table made ahead (tools/gen_album_sizes.gd): reading the picture
+	# back from the GPU here stalled the frame a QUICK creature first appeared in
+	var used := Vector2i.ZERO
+	if Sizes.USED.has(id):
+		used = Sizes.USED[id]
+	else:
+		var tex := Art.tex(id)
+		var img := tex.get_image() if tex else null
 		if img:
 			if img.is_compressed():
 				img.decompress()
-			var r := img.get_used_rect()
-			var drawn := maxf(float(r.size.x), float(r.size.y) * 1.4)
-			if drawn > 8.0:
-				sc = clampf(float(QUICK_SIZE[tier]) / drawn, 0.6, 1.5)
+			used = img.get_used_rect().size
+	if used != Vector2i.ZERO:
+		var drawn := maxf(float(used.x), float(used.y) * 1.4)
+		if drawn > 8.0:
+			sc = clampf(float(QUICK_SIZE[tier]) / drawn, 0.6, 1.5)
 	sc = minf(sc * float(QUICK_BOOST.get(id, 1.0)), 1.6)
 	_scale[id] = sc
 	return sc
