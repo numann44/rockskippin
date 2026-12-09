@@ -12,7 +12,6 @@ const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
 const StoneScript := preload("res://scripts/stone.gd")
 const CueScript := preload("res://scripts/cue.gd")
-const BuoysScript := preload("res://scripts/buoys.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const RushScript := preload("res://scripts/rush.gd")
@@ -29,6 +28,14 @@ const Biomes := preload("res://scripts/biomes.gd")
 const MusicScript := preload("res://scripts/music.gd")
 const Gold := preload("res://scripts/gold.gd")
 const TestGrant := preload("res://scripts/test_grant.gd")
+const AlbumScript := preload("res://scripts/album.gd")
+const ProgressScript := preload("res://scripts/progress.gd")
+const Mastery := preload("res://scripts/mastery.gd")
+const Stars := preload("res://scripts/stars.gd")
+const AlbumScreen := preload("res://scripts/album_screen.gd")
+const MissionsScript := preload("res://scripts/missions.gd")
+const MissionsScreen := preload("res://scripts/missions_screen.gd")
+const MasteryScreen := preload("res://scripts/mastery_screen.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -77,25 +84,27 @@ const FIRST_HOP_DIST := 560.0
 const FIRST_HOP_HEIGHT := 150.0
 ## Rhythm (the same for every theme and throwable): the skip time goes from START_HOP
 ## to FLOOR_HOP along a quadratic curve that lands on the floor at skip FLOOR_AT
-## (see base_hop_time). The first ~20 skips match the old gentle start; after that the
-## rhythm speeds up sooner, and from FLOOR_AT on it holds at the floor.
+## (see base_hop_time); from FLOOR_AT on it holds at the floor. 0.1.27: the floor is 20% slower
+## (0.30 -> 0.36 s) and the climb about 25% gentler (floor at skip 110 instead of 90).
 const START_HOP := 0.82
-const FLOOR_HOP := 0.30
-const FLOOR_AT := 90.0
+const FLOOR_HOP := 0.36
+const FLOOR_AT := 110.0
 ## Skips never get flatter than this (pixels), so the arc stays readable at speed
 const MIN_HOP_HEIGHT := 40.0
 ## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
 const LEVEL_EVERY := 10
 const MAX_LEVEL := 15
-## From this level on, the PERFECT and EARLY/LATE windows get a little tighter each level,
-## reaching their minimum at MAX_LEVEL
+## From this level on the EARLY/LATE window would get a little tighter each level, down to
+## NEAR_WINDOW_MIN. 0.1.27: the minimum is 20% wider (0.10 -> 0.12 s), the same as NEAR_WINDOW,
+## so the EARLY/LATE window now stays at 120 ms all run.
 const TIGHTEN_FROM := 4
-const NEAR_WINDOW_MIN := 0.1
+const NEAR_WINDOW_MIN := 0.12
 const NEAR_STEP := 0.0017
 ## Streak-driven PERFECT window: every PERFECT_TIGHTEN_EVERY PERFECTs in a row narrow it by
 ## PERFECT_TIGHTEN_STEP, down to PERFECT_WINDOW_MIN. An EARLY/LATE tap wins back half the way to PERFECT_WINDOW.
 const PERFECT_WINDOW := 0.040
-const PERFECT_WINDOW_MIN := 0.026
+## (0.1.27: minimum 20% wider, 26 -> 31 ms)
+const PERFECT_WINDOW_MIN := 0.031
 const PERFECT_TIGHTEN_STEP := 0.001
 const PERFECT_TIGHTEN_EVERY := 3
 ## Risk reward: each ms the PERFECT window is narrower than PERFECT_WINDOW adds this share
@@ -301,7 +310,7 @@ var best_combo := 0
 var score := 0
 var shown_score := 0.0
 var best_score := 0
-## Longest distance ever reached, in meters (the record buoy stands there)
+## Longest distance ever reached, in meters
 var best_meters := 0
 var mult := 1
 var top_mult_run := 1
@@ -325,6 +334,33 @@ var pending_break := 0
 var break_obstacle: Node2D = null
 ## Obstacles still in the world (freed once far behind the camera)
 var obstacles: Array = []
+## Creature album: what each obstacle wears and what the player has found (scripts/album.gd)
+var album = AlbumScript.new()
+## Long-term progress: map stars and lifetime counters (scripts/progress.gd)
+var progress = ProgressScript.new()
+## Test switch (--no-album): obstacles keep the older per-map list (tests/album_check.gd compares runs)
+var album_off := false
+var album_root: Control
+var btn_album: Control
+## Daily missions and rank (scripts/missions.gd) and their screen (scripts/missions_screen.gd)
+var missions = MissionsScript.new()
+var missions_root: Control
+## Stone mastery (scripts/mastery.gd): the screen, and on the menu card the 5 pips, the bar to the
+## next level and the MASTER badge
+var mastery_root: Control
+var stone_card: Control
+var mastery_row: Control
+var btn_missions: Control
+## Notification marks on menu buttons (top right corner, same look): missions not finished today
+## (a red dot with the count) and new creatures not looked at yet in the album (a red dot, or NEW)
+var missions_mark: Control
+var album_mark: Control
+## "dot" or "new": how the album's mark looks
+var album_mark_style := "dot"
+## Tests only (--day=YYYY-MM-DD): the date the missions think it is
+var day_override := ""
+## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
+var force_skins: Array = []
 ## Shuffle bags per break kind, so a map's obstacles take turns
 var obstacle_bags := {"long": [], "quick": []}
 ## The second half of a LONG-normal-QUICK pattern: its kind (1 LONG, -1 QUICK) and the skip on which
@@ -404,7 +440,6 @@ var stone: Node2D
 var ghost: Node2D
 var trail: Line2D
 var cue: Node2D
-var buoys: Node2D
 var dot_tex: Texture2D
 var blob_tex: Texture2D
 var splash_tex: Texture2D
@@ -488,6 +523,17 @@ var map_scroll_tween: Tween
 var map_lock_tween: Tween
 var result_root: Control
 var result_panel: Control
+## Game over card size and its fixed slots (card pixels from the top: x = top, y = bottom).
+## The card art is a nine-patch, so the extra height over the art's 1100 px stretches cleanly.
+const RESULT_W := 810.0
+const RESULT_H := 1240.0
+const RESULT_CAP_Y := Vector2(92, 146)
+const RESULT_SCORE_Y := Vector2(146, 356)
+const RESULT_LINES_Y := Vector2(372, 732)
+const RESULT_LINES_W := 620.0
+const RESULT_LINE_H := 64.0
+const RESULT_TOTAL_Y := Vector2(738, 840)
+const RESULT_BUTTONS_Y := Vector2(846, 1050)
 var result_ribbon: Control
 var result_score: Label
 var result_lines: VBoxContainer
@@ -530,6 +576,8 @@ func _ready() -> void:
 			throwable_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--screen="):
 			screen = a.get_slice("=", 1)
+		elif a.begins_with("--day="):
+			day_override = a.get_slice("=", 1)
 	autoplay_early = "--autoplay-early" in args
 	autoplay_late = "--autoplay-late" in args
 	autoplay = "--autoplay" in args or autoplay_early or autoplay_late
@@ -542,6 +590,7 @@ func _ready() -> void:
 		elif a.begins_with("--fly="):
 			fly_above = float(a.get_slice("=", 1))
 	demo = "--demo" in args
+	album_off = "--no-album" in args
 	if demo:
 		rhythm_test = true
 	theme_index = posmod(theme_index, themes.size())
@@ -747,15 +796,6 @@ func _build_world() -> void:
 			world.add_child(p)
 			theme_layers.append(p)
 
-	buoys = BuoysScript.new()
-	buoys.set_theme(theme_cfg["id"])
-	buoys.font = load("res://art/fonts/LilitaOne-Regular.ttf")
-	buoys.water_color = theme_cfg["liquid"]
-	buoys.start_x = START_POS.x
-	buoys.px_per_meter = PX_PER_METER
-	buoys.z_index = 2
-	world.add_child(buoys)
-
 	biome = _make_biome()
 	water = _make_water()
 	world.add_child(water)
@@ -805,8 +845,7 @@ func _build_world() -> void:
 	stone.dot_tex = dot_tex
 	stone.sparkle_tex = sparkle_tex
 	stone.fx_parent = world
-	var tid: String = thr["id"]
-	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
+	_setup_look(stone, thr)
 	world.add_child(stone)
 	_load_thr_feel()
 
@@ -819,6 +858,22 @@ func _build_world() -> void:
 
 
 # ----------------------------------------------------------------- HUD helpers
+
+## How far the top row of the WORLDS, album, missions and mastery screens (back button, title, gold) sits below the
+## screen's top edge, on top of their old spot (user, 2026-12-09: it was almost at the edge). Phones
+## with a camera cutout get the cutout's height on top, so nothing hides under it.
+const TOP_PAD := 130.0
+
+
+## TOP_PAD plus the camera cutout / status bar inset of this phone, in screen units
+func top_pad() -> float:
+	var win := DisplayServer.window_get_size()
+	var inset := 0.0
+	if win.y > 0:
+		var safe := DisplayServer.get_display_safe_area()
+		inset = maxf(float(safe.position.y), 0.0) * get_viewport().get_visible_rect().size.y / float(win.y)
+	return TOP_PAD + minf(inset, 160.0)
+
 
 func _anchor(c: Control, anchors: Vector4, offsets: Vector4) -> void:
 	c.anchor_left = anchors.x
@@ -941,6 +996,33 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 			c.draw_line(o + Vector2(-13, -34) * u, o + Vector2(-13, 26) * u, TEXT_DARK, w * 0.6, true)
 			c.draw_line(o + Vector2(13, -26) * u, o + Vector2(13, 34) * u, TEXT_DARK, w * 0.6, true)
 			c.draw_circle(o + Vector2(22, -8) * u, 7 * u, Color("#e76f51"))
+		"album":
+			# Two collectible cards fanned out (placeholder until ui_button_album arrives)
+			for k in [[-0.22, Vector2(-8, 2), Color("#cfe6c4")], [0.16, Vector2(8, -2), ink]]:
+				var r := Rect2(Vector2(-20, -28) * u, Vector2(40, 56) * u)
+				c.draw_set_transform(o + (k[1] as Vector2) * u, float(k[0]))
+				var csb := StyleBoxFlat.new()
+				csb.bg_color = k[2]
+				csb.set_corner_radius_all(int(7 * u))
+				csb.border_color = TEXT_DARK
+				csb.set_border_width_all(int(w * 0.8))
+				c.draw_style_box(csb, r)
+			c.draw_circle(Vector2(0, -4) * u, 9 * u, Color("#6fb7e0"))
+			c.draw_set_transform(Vector2.ZERO)
+		"missions":
+			# A little checklist (placeholder until ui_button_missions arrives)
+			var r := Rect2(o + Vector2(-30, -38) * u, Vector2(60, 76) * u)
+			var psb := StyleBoxFlat.new()
+			psb.bg_color = ink
+			psb.set_corner_radius_all(int(8 * u))
+			psb.border_color = TEXT_DARK
+			psb.set_border_width_all(int(w * 0.8))
+			c.draw_style_box(psb, r)
+			for k in 3:
+				var y := (-20 + k * 20) * u
+				c.draw_line(o + Vector2(-18 * u, y), o + Vector2(-12 * u, y + 6 * u), Color("#57cc99"), w * 0.9, true)
+				c.draw_line(o + Vector2(-12 * u, y + 6 * u), o + Vector2(-4 * u, y - 6 * u), Color("#57cc99"), w * 0.9, true)
+				c.draw_line(o + Vector2(2 * u, y), o + Vector2(20 * u, y), TEXT_DARK, w * 0.7, true)
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -1150,6 +1232,9 @@ func _build_hud() -> void:
 	_build_title()
 	_build_menu()
 	_build_maps()
+	_build_album()
+	_build_missions()
+	_build_mastery()
 	_build_hint()
 	_build_howto()
 
@@ -1179,51 +1264,49 @@ func _build_hud() -> void:
 		pc.add_theme_stylebox_override("panel", sb)
 		result_panel = pc
 	result_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(result_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-405, -590, 405, 590))
-	result_panel.pivot_offset = Vector2(405, 590)
+	_anchor(result_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-RESULT_W / 2.0, -RESULT_H / 2.0, RESULT_W / 2.0, RESULT_H / 2.0))
+	result_panel.pivot_offset = Vector2(RESULT_W, RESULT_H) / 2.0
 	result_root.add_child(result_panel)
 
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 18)
-	_anchor(box, Vector4(0, 0, 1, 1), Vector4(70, 50, -70, -130))
-	result_panel.add_child(box)
-
-	# The score, then what the run paid in gold: one short line per thing that earned some
+	# Every block has its own fixed slot inside the card's cream area, so the number of gold
+	# lines never moves the score or the buttons: the lines get a fixed area of their own and
+	# tighten to fit it (_fill_result_lines). Slots are in card pixels from the top; the buttons
+	# keep clear of the pebbles at the bottom.
 	var cap := _label(44, Color(TEXT_PANEL, 0.6), false)
 	cap.text = "SCORE"
-	box.add_child(cap)
+	_anchor(cap, Vector4(0, 0, 1, 0), Vector4(70, RESULT_CAP_Y.x, -70, RESULT_CAP_Y.y))
+	result_panel.add_child(cap)
 	result_score = _label(190, TEXT_PANEL, false)
-	result_score.custom_minimum_size = Vector2(0, 200)
-	box.add_child(result_score)
+	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_SCORE_Y.x, -40, RESULT_SCORE_Y.y))
+	result_panel.add_child(result_score)
 	result_lines = VBoxContainer.new()
 	result_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	result_lines.add_theme_constant_override("separation", 2)
-	result_lines.custom_minimum_size = Vector2(560, 0)
-	result_lines.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(result_lines)
+	result_lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	result_lines.add_theme_constant_override("separation", 0)
+	_anchor(result_lines, Vector4(0.5, 0, 0.5, 0), Vector4(-RESULT_LINES_W / 2.0, RESULT_LINES_Y.x, RESULT_LINES_W / 2.0, RESULT_LINES_Y.y))
+	result_panel.add_child(result_lines)
 	var total_row := HBoxContainer.new()
 	total_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	total_row.add_theme_constant_override("separation", 16)
 	total_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(total_row)
+	_anchor(total_row, Vector4(0, 0, 1, 0), Vector4(40, RESULT_TOTAL_Y.x, -40, RESULT_TOTAL_Y.y))
+	result_panel.add_child(total_row)
 	result_total = total_row
 	result_coin = _coin_icon(84)
+	result_coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	total_row.add_child(result_coin)
 	result_total_label = _label(84, GOLD_TEXT, false)
 	total_row.add_child(result_total_label)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 6)
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(gap)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 28)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(row)
+	_anchor(row, Vector4(0, 0, 1, 0), Vector4(40, RESULT_BUTTONS_Y.x, -40, RESULT_BUTTONS_Y.y))
+	result_panel.add_child(row)
 	btn_home = _button("ui_button_home", "HOME", 170)
 	btn_retry = _button("ui_button_retry", "RETRY", 200)
+	btn_home.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn_retry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(btn_home)
 	row.add_child(btn_retry)
 
@@ -1239,7 +1322,7 @@ func _build_hud() -> void:
 	else:
 		result_ribbon = _chip("NEW BEST!", GOLD, 64)
 	result_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(result_ribbon, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-280, -685, 280, -545))
+	_anchor(result_ribbon, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-280, -RESULT_H / 2.0 - 95, 280, -RESULT_H / 2.0 + 45))
 	result_ribbon.pivot_offset = Vector2(280, 70)
 	result_ribbon.rotation = -0.05
 	result_root.add_child(result_ribbon)
@@ -1411,12 +1494,13 @@ func _build_menu() -> void:
 	btn_maps.pivot_offset = Vector2(55, 55)
 	_anchor(btn_maps, Vector4(0.5, 0, 0.5, 0), Vector4(325, 625, 435, 735))
 	mbox.add_child(btn_maps)
+	# (the "WORLD 1 / 8" caption is gone: the map name alone sits between MISSIONS and WORLDS)
 	theme_caption = _label(30, Color(1, 1, 1, 0.85))
-	_anchor(theme_caption, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
+	theme_caption.visible = false
 	mbox.add_child(theme_caption)
 	theme_label = _label(56, Color.WHITE)
-	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 645, 380, 735))
-	theme_label.pivot_offset = Vector2(380, 45)
+	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-305, 625, 305, 735))
+	theme_label.pivot_offset = Vector2(305, 55)
 	mbox.add_child(theme_label)
 	_refresh_theme_text()
 
@@ -1439,17 +1523,19 @@ func _build_menu() -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(card, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 780, 300, 1150))
 	mbox.add_child(card)
-	stone_img = _image(Art.tex(thr["id"]))
-	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-130, 15, 130, 275))
-	stone_img.pivot_offset = Vector2(130, 130)
+	stone_card = card
+	stone_img = _image(Art.tex(_look(String(thr["id"]))))
+	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-120, 8, 120, 228))
+	stone_img.pivot_offset = Vector2(120, 110)
 	card.add_child(stone_img)
-	stone_name = _label(46, TEXT_PANEL, false)
+	stone_name = _label(44, TEXT_PANEL, false)
 	stone_name.text = String(thr["name"])
-	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 275, -10, 340))
+	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 224, -10, 284))
 	card.add_child(stone_name)
+	_build_mastery_row(card)
 	# Not bought yet: the throwable shows as a dark silhouette with a padlock
 	card_lock = _lock_icon(130)
-	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(70, 150, 200, 280))
+	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(70, 120, 200, 250))
 	card_lock.rotation = 0.12
 	card.add_child(card_lock)
 	stone_prev = _button("ui_button_next", "<", 110)
@@ -1474,15 +1560,29 @@ func _build_menu() -> void:
 	_refresh_lock()
 
 	# Music on/off, sound effects on/off and how-to-play, in one row under PLAY
+	# Music, sound effects, the creature album and how-to-play, in one row under PLAY
 	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
-	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-315, 1470, -165, 1620))
+	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 1470, -285, 1620))
 	mbox.add_child(btn_music)
 	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
-	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-75, 1470, 75, 1620))
+	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-195, 1470, -45, 1620))
 	mbox.add_child(btn_sound)
+	btn_album = _icon_button("ui_button_album", "album", true)
+	_anchor(btn_album, Vector4(0.5, 0, 0.5, 0), Vector4(45, 1470, 195, 1620))
+	mbox.add_child(btn_album)
 	btn_help = _icon_button("ui_button_help", "help", true)
-	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(165, 1470, 315, 1620))
+	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(285, 1470, 435, 1620))
 	mbox.add_child(btn_help)
+
+	# Missions: the WORLDS button's mirror on the left of the map name, same size and height, with a
+	# red dot on its corner counting today's missions still open.
+	btn_missions = _icon_button("ui_button_missions", "missions", true)
+	btn_missions.custom_minimum_size = Vector2(110, 110)
+	btn_missions.pivot_offset = Vector2(55, 55)
+	_anchor(btn_missions, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 625, -325, 735))
+	mbox.add_child(btn_missions)
+	missions_mark = _notice_mark(btn_missions)
+	album_mark = _notice_mark(btn_album)
 
 
 # ================================================================= map cards
@@ -1569,11 +1669,300 @@ func _build_maps() -> void:
 	map_back = _button("ui_button_back" if has_back else "ui_button_next", "<", 130)
 	if map_back is TextureRect and not has_back:
 		(map_back as TextureRect).flip_h = true
-	_anchor(map_back, Vector4(0, 0, 0, 0), Vector4(45, 40, 175, 170))
+	var pad := top_pad()
+	_anchor(map_back, Vector4(0, 0, 0, 0), Vector4(45, 40 + pad, 175, 170 + pad))
 	maps_root.add_child(map_back)
 	map_scroll = float(theme_index)
 	_layout_maps()
 	_refresh_maps()
+
+
+# ================================================================= creature album
+
+## The album screen (scripts/album_screen.gd): one page per map, its creature cards, a big card view.
+func _build_album() -> void:
+	album_root = AlbumScreen.new()
+	album_root.main = self
+	ready_root.add_child(album_root)
+	album_root.build()
+	album_root.closed.connect(func() -> void:
+		_play("click")
+		_show_screen("menu"))
+
+
+## The mastery screen (scripts/mastery_screen.gd): one throwable's looks, level and progress.
+func _build_mastery() -> void:
+	mastery_root = MasteryScreen.new()
+	mastery_root.main = self
+	ready_root.add_child(mastery_root)
+	mastery_root.build()
+	mastery_root.closed.connect(func() -> void:
+		_play("click")
+		# A look picked on the mastery screen shows on the waiting stone and its ghost at once
+		if stone and stone.art_id != _look(String(thr["id"])):
+			_setup_look(stone, thr)
+		_refresh_ghost()
+		_show_screen("menu"))
+
+
+func _open_mastery() -> void:
+	mastery_root.open(throwable_index)
+	_show_screen("mastery")
+
+
+## The card's mastery row: 5 pips with the reached levels filled, a thin bar to the next level under
+## them; a MASTER badge in their place at level 5. Hidden on a throwable not bought yet.
+func _build_mastery_row(card: Control) -> void:
+	mastery_row = Control.new()
+	mastery_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(mastery_row, Vector4(0, 0, 1, 0), Vector4(0, 286, 0, 352))
+	mastery_row.set_meta("lv", 0)
+	mastery_row.set_meta("frac", 0.0)
+	mastery_row.draw.connect(_draw_mastery_row)
+	card.add_child(mastery_row)
+
+
+func _draw_mastery_row() -> void:
+	var c := mastery_row
+	var lv := int(c.get_meta("lv"))
+	var w := c.size.x
+	# Textures drawn here must outlive this call (a texture freed right after its draw call renders
+	# white), so the row keeps them
+	if not c.has_meta("keep"):
+		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_pip_full", "ui_mastery_pip_empty",
+			"ui_mastery_bar_frame", "ui_mastery_bar_fill"].map(func(n: String) -> Texture2D: return Art.tex(n)))
+	if lv >= Mastery.MAX:
+		var badge := Art.tex("ui_mastery_master_badge")
+		var r := Rect2(w / 2.0 - 120, 0, 240, 62)
+		if badge:
+			var sz := Vector2(badge.get_width(), badge.get_height())
+			var k := minf(r.size.x / sz.x, r.size.y / sz.y)
+			c.draw_texture_rect(badge, Rect2(r.get_center() - sz * k / 2.0, sz * k), false)
+		else:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color("#e76f51")
+			sb.border_color = TEXT_DARK
+			sb.set_border_width_all(5)
+			sb.set_corner_radius_all(26)
+			c.draw_style_box(sb, r)
+			var f: Font = ThemeDB.fallback_font if mastery_row.get_theme_default_font() == null else mastery_row.get_theme_default_font()
+			var fs := 38
+			var tw := f.get_string_size("MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			c.draw_string_outline(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, TEXT_DARK)
+			c.draw_string(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+		return
+	var full := Art.tex("ui_mastery_pip_full")
+	var empty := Art.tex("ui_mastery_pip_empty")
+	var pip := 34.0
+	var gap := 14.0
+	var x0 := w / 2.0 - (5 * pip + 4 * gap) / 2.0
+	for i in Mastery.MAX:
+		var r := Rect2(x0 + i * (pip + gap), 2, pip, pip)
+		var on := i < lv
+		var t: Texture2D = full if on else empty
+		if t:
+			c.draw_texture_rect(t, r, false)
+		else:
+			c.draw_circle(r.get_center(), pip / 2.0, TEXT_DARK)
+			c.draw_circle(r.get_center(), pip / 2.0 - 5.0, Color("#57cc99") if on else Color(1, 1, 1, 0.75))
+	# Thin bar to the next level
+	var bar := Rect2(w / 2.0 - 120, 46, 240, 14)
+	var frame := Art.tex("ui_mastery_bar_frame")
+	var fill := Art.tex("ui_mastery_bar_fill")
+	var frac := float(c.get_meta("frac"))
+	if frame:
+		c.draw_texture_rect(frame, bar, false)
+	else:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(TEXT_DARK, 0.25)
+		sb.set_corner_radius_all(7)
+		c.draw_style_box(sb, bar)
+	if frac > 0.0:
+		var fr := Rect2(bar.position, Vector2(maxf(bar.size.y, bar.size.x * frac), bar.size.y))
+		if fill:
+			c.draw_texture_rect_region(fill, fr, Rect2(0, 0, fill.get_width() * fr.size.x / bar.size.x, fill.get_height()))
+		else:
+			var sb2 := StyleBoxFlat.new()
+			sb2.bg_color = Color("#57cc99")
+			sb2.set_corner_radius_all(7)
+			c.draw_style_box(sb2, fr)
+
+
+## The card shows the throwable's current look and its mastery row
+func _refresh_mastery_card() -> void:
+	if mastery_row == null:
+		return
+	var tid := String(thr["id"])
+	var per := int(progress.throwable_perfects.get(tid, 0))
+	mastery_row.visible = is_owned(thr)
+	mastery_row.set_meta("lv", Mastery.level(per))
+	mastery_row.set_meta("frac", Mastery.frac(per))
+	mastery_row.queue_redraw()
+	if stone_img and (stone_tween == null or not stone_tween.is_running()):
+		stone_img.texture = Art.tex(_look(tid))
+
+
+## The missions screen (scripts/missions_screen.gd): rank, today's 3 missions, swaps.
+func _build_missions() -> void:
+	missions_root = MissionsScreen.new()
+	missions_root.main = self
+	ready_root.add_child(missions_root)
+	missions_root.build()
+	missions_root.closed.connect(func() -> void:
+		_play("click")
+		missions.mark_auto_opened(_today())
+		_save()
+		_show_screen("menu"))
+
+
+## Today's date for the missions (local time; tests can set it with --day=)
+func _today() -> String:
+	return day_override if day_override != "" else MissionsScript.today()
+
+
+## What the missions may ask for: owned throwables and maps, mechanics the player has done once
+func _mission_ctx() -> Dictionary:
+	var thrs := []
+	for t in Throwables.all():
+		if is_owned(t):
+			thrs.append(t["id"])
+	var maps := []
+	for t in Themes.all():
+		if is_map_owned(t):
+			maps.append(t["id"])
+	var tot: Dictionary = progress.totals
+	var mastery := {}
+	for id in thrs:
+		mastery[id] = progress.mastery_level(String(id))
+	return {"throwables": thrs, "maps": maps, "mastery": mastery,
+		"met": {"fly": int(tot.get("flights", 0)) > 0, "rush": int(tot.get("rush_clears", 0)) > 0}}
+
+
+func _refresh_missions_day() -> void:
+	if missions.ensure_day(_today(), _mission_ctx()):
+		_save()
+	_refresh_menu_marks()
+
+
+func _open_missions() -> void:
+	_refresh_missions_day()
+	missions_root.open()
+	_show_screen("missions")
+
+
+## The first menu visit of a day opens the missions by themselves (not before the very first run)
+func _maybe_auto_open_missions() -> void:
+	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY:
+		return
+	if missions.should_auto_open(_today()):
+		_open_missions()
+
+
+## SWAP on a mission card: the day's first is free, then it costs gold
+func _try_swap_mission(i: int, button: Control) -> void:
+	if not missions.can_swap(i):
+		return
+	var price: int = missions.swap_price()
+	if gold < price:
+		_play("click", 0.7, -4.0)
+		missions_root.shake(button)
+		return
+	if not missions.swap(i, _mission_ctx()):
+		_play("click", 0.7, -4.0)
+		missions_root.shake(button)
+		return
+	gold -= price
+	shown_gold = gold
+	gold_label.text = str(gold)
+	_save()
+	_play("click", 1.3, -3.0)
+	missions_root.refresh()
+	missions_root.pop(i)
+
+
+## During a real run: missions the run has just finished say GOAL! once (in the PERFECT style)
+func _mission_tick() -> void:
+	var stats := {"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER), "score": score,
+		"perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}
+	if missions.on_stats(stats) > 0:
+		if is_instance_valid(event_chip) and ui_time - event_born < 0.6:
+			# Another word is showing: GOAL! follows it instead of cutting it off
+			get_tree().create_timer(0.7).timeout.connect(func() -> void:
+				if state == State.FLYING:
+					_event("GOAL!", GOLD, PRIO_BEST)
+					_play("perfect", 2.0, -4.0))
+		else:
+			_event("GOAL!", GOLD, PRIO_BEST)
+			_play("perfect", 2.0, -4.0)
+
+
+## The game over line of the missions: everything they paid this run in ONE line, so the card stays
+## tidy. "GOAL +30", "GOAL x2 +55", with the all-3 bonus folded into the gold and "RANK UP" added to
+## the label when the rank went up ("GOAL x3  RANK UP +131"). A rank up alone reads "RANK UP".
+func _mission_lines(lines: Array) -> Array:
+	if lines.is_empty():
+		return []
+	var goal_n := 0
+	var rank_up := false
+	var total := 0
+	for l in lines:
+		total += int(l["gold"])
+		if l["label"] == "GOAL":
+			goal_n += 1
+		elif l["label"] == "RANK UP":
+			rank_up = true
+	var label := ""
+	if goal_n > 0:
+		label = "GOAL" + ("  x%d" % goal_n if goal_n > 1 else "")
+	if rank_up:
+		label += ("  " if label != "" else "") + "RANK UP"
+	return [{"label": label, "count": 0, "gold": total}]
+
+
+func _open_album() -> void:
+	if album.unseen:
+		album.unseen = false
+		_save()
+	_refresh_menu_marks()
+	album_root.open(String(theme_cfg["id"]))
+	_show_screen("album")
+
+
+## After a landed skip: creatures the stone passed over or under on that hop are counted.
+## A first find shows a small NEW! in its rarity color by the creature.
+func _album_passes() -> void:
+	for o in obstacles:
+		if not is_instance_valid(o) or not o.reacted_once or o.has_meta("album_counted"):
+			continue
+		o.set_meta("album_counted", true)
+		if AlbumScript.entry(o.id).is_empty():
+			continue
+		if album.passed(o.id, score):
+			_album_new_word(o)
+
+
+func _album_new_word(o: Node2D) -> void:
+	var tier := String(AlbumScript.entry(o.id)["tier"])
+	var l := _label(58, AlbumScript.COLOR[tier], true)
+	l.text = "NEW!"
+	l.size = Vector2(320, 90)
+	l.pivot_offset = l.size / 2.0
+	# Screen space like the other cues. By the time the skip lands the creature is usually already
+	# behind the left edge, so the word leans toward it and sits above the PERFECT line
+	var ct := get_viewport().get_canvas_transform()
+	var sp := ct * stone.position
+	var op := ct * o.position
+	l.position = Vector2(maxf(20.0, minf(op.x - 160.0, sp.x - 300.0)), maxf(sp.y - 520.0, 440.0))
+	l.rotation = -0.06
+	hud_root.add_child(l)
+	l.scale = Vector2(0.3, 0.3)
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.6)
+	tw.tween_property(l, "position:y", l.position.y - 40, 0.45)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.45)
+	tw.tween_callback(l.queue_free)
+	_play("perfect", 1.6, -8.0)
 
 
 ## UNLOCK button: the word, a coin and the price. Returns [button, price label].
@@ -1662,13 +2051,38 @@ func _map_card(t: Dictionary) -> Control:
 	name_l.position = Vector2(10, 800)
 	name_l.size = Vector2(MAP_CARD_W - 20, 90)
 	card.add_child(name_l)
+	# The map's record and its three stars on one line, the next star's goal under it
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.position = Vector2(10, 872)
+	row.size = Vector2(MAP_CARD_W - 20, 60)
+	card.add_child(row)
 	var best_l := _label(40, Color(TEXT_PANEL, 0.75), false)
-	best_l.position = Vector2(10, 885)
-	best_l.size = Vector2(MAP_CARD_W - 20, 60)
-	card.add_child(best_l)
+	best_l.custom_minimum_size = Vector2(0, 60)
+	row.add_child(best_l)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(18, 0)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	var star_icons := []
+	for i in 3:
+		var st := _image(Art.tex("ui_star_empty"))
+		st.custom_minimum_size = Vector2(54, 54)
+		row.add_child(st)
+		star_icons.append(st)
+	var next_l := _label(32, Color(TEXT_PANEL, 0.6), false)
+	next_l.position = Vector2(10, 932)
+	next_l.size = Vector2(MAP_CARD_W - 20, 44)
+	card.add_child(next_l)
 	card.set_meta("pic", pic)
 	card.set_meta("lock", lock)
 	card.set_meta("best", best_l)
+	card.set_meta("stars_row", row)
+	card.set_meta("stars", star_icons)
+	card.set_meta("next", next_l)
+	card.set_meta("gap", gap)
 	card.set_meta("name", name_l)
 	return card
 
@@ -1753,12 +2167,22 @@ func _refresh_maps() -> void:
 		lock.visible = not own
 		lock.scale = Vector2.ONE
 		lock.modulate.a = 1.0
-		var b := int(map_best.get(String(maps[i]["id"]), 0))
+		var mid := String(maps[i]["id"])
+		var b := int(map_best.get(mid, 0))
 		best_l.text = "BEST %d" % b if own and b > 0 else ""
-		# Without a best line the name sits in the middle of the space under the picture
-		(card.get_meta("name") as Label).position.y = 800.0 if best_l.text != "" else 830.0
-	map_prev.modulate.a = 0.35 if theme_index == 0 else 1.0
-	map_next.modulate.a = 0.35 if theme_index == maps.size() - 1 else 1.0
+		best_l.visible = best_l.text != ""
+		(card.get_meta("gap") as Control).visible = best_l.visible
+		# Stars and the next goal only on maps the player has (a locked card shows its padlock)
+		(card.get_meta("stars_row") as Control).visible = own
+		var have: int = progress.stars_on(mid)
+		var icons: Array = card.get_meta("stars")
+		for k in icons.size():
+			(icons[k] as TextureRect).texture = Art.tex("ui_star_full" if k < have else "ui_star_empty")
+		var goal: int = progress.next_goal(mid)
+		var next_l: Label = card.get_meta("next")
+		next_l.text = "NEXT %d" % goal if own and goal > 0 else ""
+		# Without the stars line the name sits in the middle of the space under the picture
+		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
 	map_play.visible = own_here
 	map_buy.visible = not own_here
@@ -1792,8 +2216,14 @@ func _open_maps(step: int) -> void:
 
 
 ## Moves the row to a map card; the world behind switches to that map.
-func _map_go(index: int) -> void:
-	index = clampi(index, 0, Themes.all().size() - 1)
+## wrap: the arrows go round (right on the last map brings the first, left on the first the last);
+## the new card slides in from the side the arrow points to. Swipes stop at the ends.
+func _map_go(index: int, wrap := false) -> void:
+	var n := Themes.all().size()
+	if wrap and (index < 0 or index >= n):
+		index = posmod(index, n)
+		map_scroll = float(index) + (1.0 if index == n - 1 else -1.0)
+	index = clampi(index, 0, n - 1)
 	if index != theme_index:
 		_change_theme(index - theme_index)
 		_play("click", 1.15, -4.0)
@@ -1862,10 +2292,10 @@ func _maps_input(event: InputEvent) -> void:
 		_close_maps()
 	elif _hit(map_prev, pos):
 		_press(map_prev)
-		_map_go(theme_index - 1)
+		_map_go(theme_index - 1, true)
 	elif _hit(map_next, pos):
 		_press(map_next)
-		_map_go(theme_index + 1)
+		_map_go(theme_index + 1, true)
 	elif _hit(map_buy, pos):
 		_try_buy_map()
 	elif _hit(map_play, pos):
@@ -2021,12 +2451,26 @@ func _build_howto() -> void:
 
 
 func _show_screen(which: String) -> void:
+	var was := screen
 	screen = which
+	if (was == "play") != (which == "play") or (was == "maps") != (which == "maps"):
+		_prefetch_neighbors()
 	title_root.visible = which == "title"
 	menu_root.visible = which == "menu"
 	maps_root.visible = which == "maps"
+	album_root.visible = which == "album"
+	missions_root.visible = which == "missions"
+	mastery_root.visible = which == "mastery"
 	hint_root.visible = which == "play"
-	gold_root.visible = which == "menu" or which == "maps"
+	gold_root.visible = which == "menu" or which == "maps" or which == "missions"
+	# On WORLDS and missions the coin row comes down with the back button (the menu keeps its spot)
+	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" else 0.0)
+	gold_root.offset_top = gold_y
+	gold_root.offset_bottom = gold_y + 90.0
+	if which == "menu":
+		_refresh_mastery_card()
+		_refresh_missions_day()
+		_maybe_auto_open_missions.call_deferred()
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -2094,12 +2538,15 @@ func _change_throwable(step: int) -> void:
 	throwable_index = posmod(throwable_index + step, Throwables.all().size())
 	thr = Throwables.all()[throwable_index]
 	_refresh_lock()
+	# Remember the pick right away, so it is still picked after the app is closed (locked ones are not kept)
+	if is_owned(thr):
+		_save()
 	var tid: String = thr["id"]
-	stone.setup(thr, Art.tex(tid), Art.tex(tid + "_spin"))
+	_setup_look(stone, thr)
 	_load_thr_feel()
 	_play_thr("skip", 1.0, -4.0)
 	_refresh_ghost()
-	var new_tex := Art.tex(tid)
+	var new_tex := Art.tex(_look(tid))
 	if stone_tween:
 		stone_tween.kill()
 	stone_tween = create_tween()
@@ -2119,6 +2566,16 @@ func _change_throwable(step: int) -> void:
 	_prefetch_neighbors()
 
 
+## The picture id of a throwable's current look (its mastery level, scripts/mastery.gd)
+func _look(tid: String) -> String:
+	return Mastery.art_id(tid, progress.look_level(tid))
+
+
+func _setup_look(s: Node, cfg: Dictionary) -> void:
+	var look := _look(String(cfg["id"]))
+	s.setup(cfg, Art.tex(look), Art.tex(look + "_spin"), look)
+
+
 ## The ghost looks like the throwable of the best run (or the current one when there is none).
 func _refresh_ghost() -> void:
 	ghost.map_id = String(theme_cfg["id"])
@@ -2127,7 +2584,8 @@ func _refresh_ghost() -> void:
 	for t in Throwables.all():
 		if t["id"] == gid:
 			gcfg = t
-	ghost.setup(gcfg, Art.tex(gcfg["id"]), Art.tex(gcfg["id"] + "_spin"))
+	var glook := _look(String(gcfg["id"]))
+	ghost.setup(gcfg, Art.tex(glook), Art.tex(glook + "_spin"), glook)
 
 
 func _refresh_menu_best() -> void:
@@ -2140,6 +2598,7 @@ func _refresh_lock() -> void:
 	var own := is_owned(thr)
 	stone_img.self_modulate = Color.WHITE if own else Color(0.17, 0.13, 0.22, 0.92)
 	card_lock.visible = not own
+	_refresh_mastery_card()
 	card_lock.scale = Vector2.ONE
 	card_lock.modulate.a = 1.0
 	btn_play.visible = own
@@ -2208,24 +2667,110 @@ func _count_gold(duration: float) -> void:
 	gold_tween.tween_callback(func() -> void: gold_label.text = str(gold))
 
 
+## A small notification mark on a menu button's top right corner: a red dot with a white number,
+## a plain red dot, or the word NEW on a red pill. Placeholder look until its art arrives
+## (ui_badge_dot: a round red dot, used for the plain dot and a one-digit count; the wide NEW pill
+## stays drawn). Text is set with _set_mark.
+func _notice_mark(button: Control) -> Control:
+	var m := Control.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.size = Vector2(58, 58)
+	m.position = Vector2(button.size.x - 36, -22)
+	m.set_meta("text", "")
+	# Loaded here, not inside the draw call (a first load while drawing can show up blank)
+	var dot_tex := Art.tex("ui_badge_dot")
+	m.draw.connect(func() -> void:
+		var t := String(m.get_meta("text"))
+		var w := m.size.x
+		var h := m.size.y
+		var r := h / 2.0
+		var pill := Rect2(Vector2.ZERO, Vector2(w, h))
+		if dot_tex and absf(w - h) < 1.0:
+			# The art has a little transparent margin (6 of 128 px): grow it so the dot fills the mark
+			var g := w * 6.0 / 116.0
+			m.draw_texture_rect(dot_tex, pill.grow(g), false)
+			return
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#e63946")
+		sb.border_color = TEXT_DARK
+		sb.set_border_width_all(5)
+		sb.set_corner_radius_all(int(r))
+		m.draw_style_box(sb, pill)
+		# a soft shine like the other buttons
+		m.draw_circle(Vector2(r * 0.7, r * 0.62), r * 0.18, Color(1, 1, 1, 0.45)))
+	var l := _label(34, Color.WHITE, false)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.offset_bottom = -2
+	m.add_child(l)
+	m.set_meta("label", l)
+	m.visible = false
+	button.add_child(m)
+	return m
+
+
+## Shows a mark with "" (plain dot), a number or "NEW"; hides it with null
+func _set_mark(m: Control, text) -> void:
+	if m == null:
+		return
+	m.visible = text != null
+	if text == null:
+		return
+	var t := str(text)
+	m.set_meta("text", t)
+	(m.get_meta("label") as Label).text = t
+	var big := t.length() > 1
+	m.size = Vector2(96, 54) if big else (Vector2(58, 58) if t != "" else Vector2(44, 44))
+	var button := m.get_parent() as Control
+	var bw := button.custom_minimum_size.x if button.size.x <= 0.0 else button.size.x
+	m.position = Vector2(bw - m.size.x * 0.62, -m.size.y * 0.38)
+	(m.get_meta("label") as Label).add_theme_font_size_override("font_size", 30 if big else 34)
+	m.queue_redraw()
+
+
+## The menu's marks: open missions today (count) and unseen new creatures in the album
+func _refresh_menu_marks() -> void:
+	var open := 0
+	for mi in missions.list:
+		if not bool(mi["done"]):
+			open += 1
+	_set_mark(missions_mark, open if open > 0 else null)
+	if album.unseen:
+		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
+	else:
+		_set_mark(album_mark, null)
+
+
+## Shrinks a one-line label's font until its text fits the width
+func _fit_label(l: Label, w: float, base: int) -> void:
+	var font := l.get_theme_font("font")
+	var fs := base
+	while fs > 30 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)
+
+
 func _refresh_theme_text() -> void:
 	theme_caption.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
 	theme_label.text = String(theme_cfg["name"])
+	_fit_label(theme_label, 600.0, 56)
 
 
 ## Loads the art of the neighbouring backgrounds and throwables on a background thread,
-## so the next switch only swaps textures that are already in memory.
+## so the next switch only swaps textures that are already in memory. On the WORLDS screen the
+## neighbouring maps' effect art is loaded too (a swipe switches the whole map). In a run nothing
+## but the current map and throwable is kept: the neighbours only cost memory there.
 func _prefetch_neighbors() -> void:
 	var ids := []
 	var themes := Themes.all()
 	var things := Throwables.all()
-	for d in [0, 1, -1]:
+	var near := [0] if screen == "play" else [0, 1, -1]
+	for d in near:
 		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
 		for layer in ["sky", "far", "mid", "liquid"]:
 			ids.append("bg_%s_%s" % [tid, layer])
-		ids.append("buoy_" + tid)
-		ids.append("buoy_%s_best" % tid)
-		var sid: String = things[posmod(throwable_index + d, things.size())]["id"]
+		if screen == "maps":
+			ids.append_array(BiomeFxScript.art_ids(tid))
+		var sid: String = _look(String(things[posmod(throwable_index + d, things.size())]["id"]))
 		ids.append(sid)
 		ids.append(sid + "_spin")
 	Art.prefetch(ids)
@@ -2286,6 +2831,13 @@ func _load_save() -> void:
 		cf.set_value("gold", "coins", gold)
 		cf.save(SAVE_PATH)
 	shown_gold = gold
+	album.rng.randomize()
+	album.load_from(cf)
+	progress.load_from(cf)
+	# Stars follow the current score goals: a star the map's record no longer reaches is empty again
+	for mid in progress.stars.keys():
+		progress.stars[mid] = mini(int(progress.stars[mid]), Stars.earned(String(mid), int(map_best.get(mid, 0))))
+	missions.load_from(cf)
 	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
@@ -2316,7 +2868,7 @@ func is_map_owned(t: Dictionary) -> bool:
 	return int(t.get("price", 0)) <= 0 or owned_maps.has(String(t["id"])) or demo or autoplay
 
 
-## The records shown and chased in a run are the map's own: best score, the record buoy and the ghost.
+## The records shown and chased in a run are the map's own: best score, distance and the ghost.
 func _apply_map_records() -> void:
 	var mid := String(theme_cfg["id"])
 	best_score = int(map_best.get(mid, 0))
@@ -2366,6 +2918,10 @@ func _save() -> void:
 		cf.set_value("settings", "throwable", thr["id"])
 	adaptive.save_to(cf)
 	skill.save_to(cf)
+	if not (demo or autoplay):
+		album.save_to(cf)
+		progress.save_to(cf)
+		missions.save_to(cf)
 	latency.save_to(cf)
 	cf.save(SAVE_PATH)
 
@@ -2379,6 +2935,9 @@ func _hit(c: Control, pos: Vector2) -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
+		return
+	# The album and missions screens take their own input
+	if state == State.READY and (screen == "album" or screen == "missions" or screen == "mastery"):
 		return
 	if not (event is InputEventScreenTouch):
 		return
@@ -2408,6 +2967,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _hit(btn_maps, pos):
 					_press(btn_maps)
 					_open_maps(0)
+				elif _hit(btn_missions, pos) or _hit(missions_mark, pos):
+					_press(btn_missions)
+					_play("click")
+					_open_missions()
 				elif _hit(theme_label, pos) or _hit(theme_caption, pos):
 					_play("click")
 					_open_maps(0)
@@ -2421,6 +2984,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_try_buy()
 				elif _hit(btn_play, pos):
 					_press(btn_play)
+					_save()
 					_play("throw", 1.3, -6.0)
 					_show_screen("play")
 				elif _hit(btn_music, pos):
@@ -2432,6 +2996,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(btn_help, pos):
 					_press(btn_help)
 					howto_root.visible = true
+				elif _hit(btn_album, pos):
+					_press(btn_album)
+					_open_album()
+				elif _hit(stone_card, pos) and is_owned(thr):
+					_press(stone_img)
+					_open_mastery()
 			else:
 				_throw()
 		State.FLYING:
@@ -2462,7 +3032,8 @@ func _notification(what: int) -> void:
 	# Quitting: let the profile go so nothing leaks at exit
 	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
-		Art.prefetch([])
+		Art.prefetch([], "world")
+		Art.prefetch([], "album")
 
 
 func _now() -> float:
@@ -2482,10 +3053,7 @@ func _change_theme(step: int) -> void:
 	theme_index = posmod(theme_index + step, Themes.all().size())
 	theme_cfg = Themes.all()[theme_index]
 	_apply_map_records()
-	buoys.record_m = best_meters
 	_refresh_ghost()
-	buoys.water_color = theme_cfg["liquid"]
-	buoys.set_theme(theme_cfg["id"])
 	if theme_tween:
 		theme_tween.kill()
 	for n in theme_trash:
@@ -2561,6 +3129,9 @@ func _go_home() -> void:
 	_refresh_menu_best()
 	_refresh_ghost()
 	_reset()
+	_refresh_mastery_card()
+	# Back in the menu: the neighbouring maps and throwables load again in the background
+	_prefetch_neighbors()
 
 
 func _set_paused(on: bool) -> void:
@@ -2575,7 +3146,9 @@ func _throw() -> void:
 	if state != State.READY:
 		return
 	state = State.FLYING
-	screen = "play"
+	if screen != "play":
+		screen = "play"
+		_prefetch_neighbors()
 	music.run_start()
 	ready_root.visible = false
 	stone.visible = true
@@ -2612,6 +3185,14 @@ func _throw() -> void:
 	if adaptive_debug:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
+	album.start_run()
+	progress.start_run(String(theme_cfg["id"]))
+	# Missions count real runs only (test runs leave them alone)
+	if _learning():
+		missions.ensure_day(_today(), _mission_ctx())
+		missions.start_run(String(theme_cfg["id"]), String(thr["id"]))
+	else:
+		missions.run_map = ""
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
 	stone.water_color = theme_cfg["liquid"]
@@ -2879,6 +3460,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		# A new FLY gauge starts filling: the director pushes its first events (no charge on empty water)
 		director.flight_landed()
 	skips += 1
+	_album_passes()
 	var old_mult := mult
 	var clutch := false
 	if perfect:
@@ -3059,6 +3641,11 @@ func _skip(grade: Grade, leftover: float) -> void:
 		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
+	# A map star's score goal passed for the first time: one free word, like PERFECT
+	if progress.on_score(score) > 0:
+		_event("STAR!", GOLD, PRIO_BEST)
+		_play("perfect", 1.8, -4.0)
+	_mission_tick()
 
 
 ## Real runs teach and update the skill profile; test runs (demo, autoplay) never touch it
@@ -3149,7 +3736,6 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, "+%d" % bonus)
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
-			_rush_escaped_fx()
 			_hide_rush_tag()
 		"over":
 			# The dots running out already say it: no message
@@ -3252,6 +3838,13 @@ func _spawn_break_obstacle(kind: int) -> void:
 	var id: String = bag.pop_front()
 	obstacle_bags[k] = bag
 	obstacle_bags["last_" + k] = id
+	# The creature album picks which creature this break wears (presentation only, its own random
+	# stream); the map's older list above stays as the fallback until the album art is in
+	var pick := "" if album_off else album.pick(String(theme_cfg["id"]), k, score)
+	if pick != "":
+		id = pick
+	if not force_skins.is_empty():
+		id = force_skins.pop_front()
 	var o := ObstacleScript.new()
 	o.position = Vector2(stone.position.x + VIEW_W, WATER_Y)
 	o.setup(id, fx_rng.randf() * TAU)
@@ -3303,7 +3896,6 @@ func _on_obstacle_reacted(o: Node2D) -> void:
 
 ## Ropes reach the top of the screen; obstacles far behind the camera are freed
 func _update_obstacles() -> void:
-	buoys.avoid = obstacles.filter(func(o): return is_instance_valid(o)).map(func(o): return o.target_x)
 	if obstacles.is_empty():
 		return
 	var h := get_viewport().get_visible_rect().size.y
@@ -3318,25 +3910,6 @@ func _update_obstacles() -> void:
 			o.queue_free()
 		else:
 			o.top_y = top
-
-
-## Optional art ui_rush_escaped: a small burst over the stone when a RUSH is escaped
-func _rush_escaped_fx() -> void:
-	var t := Art.tex("ui_rush_escaped")
-	if t == null:
-		return
-	var img := _image(t)
-	img.size = Vector2(300, 150)
-	img.pivot_offset = img.size / 2.0
-	# Above the grade text, so it never covers the stone or the FLY meter
-	var sp := get_viewport().get_canvas_transform() * stone.position
-	img.position = Vector2(sp.x - 150.0, maxf(330.0, sp.y - 520.0))
-	img.scale = Vector2(0.4, 0.4)
-	hud_root.add_child(img)
-	var tw := img.create_tween()
-	tw.tween_property(img, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(img, "modulate:a", 0.0, 0.4).set_delay(0.4)
-	tw.tween_callback(img.queue_free)
 
 
 func _hide_rush_tag() -> void:
@@ -3663,7 +4236,6 @@ func _update_cue() -> void:
 	cue.tightness = clampf((PERFECT_WINDOW - perfect_win) / (PERFECT_WINDOW - PERFECT_WINDOW_MIN), 0.0, 1.0)
 	cue.target = Vector2(hop_to_x, WATER_Y)
 	cue.queue_redraw()
-	buoys.view_center_x = cam.position.x
 
 
 ## Camera height that puts the water line at water_screen of the screen height
@@ -4183,6 +4755,24 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	var sp := get_viewport().get_canvas_transform() * stone.position
 	box.size = Vector2(w, h)
 	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0))
+	# A QUICK creature still to be passed flies right through this band: lift the word above it so
+	# the creature (often a new album find) and its reaction stay visible
+	var ct := get_viewport().get_canvas_transform()
+	for o in obstacles:
+		if is_instance_valid(o) and o.kind == "quick" and not o.reacted_once:
+			var top_y: float = (ct * Vector2(o.position.x, o.position.y - o.quick_top() - 12.0)).y
+			# The labels have no size before they enter the tree: estimate the text block's height
+			var text_h := font_size * 1.2 + (44.0 if points != "" else 0.0)
+			var lifted := minf(box.position.y, top_y - text_h)
+			var fly_bottom := fly_meter.position.y + fly_meter.size.y + 8.0 if fly_meter.visible else -INF
+			if lifted >= fly_bottom:
+				box.position.y = lifted
+			else:
+				# The FLY gauge is above: keep the height and step aside to the right. The creature
+				# is passed right above the stone, which the camera keeps at the same screen spot,
+				# so the word goes past half a creature plus half the word right of the stone
+				# The text is centered in a wide box: keep the word itself (about 400 px) on screen
+				box.position.x = clampf(sp.x + 480.0 - w / 2.0, 20.0, screen.x - w / 2.0 - 230.0)
 	box.pivot_offset = Vector2(w / 2.0, h / 2.0)
 	box.scale = Vector2(0.4, 0.4)
 	hud_root.add_child(box)
@@ -4326,6 +4916,14 @@ func _show_result() -> void:
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
 	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "new_best": new_best and score > 0})
+	# Map stars reached this run (kept only by real runs)
+	lines.append_array(progress.end_run({"map": mid, "throwable": String(thr["id"]), "score": score, "skips": skips,
+		"perfects": perfects, "flights": flights, "rush_clears": rush_clears}, not test_run))
+	# Creatures found this run and any map set completed
+	lines.append_array(album.reward_lines())
+	# Daily missions finished by this run, the all-3 bonus and rank ups (kept only by real runs)
+	lines.append_array(_mission_lines(missions.end_run({"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER),
+		"score": score, "perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}, not test_run)))
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false
@@ -4437,17 +5035,36 @@ func _fill_result_lines(lines: Array) -> void:
 	for c in result_lines.get_children():
 		result_lines.remove_child(c)
 		c.queue_free()
+	# The lines share a fixed area: up to RESULT_LINE_H each, tighter (with a smaller font) when
+	# there are more lines than fit, so they never push into the score or the total
+	var area := RESULT_LINES_Y.y - RESULT_LINES_Y.x
+	var line_h := minf(RESULT_LINE_H, area / maxf(1.0, float(lines.size())))
+	var font := int(round(minf(48.0, line_h * 0.78)))
 	for l in lines:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.custom_minimum_size = Vector2(560, 60)
-		row.pivot_offset = Vector2(280, 30)
-		var name_l := _label(48, TEXT_PANEL, false)
+		row.custom_minimum_size = Vector2(RESULT_LINES_W, line_h)
+		row.pivot_offset = Vector2(RESULT_LINES_W, line_h) / 2.0
+		var name_l := _label(font, TEXT_PANEL, false)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if int(l["count"]) > 0 else "")
-		row.add_child(name_l)
-		var gold_l := _label(48, GOLD_TEXT, false)
+		if l.has("icons"):
+			# NEW creatures: the word, then a few of their pictures in a row
+			name_l.size_flags_horizontal = Control.SIZE_FILL
+			row.add_child(name_l)
+			var icons := HBoxContainer.new()
+			icons.add_theme_constant_override("separation", 4)
+			icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			for id in (l["icons"] as Array).slice(0, 5):
+				var ic := _image(Art.tex(id))
+				ic.custom_minimum_size = Vector2(line_h * 1.25, line_h)
+				icons.add_child(ic)
+			row.add_child(icons)
+		else:
+			row.add_child(name_l)
+		var gold_l := _label(font, GOLD_TEXT, false)
 		gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		gold_l.text = "+%d" % int(l["gold"])
 		row.add_child(gold_l)
@@ -4485,6 +5102,9 @@ func _fly_coins(amount: int, duration := 0.45) -> void:
 
 func _reset() -> void:
 	state = State.READY
+	# A mastery level reached in the last run brings the new look to the next throw
+	if stone and stone.art_id != _look(String(thr["id"])):
+		_setup_look(stone, thr)
 	if result_tween:
 		result_tween.kill()
 		result_tween = null
@@ -4568,7 +5188,6 @@ func _reset() -> void:
 	gold_label.text = str(gold)
 	gold_label.modulate = Color.WHITE
 	_refresh_lock()
-	buoys.record_m = best_meters
 	perfect_win = PERFECT_WINDOW
 	tighten_count = 0
 	contact_real = 0.0

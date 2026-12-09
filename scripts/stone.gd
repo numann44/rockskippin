@@ -15,10 +15,19 @@ extends Node2D
 ## eases back to level by touchdown, so nothing snaps at the landing. Optional FLY pose art
 ## (art pack 24): <id>_rise, <id>_glide, <id>_dive (512x512), crossfaded by phase; until it
 ## arrives the throwable's own spin strip is posed in code.
+##
+## The pose art has its tilt drawn in (rise nose-up, glide level, dive nose-down). Swapping those
+## pictures would make the angle jump, like a photo swapped in. Instead every picture is first
+## turned level (its drawn-in tilt and size are measured once by tools/measure_pose_tilts.py into
+## scripts/pose_tilts.gd) and then all of them are drawn at ONE shared tilt that follows the arc
+## continuously: nose-up leaving the water, easing level over the top, nosing down on the way
+## down and levelling out again for the touchdown. A change of picture is then only a slow
+## crossfade of the drawing, never a change of angle.
 
 const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
 const StoneFx := preload("res://scripts/stone_fx.gd")
+const PoseTilts := preload("res://scripts/pose_tilts.gd")
 const UnderwaterShader := preload("res://shaders/underwater.gdshader")
 
 const SPIN_FRAMES := 8
@@ -87,6 +96,12 @@ var _fly_k := 0.0
 ## Seconds since lift-off (FLY) and the phase of the last air pose (for the art crossfade)
 var _fly_t := 0.0
 var _pose_w := Vector3.ZERO  # rise, glide, dive weights of the current air pose
+## The shared tilt the pose pictures are drawn at (radians, + = nose down), continuous along the arc
+var _art_tilt := 0.0
+## Measured drawn-in tilt, centre and level size of this look's pose pictures (scripts/pose_tilts.gd)
+var _pose_info: Dictionary = {}
+## The body's own transform for this frame (position offset, rotation, squash), set in _draw
+var _body_xf := Transform2D.IDENTITY
 ## A little extra reaction after a skip: +1 EARLY (nose dips), -1 LATE (rocks back), 0 PERFECT
 var _lean := 0.0
 var _lean_t := 0.0
@@ -123,7 +138,14 @@ var _melt_at_sink := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
+## art: the picture id prefix (an evolved mastery look "<id>_m<n>", scripts/mastery.gd); "" = the id.
+## An evolved look without its own squash / stretch pictures squashes in code instead of borrowing
+## the base look's.
+## The picture id prefix in use (id, or a mastery look)
+var art_id := ""
+
+
+func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D, art := "") -> void:
 	rx = float(cfg["rx"])
 	ry = float(cfg["ry"])
 	base = cfg["color"]
@@ -138,12 +160,15 @@ func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D) -> void:
 		_water_mat.set_shader_parameter("water_y", WATER_Y)
 		material = _water_mat
 	feel = Throwables.feel(id)
-	tex_squash = Art.tex(id + "_squash")
-	tex_stretch = Art.tex(id + "_stretch")
-	tex_happy = Art.tex(id + "_happy")
-	tex_rise = Art.tex(id + "_rise")
-	tex_glide = Art.tex(id + "_glide")
-	tex_dive = Art.tex(id + "_dive")
+	var a := id if art == "" else art
+	art_id = a
+	tex_squash = Art.tex(a + "_squash")
+	tex_stretch = Art.tex(a + "_stretch")
+	tex_happy = Art.tex(a + "_happy")
+	tex_rise = Art.tex(a + "_rise")
+	tex_glide = Art.tex(a + "_glide")
+	tex_dive = Art.tex(a + "_dive")
+	_pose_info = PoseTilts.DATA.get(a, {})
 	fx_tex.clear()
 	for k in ["skip_fx", "perfect_fx", "air_fx"]:
 		var n := String(feel[k])
@@ -170,6 +195,7 @@ func reset_feel() -> void:
 	_fly_k = 0.0
 	_fly_t = 0.0
 	_pose_w = Vector3.ZERO
+	_art_tilt = 0.0
 	_lean = 0.0
 	_lean_t = 0.0
 	_perfect_t = 0.0
@@ -315,7 +341,7 @@ func _process(delta: float) -> void:
 	_fly_k = move_toward(_fly_k, 1.0 if (flying_long and airborne) else 0.0, delta * (3.0 if flying_long else 2.5))
 	if flying_long:
 		_fly_t += delta
-	_pose_w = Vector3.ZERO
+	_pose_mix()
 
 	# Squash/stretch spring toward the flight stretch
 	var target := Vector2.ZERO
@@ -393,6 +419,34 @@ func _update_air(delta: float) -> void:
 			_fx(String(feel["fly_air_fx"]), drawn_position() + Vector2(-20, -16), feel["perfect_col"], 1, "air")
 
 
+## Which FLY pose pictures show (rise / glide / dive weights) and the one tilt they are all drawn
+## at. The tilt follows the arc continuously, like a real thrown stone: nose-up as it shoots up,
+## easing level over the top, nosing down on the way down, levelling out again just before the
+## touchdown. The pictures hand over in slow crossfades at the same angle and size, so neither the
+## angle nor the outline ever jumps. Once the FLY is over the stone keeps its landing pose while
+## the spin strip takes over (as _fly_k fades), so the pose cycle never restarts on the next hop.
+func _pose_mix() -> void:
+	_pose_w = Vector3.ZERO
+	_art_tilt = 0.0
+	if _fly_k <= 0.0:
+		return
+	var u := hop_u if (flying_long and airborne) else 1.0
+	var wr := 1.0 - smoothstep(0.14, 0.4, u)
+	var wd := smoothstep(0.6, 0.82, u)
+	_pose_w = Vector3(wr, 1.0 - wr - wd, wd) * _fly_k
+	var s := 1.0 - 2.0 * u  # +1 leaving the water, 0 at the top, -1 touching down
+	var up := smoothstep(0.0, 0.85, s)
+	var down := smoothstep(0.0, 0.85, -s) * (1.0 - 0.65 * smoothstep(0.84, 0.99, u))
+	var g := _pose_tilt("glide")
+	_art_tilt = ((_pose_tilt("rise") - g) * up + (_pose_tilt("dive") - g) * down) * _fly_k
+
+
+## The tilt drawn into a pose picture (0 when it was not measured)
+func _pose_tilt(pose: String) -> float:
+	var e: Array = _pose_info.get(pose, [])
+	return float(e[0]) if e.size() == 3 else 0.0
+
+
 ## The pose in the air, by phase: rising, top of the arc, coming down, levelling out for the
 ## touchdown. Every throwable has its own style (feel "pose"). The same style runs on every skip,
 ## lighter, and in full in a FLY. All of it is drawn on top of the gameplay position.
@@ -408,10 +462,6 @@ func _air_pose(_delta: float) -> void:
 	var fly := _fly_k if flying_long else 0.0   # the big FLY-only moves
 	var pk := _perfect_t / 0.5                  # 1 right after a PERFECT, fading to 0
 	var t := _t
-	# Rise / glide / dive weights, for the optional FLY pose art
-	var wr := smoothstep(0.25, 0.55, s)
-	var wd := smoothstep(0.25, 0.55, -s)
-	_pose_w = Vector3(wr, 1.0 - wr - wd, wd) * _fly_k
 	# With the FLY pose art in, the drawings already tilt: the code adds only a little on top
 	var rot0 := _rot
 	var scale0 := _scale
@@ -737,9 +787,10 @@ func _draw() -> void:
 	var off := vis_offset.rotated(-rotation)
 	if melt > 0.0:
 		# Soft things droop: wider and lower, sagging toward the liquid
-		draw_set_transform(off + Vector2(0, ds * 0.28 * melt).rotated(-rotation), _rot, _scale * Vector2(1.0 + 0.55 * melt, 1.0 - melt))
+		_body_xf = Transform2D(_rot, _scale * Vector2(1.0 + 0.55 * melt, 1.0 - melt), 0.0, off + Vector2(0, ds * 0.28 * melt).rotated(-rotation))
 	else:
-		draw_set_transform(off, _rot, _scale)
+		_body_xf = Transform2D(_rot, _scale, 0.0, off)
+	draw_set_transform_matrix(_body_xf)
 	var col := Color(1, 1, 1, _alpha)
 	if _glow > 0.0:
 		col = Color(1.0 + 0.35 * _glow, 1.0 + 0.3 * _glow, 1.0 + 0.2 * _glow, _alpha)
@@ -764,19 +815,21 @@ func _draw() -> void:
 
 
 ## The body in the air or on the water: the spin strip (or side view), and in a FLY the optional
-## rise / glide / dive art crossfaded by phase. A crossfade never goes see-through: the pose that
-## comes next in time fades in on top of the current one, which stays solid underneath.
+## rise / glide / dive art crossfaded by phase. Every picture is turned level, sized to the same
+## outline and drawn at the one shared tilt (_art_tilt), so only the drawing changes during a
+## handover. A crossfade never goes see-through: the pose that comes next in time fades in on top
+## of the current one, which stays solid underneath.
 func _draw_body(rect: Rect2, col: Color) -> void:
 	var pose_art := tex_rise != null and tex_glide != null and tex_dive != null
-	if not (pose_art and _fly_k > 0.0 and airborne):
+	if not (pose_art and _fly_k > 0.0):
 		_draw_layer(null, rect, col)
 		return
 	var w := _pose_w
 	var spin_w := 1.0 - _fly_k
 	# In time order: the spin strip hands over to the FLY poses, and takes over again after it
-	var layers: Array = [[null, spin_w], [tex_rise, w.x], [tex_glide, w.y], [tex_dive, w.z]]
+	var layers: Array = [[null, spin_w, "side"], [tex_rise, w.x, "rise"], [tex_glide, w.y, "glide"], [tex_dive, w.z, "dive"]]
 	if not flying_long:
-		layers = [[tex_rise, w.x], [tex_glide, w.y], [tex_dive, w.z], [null, spin_w]]
+		layers = [[tex_rise, w.x, "rise"], [tex_glide, w.y, "glide"], [tex_dive, w.z, "dive"], [null, spin_w, "side"]]
 	var a := -1
 	var b := -1
 	for i in layers.size():
@@ -786,13 +839,60 @@ func _draw_body(rect: Rect2, col: Color) -> void:
 		elif b < 0 or float(layers[i][1]) > float(layers[b][1]):
 			b = i
 	if b < 0 or float(layers[b][1]) <= 0.001:
-		_draw_layer(layers[a][0], rect, col)
+		var only: Array = _pose_data(layers[a][2], layers[a][0])
+		_draw_posed(layers[a][0], only, rect, col, only[1], only[2])
+		draw_set_transform_matrix(_body_xf)
 		return
 	var lo := mini(a, b)
 	var hi := maxi(a, b)
 	var k := float(layers[hi][1]) / (float(layers[lo][1]) + float(layers[hi][1]))
-	_draw_layer(layers[lo][0], rect, col)
-	_draw_layer(layers[hi][0], rect, Color(col, col.a * clampf(k * 2.0, 0.0, 1.0)))
+	var d_lo: Array = _pose_data(layers[lo][2], layers[lo][0])
+	var d_hi: Array = _pose_data(layers[hi][2], layers[hi][0])
+	# Both are drawn at the in-between centre and outline size, so the outlines meet
+	var c: Vector2 = (d_lo[1] as Vector2).lerp(d_hi[1], k)
+	var sz: Vector2 = (d_lo[2] as Vector2).lerp(d_hi[2], k)
+	_draw_posed(layers[lo][0], d_lo, rect, col, c, sz)
+	_draw_posed(layers[hi][0], d_hi, rect, Color(col, col.a * clampf(k * 2.0, 0.0, 1.0)), c, sz)
+	draw_set_transform_matrix(_body_xf)
+
+
+## One pose picture (null = the spin strip), turned level and drawn at the shared tilt with its
+## drawn part centred on centre and sized to size (both fractions of the picture)
+func _draw_posed(tex: Texture2D, data: Array, rect: Rect2, col: Color, centre: Vector2, size: Vector2) -> void:
+	var own_c: Vector2 = rect.get_center() + (data[1] as Vector2) * rect.size
+	var to_c: Vector2 = rect.get_center() + centre * rect.size
+	var sc: Vector2 = size / (data[2] as Vector2).max(Vector2(0.001, 0.001))
+	var xf := Transform2D(_art_tilt, to_c) * Transform2D(0.0, sc, 0.0, Vector2.ZERO) \
+		* Transform2D(-float(data[0]), Vector2.ZERO) * Transform2D(0.0, -own_c)
+	draw_set_transform_matrix(_body_xf * xf)
+	_draw_layer(tex, rect, col)
+
+
+## [drawn-in tilt, centre of the drawn part, its level size] of a pose picture, from
+## scripts/pose_tilts.gd; a look that was not measured falls back to level and its used rect
+func _pose_data(pose: String, tex: Texture2D) -> Array:
+	var e: Array = _pose_info.get(pose, [])
+	if e.size() == 3:
+		return e
+	var t := tex if tex else tex_side
+	var full := Vector2(t.get_size()) if t else Vector2.ONE
+	return [0.0, Vector2.ZERO, _used_size(tex) / full.max(Vector2.ONE)]
+
+
+var _used_sizes: Dictionary = {}
+
+## The size of the drawn part of a pose picture (null = the spin strip, counted as the side view)
+func _used_size(tex: Texture2D) -> Vector2:
+	var t := tex if tex else tex_side
+	if t == null:
+		return Vector2.ONE
+	if not _used_sizes.has(t):
+		var img := t.get_image()
+		if img and img.is_compressed():
+			img.decompress()
+		var used := Vector2(img.get_used_rect().size) if img else Vector2.ONE
+		_used_sizes[t] = used.max(Vector2.ONE)
+	return _used_sizes[t]
 
 
 func _draw_layer(tex: Texture2D, rect: Rect2, col: Color) -> void:

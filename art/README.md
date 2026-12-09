@@ -11,7 +11,7 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   Pack 24 (optional, FLY poses): `<id>_rise`, `<id>_glide`, `<id>_dive` (512x512). All three must be present for a throwable; the game crossfades them by flight phase, otherwise it poses the spin strip in code.
 - `backgrounds/`: per theme `bg_<theme>_sky` (1080x1920), `_far` (1080x800), `_mid` (1080x600), `_liquid` (1080x700 tile),
   plus `palettes.json` (liquid and splash colors, copied into `scripts/themes.gd`) and `parallax-layout.json`
-- `obstacles/`: obstacles, pickups and targets (buoys are used as distance markers; the rest is for later)
+- `obstacles/`: obstacles, pickups and targets (buoy art is kept but no longer drawn in a run)
 - `ui/`: buttons, stars, logo, app icon, result panel, and white FX sheets tinted in code
 - `ui/` also holds the score pack (`ui_badge_x1..x5`, `ui_icon_crown`, `ui_icon_heavy`, `fx_burst_rays`) and, when delivered,
   the flight pack (`ui_energy_frame` 720x110 with a 600x56 window, `ui_energy_fill` 600x56 stripe, `ui_energy_full_glow`,
@@ -29,7 +29,7 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
   arrive the WORLDS screen draws a plain cream card and uses the flipped `ui_button_next`. Optional per map:
   `map_card_<theme>` (640x760) replaces the card picture that is otherwise built from the map's background layers.
 - Pack 10 (map buoys, optional): `buoy_<theme>` and `buoy_<theme>_best` (512x512, waterline at y = 420, nothing below it) in `ui/`.
-  Each map uses its own pair when present, else the shared `obstacle_buoy` and `buoy_record`.
+  No longer drawn: buoys were removed from runs on 2026-12-08 (the files stay in the repository).
 - Pack 12 (gold, optional): `ui_coin` and `ui_coin_side` 256x256, `ui_lock` 256x256, `ui_unlock_burst` 512x512, `ui_button_buy_wide`
   and `ui_button_buy_wide_off` 620x210 (blank middle, the game writes UNLOCK and the price) in `ui/`. Placeholders are drawn in code.
 - Packs 15-22 (map identity, optional, one per map; prompts give exact sizes): in `biomes/<map>/` the liquid's surface strip

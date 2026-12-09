@@ -1,6 +1,6 @@
 extends SceneTree
 ## Plays an autoplay run and saves screenshots of the in-run cues (wind, rhythm break, RUSH,
-## PERFECT feedback, flight meter, buoys) and the result screen so their layout can be compared before and after a change.
+## PERFECT feedback, flight meter) and the result screen so their layout can be compared before and after a change.
 ## Needs a window (not --headless). Run:
 ##   godot --path . --script res://tests/capture_cues.gd -- --autoplay --rhythm-test --out=/tmp/shots --tag=after
 
@@ -39,9 +39,6 @@ func _process(_delta: float) -> bool:
 	frames += 1
 	if frames < 30:
 		return false
-	if frames == 30:
-		# Pretend there is a 35 m record so the record buoy shows (ignored by builds without it)
-		(main.get("buoys") as Node).set("record_m", 35)
 	var gust: int = main.get("gust_left")
 	var brk: int = main.get("rhythm_break")
 	var rush: bool = main.get("rushing")
@@ -63,8 +60,6 @@ func _process(_delta: float) -> bool:
 	if slip_at >= 0 and skips > slip_at and main.get("autoplay_early"):
 		main.set("autoplay_early", false)
 		_want("fly_risk", 16)
-	if (main.get("stone") as Node2D).position.x > 1500.0:
-		_want("buoys", 1)
 	if rush and not last_rush:
 		_want("rush", 12)
 	# The warning hop before a RUSH (orange streaks), when the build has one

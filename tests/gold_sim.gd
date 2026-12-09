@@ -32,7 +32,14 @@ const SPANS := [[0, 10], [10, 50], [50, 200], [200, 600]]
 var rng := RandomNumberGenerator.new()
 
 
+## Other simulations reuse this player model by extending this script (tests/stars_sim.gd)
+func _is_reused() -> bool:
+	return false
+
+
 func _init() -> void:
+	if _is_reused():
+		return
 	var players := 200
 	var runs := 600
 	var seed := 1
