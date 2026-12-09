@@ -59,23 +59,25 @@ func build() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main._anchor(_box, Vector4(0.5, 0, 0.5, 1), Vector4(-540, 0, 540, 0))
 	add_child(_box)
+	# The whole top part sits a little lower than the screen edge (main.top_pad)
+	var pad: float = main.top_pad()
 	var title: Label = main._label(84, Color.WHITE)
 	title.text = "ALBUM"
-	main._anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
+	main._anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 50 + pad, 0, 160 + pad))
 	_box.add_child(title)
 	_title = main._label(58, Color.WHITE)
-	main._anchor(_title, Vector4(0, 0, 1, 0), Vector4(140, 170, -140, 250))
+	main._anchor(_title, Vector4(0, 0, 1, 0), Vector4(140, 170 + pad, -140, 250 + pad))
 	_box.add_child(_title)
 	_count = main._label(40, Color(1, 1, 1, 0.85))
-	main._anchor(_count, Vector4(0, 0, 1, 0), Vector4(140, 245, -140, 300))
+	main._anchor(_count, Vector4(0, 0, 1, 0), Vector4(140, 245 + pad, -140, 300 + pad))
 	_box.add_child(_count)
 	_prev = main._button("ui_button_next", "<", 100)
 	if _prev is TextureRect:
 		(_prev as TextureRect).flip_h = true
-	main._anchor(_prev, Vector4(0, 0, 0, 0), Vector4(30, 180, 130, 280))
+	main._anchor(_prev, Vector4(0, 0, 0, 0), Vector4(30, 180 + pad, 130, 280 + pad))
 	_box.add_child(_prev)
 	_next = main._button("ui_button_next", ">", 100)
-	main._anchor(_next, Vector4(1, 0, 1, 0), Vector4(-130, 180, -30, 280))
+	main._anchor(_next, Vector4(1, 0, 1, 0), Vector4(-130, 180 + pad, -30, 280 + pad))
 	_box.add_child(_next)
 	var stamp_tex := Art.tex("album_stamp_complete")
 	if stamp_tex:
@@ -85,13 +87,13 @@ func build() -> void:
 		_stamp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_stamp.rotation = 0.12
-		main._anchor(_stamp, Vector4(1, 0, 1, 0), Vector4(-290, 150, -150, 290))
+		main._anchor(_stamp, Vector4(1, 0, 1, 0), Vector4(-290, 150 + pad, -150, 290 + pad))
 		_box.add_child(_stamp)
 	var dots := HBoxContainer.new()
 	dots.alignment = BoxContainer.ALIGNMENT_CENTER
 	dots.add_theme_constant_override("separation", 18)
 	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	main._anchor(dots, Vector4(0, 0, 1, 0), Vector4(0, 305, 0, 335))
+	main._anchor(dots, Vector4(0, 0, 1, 0), Vector4(0, 305 + pad, 0, 335 + pad))
 	_box.add_child(dots)
 	for i in Themes.all().size():
 		var d := Control.new()
@@ -109,7 +111,7 @@ func build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	main._anchor(_scroll, Vector4(0, 0, 1, 1), Vector4(30, 355, -30, -20))
+	main._anchor(_scroll, Vector4(0, 0, 1, 1), Vector4(30, 355 + pad, -30, -20))
 	_box.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 14)
@@ -120,7 +122,7 @@ func build() -> void:
 	_back = main._button("ui_button_back" if has_back else "ui_button_next", "<", 120)
 	if _back is TextureRect and not has_back:
 		(_back as TextureRect).flip_h = true
-	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40, 150, 160))
+	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40 + pad, 150, 160 + pad))
 	add_child(_back)
 	_big = Control.new()
 	_big.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -143,8 +145,9 @@ func open(map_id: String) -> void:
 
 
 func _go(step: int) -> void:
+	# Goes round: right on the last map brings the first, left on the first the last
 	var n := Themes.all().size()
-	var to := clampi(page + step, 0, n - 1)
+	var to := posmod(page + step, n)
 	if to == page:
 		return
 	page = to
@@ -166,8 +169,6 @@ func _fill() -> void:
 	_count.text = "%d / %d" % [done, all.size()]
 	if _stamp:
 		_stamp.visible = done >= all.size()
-	_prev.modulate.a = 0.35 if page == 0 else 1.0
-	_next.modulate.a = 0.35 if page == Themes.all().size() - 1 else 1.0
 	for i in _dots.size():
 		_dots[i].set_meta("on", i == page)
 		_dots[i].queue_redraw()
@@ -212,9 +213,7 @@ func _prefetch_pages() -> void:
 	var ids := []
 	var maps := Themes.all()
 	for p in [page, page + 1, page - 1]:
-		if p < 0 or p >= maps.size():
-			continue
-		var map_id := String(maps[p]["id"])
+		var map_id := String(maps[posmod(p, maps.size())]["id"])
 		ids.append("card_bg_" + map_id)
 		for e in Album.of_map(map_id):
 			var id := String(e["id"])

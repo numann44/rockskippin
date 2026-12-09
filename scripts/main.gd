@@ -854,6 +854,22 @@ func _build_world() -> void:
 
 # ----------------------------------------------------------------- HUD helpers
 
+## How far the top row of the WORLDS and album screens (back button, title, gold) sits below the
+## screen's top edge, on top of their old spot (user, 2026-12-09: it was almost at the edge). Phones
+## with a camera cutout get the cutout's height on top, so nothing hides under it.
+const TOP_PAD := 70.0
+
+
+## TOP_PAD plus the camera cutout / status bar inset of this phone, in screen units
+func top_pad() -> float:
+	var win := DisplayServer.window_get_size()
+	var inset := 0.0
+	if win.y > 0:
+		var safe := DisplayServer.get_display_safe_area()
+		inset = maxf(float(safe.position.y), 0.0) * get_viewport().get_visible_rect().size.y / float(win.y)
+	return TOP_PAD + minf(inset, 160.0)
+
+
 func _anchor(c: Control, anchors: Vector4, offsets: Vector4) -> void:
 	c.anchor_left = anchors.x
 	c.anchor_top = anchors.y
@@ -1648,7 +1664,8 @@ func _build_maps() -> void:
 	map_back = _button("ui_button_back" if has_back else "ui_button_next", "<", 130)
 	if map_back is TextureRect and not has_back:
 		(map_back as TextureRect).flip_h = true
-	_anchor(map_back, Vector4(0, 0, 0, 0), Vector4(45, 40, 175, 170))
+	var pad := top_pad()
+	_anchor(map_back, Vector4(0, 0, 0, 0), Vector4(45, 40 + pad, 175, 170 + pad))
 	maps_root.add_child(map_back)
 	map_scroll = float(theme_index)
 	_layout_maps()
@@ -2149,8 +2166,6 @@ func _refresh_maps() -> void:
 		next_l.text = "NEXT %d" % goal if own and goal > 0 else ""
 		# Without the stars line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
-	map_prev.modulate.a = 0.35 if theme_index == 0 else 1.0
-	map_next.modulate.a = 0.35 if theme_index == maps.size() - 1 else 1.0
 	var own_here := is_map_owned(theme_cfg)
 	map_play.visible = own_here
 	map_buy.visible = not own_here
@@ -2184,8 +2199,14 @@ func _open_maps(step: int) -> void:
 
 
 ## Moves the row to a map card; the world behind switches to that map.
-func _map_go(index: int) -> void:
-	index = clampi(index, 0, Themes.all().size() - 1)
+## wrap: the arrows go round (right on the last map brings the first, left on the first the last);
+## the new card slides in from the side the arrow points to. Swipes stop at the ends.
+func _map_go(index: int, wrap := false) -> void:
+	var n := Themes.all().size()
+	if wrap and (index < 0 or index >= n):
+		index = posmod(index, n)
+		map_scroll = float(index) + (1.0 if index == n - 1 else -1.0)
+	index = clampi(index, 0, n - 1)
 	if index != theme_index:
 		_change_theme(index - theme_index)
 		_play("click", 1.15, -4.0)
@@ -2254,10 +2275,10 @@ func _maps_input(event: InputEvent) -> void:
 		_close_maps()
 	elif _hit(map_prev, pos):
 		_press(map_prev)
-		_map_go(theme_index - 1)
+		_map_go(theme_index - 1, true)
 	elif _hit(map_next, pos):
 		_press(map_next)
-		_map_go(theme_index + 1)
+		_map_go(theme_index + 1, true)
 	elif _hit(map_buy, pos):
 		_try_buy_map()
 	elif _hit(map_play, pos):
@@ -2425,6 +2446,10 @@ func _show_screen(which: String) -> void:
 	mastery_root.visible = which == "mastery"
 	hint_root.visible = which == "play"
 	gold_root.visible = which == "menu" or which == "maps" or which == "missions"
+	# On WORLDS the coin row comes down with the back button (the other screens keep their spot)
+	var gold_y := 56.0 + (top_pad() if which == "maps" else 0.0)
+	gold_root.offset_top = gold_y
+	gold_root.offset_bottom = gold_y + 90.0
 	if which == "menu":
 		_refresh_mastery_card()
 		_refresh_missions_day()
