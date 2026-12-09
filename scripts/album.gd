@@ -290,6 +290,7 @@ func passed(id: String, score: int) -> bool:
 	var is_new := not seen.has(id)
 	seen[id] = int(seen.get(id, 0)) + 1
 	if is_new:
+		unseen = true
 		first[id] = score
 		run_found.append(id)
 		var map_id := String(entry(id)["map"])
@@ -312,7 +313,12 @@ func reward_lines() -> Array:
 	return out
 
 
+## A creature was found since the album was last opened (the menu's album button shows a mark)
+var unseen := false
+
+
 func load_from(cf: ConfigFile) -> void:
+	unseen = bool(cf.get_value("album", "unseen", false))
 	seen = cf.get_value("album", "seen", {})
 	first = cf.get_value("album", "first", {})
 	pity = cf.get_value("album", "pity", {})
@@ -322,6 +328,7 @@ func load_from(cf: ConfigFile) -> void:
 
 
 func save_to(cf: ConfigFile) -> void:
+	cf.set_value("album", "unseen", unseen)
 	cf.set_value("album", "seen", seen)
 	cf.set_value("album", "first", first)
 	cf.set_value("album", "pity", pity)

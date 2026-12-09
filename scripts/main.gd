@@ -351,9 +351,12 @@ var mastery_root: Control
 var stone_card: Control
 var mastery_row: Control
 var btn_missions: Control
-## The player's rank on the menu: a small rank badge with the number on the missions button's corner
-var menu_rank: Control
-const MENU_RANK_BADGE := true
+## Notification marks on menu buttons (top right corner, same look): missions not finished today
+## (a red dot with the count) and new creatures not looked at yet in the album (a red dot, or NEW)
+var missions_mark: Control
+var album_mark: Control
+## "dot" or "new": how the album's mark looks
+var album_mark_style := "dot"
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
 var day_override := ""
 ## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
@@ -1555,29 +1558,15 @@ func _build_menu() -> void:
 	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(285, 1470, 435, 1620))
 	mbox.add_child(btn_help)
 
-	# Missions: the WORLDS button's mirror on the left of the map name, same size and height.
-	# Its rank badge (the title's own badge art with the number) sits on the button's top corner.
+	# Missions: the WORLDS button's mirror on the left of the map name, same size and height, with a
+	# red dot on its corner counting today's missions still open.
 	btn_missions = _icon_button("ui_button_missions", "missions", true)
 	btn_missions.custom_minimum_size = Vector2(110, 110)
 	btn_missions.pivot_offset = Vector2(55, 55)
 	_anchor(btn_missions, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 625, -325, 735))
 	mbox.add_child(btn_missions)
-	menu_rank = Control.new()
-	menu_rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(menu_rank, Vector4(0.5, 0, 0.5, 0), Vector4(-372, 572, -272, 672))
-	var rank_pic := TextureRect.new()
-	rank_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rank_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	rank_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rank_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu_rank.add_child(rank_pic)
-	var rank_num := _label(30, Color.WHITE)
-	rank_num.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu_rank.add_child(rank_num)
-	menu_rank.set_meta("pic", rank_pic)
-	menu_rank.set_meta("num", rank_num)
-	menu_rank.visible = MENU_RANK_BADGE
-	mbox.add_child(menu_rank)
+	missions_mark = _notice_mark(btn_missions)
+	album_mark = _notice_mark(btn_album)
 
 
 # ================================================================= map cards
@@ -1826,13 +1815,7 @@ func _mission_ctx() -> Dictionary:
 func _refresh_missions_day() -> void:
 	if missions.ensure_day(_today(), _mission_ctx()):
 		_save()
-	if menu_rank:
-		var r: int = missions.rank()
-		var num: Label = menu_rank.get_meta("num")
-		num.text = str(r)
-		num.add_theme_font_size_override("font_size", 30 if r < 100 else 23)
-		var title_id: String = MissionsScript.title_for(r).to_lower().replace(" ", "_")
-		(menu_rank.get_meta("pic") as TextureRect).texture = Art.tex("missions_rank_" + title_id)
+	_refresh_menu_marks()
 
 
 func _open_missions() -> void:
@@ -1911,6 +1894,10 @@ func _mission_lines(lines: Array) -> Array:
 
 
 func _open_album() -> void:
+	if album.unseen:
+		album.unseen = false
+		_save()
+	_refresh_menu_marks()
 	album_root.open(String(theme_cfg["id"]))
 	_show_screen("album")
 
@@ -2646,6 +2633,71 @@ func _count_gold(duration: float) -> void:
 	gold_tween.tween_callback(func() -> void: gold_label.text = str(gold))
 
 
+## A small notification mark on a menu button's top right corner: a red dot with a white number,
+## a plain red dot, or the word NEW on a red pill. Placeholder look until its art arrives
+## (ui_notice_dot). Text is set with _set_mark.
+func _notice_mark(button: Control) -> Control:
+	var m := Control.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.size = Vector2(58, 58)
+	m.position = Vector2(button.size.x - 36, -22)
+	m.set_meta("text", "")
+	m.draw.connect(func() -> void:
+		var t := String(m.get_meta("text"))
+		var w := m.size.x
+		var h := m.size.y
+		var r := h / 2.0
+		var pill := Rect2(Vector2.ZERO, Vector2(w, h))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#e63946")
+		sb.border_color = TEXT_DARK
+		sb.set_border_width_all(5)
+		sb.set_corner_radius_all(int(r))
+		m.draw_style_box(sb, pill)
+		# a soft shine like the other buttons
+		m.draw_circle(Vector2(r * 0.7, r * 0.62), r * 0.18, Color(1, 1, 1, 0.45)))
+	var l := _label(34, Color.WHITE, false)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.offset_bottom = -2
+	m.add_child(l)
+	m.set_meta("label", l)
+	m.visible = false
+	button.add_child(m)
+	return m
+
+
+## Shows a mark with "" (plain dot), a number or "NEW"; hides it with null
+func _set_mark(m: Control, text) -> void:
+	if m == null:
+		return
+	m.visible = text != null
+	if text == null:
+		return
+	var t := str(text)
+	m.set_meta("text", t)
+	(m.get_meta("label") as Label).text = t
+	var big := t.length() > 1
+	m.size = Vector2(96, 54) if big else (Vector2(58, 58) if t != "" else Vector2(44, 44))
+	var button := m.get_parent() as Control
+	var bw := button.custom_minimum_size.x if button.size.x <= 0.0 else button.size.x
+	m.position = Vector2(bw - m.size.x * 0.62, -m.size.y * 0.38)
+	(m.get_meta("label") as Label).add_theme_font_size_override("font_size", 30 if big else 34)
+	m.queue_redraw()
+
+
+## The menu's marks: open missions today (count) and unseen new creatures in the album
+func _refresh_menu_marks() -> void:
+	var open := 0
+	for mi in missions.list:
+		if not bool(mi["done"]):
+			open += 1
+	_set_mark(missions_mark, open if open > 0 else null)
+	if album.unseen:
+		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
+	else:
+		_set_mark(album_mark, null)
+
+
 ## Shrinks a one-line label's font until its text fits the width
 func _fit_label(l: Label, w: float, base: int) -> void:
 	var font := l.get_theme_font("font")
@@ -2870,7 +2922,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _hit(btn_maps, pos):
 					_press(btn_maps)
 					_open_maps(0)
-				elif _hit(btn_missions, pos) or _hit(menu_rank, pos):
+				elif _hit(btn_missions, pos) or _hit(missions_mark, pos):
 					_press(btn_missions)
 					_play("click")
 					_open_missions()
