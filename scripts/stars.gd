@@ -7,14 +7,14 @@ extends RefCounted
 
 ## map id -> score goals for star 1, 2, 3 and the one-time gold for each star
 const MAPS := {
-	"lake_morning": {"goals": [65, 390, 1500], "gold": [24, 48, 96]},
-	"tropical_beach": {"goals": [80, 460, 1700], "gold": [24, 48, 96]},
-	"swamp": {"goals": [195, 720, 2000], "gold": [36, 72, 144]},
-	"frozen_lake": {"goals": [235, 850, 2200], "gold": [36, 72, 144]},
-	"candy_land": {"goals": [260, 980, 2500], "gold": [48, 96, 192]},
-	"chocolate_factory": {"goals": [300, 1100, 2800], "gold": [48, 96, 192]},
-	"lava_volcano": {"goals": [340, 1240, 3000], "gold": [60, 120, 240]},
-	"space": {"goals": [390, 1430, 3300], "gold": [60, 120, 240]},
+	"lake_morning": {"goals": [250, 1800, 3500], "gold": [24, 48, 96]},
+	"tropical_beach": {"goals": [300, 2000, 3700], "gold": [24, 48, 96]},
+	"swamp": {"goals": [900, 2400, 3900], "gold": [36, 72, 144]},
+	"frozen_lake": {"goals": [1100, 2600, 4200], "gold": [36, 72, 144]},
+	"candy_land": {"goals": [1300, 2800, 4400], "gold": [48, 96, 192]},
+	"chocolate_factory": {"goals": [1400, 3000, 4500], "gold": [48, 96, 192]},
+	"lava_volcano": {"goals": [1500, 3200, 4800], "gold": [60, 120, 240]},
+	"space": {"goals": [1600, 3400, 5000], "gold": [60, 120, 240]},
 }
 
 

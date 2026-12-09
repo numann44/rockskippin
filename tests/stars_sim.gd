@@ -12,7 +12,7 @@ extends "res://tests/gold_sim.gd"
 ## The player is assumed to keep playing a map once they have it (runs after the unlock count for it).
 ## Star gold is added to the economy, so the unlock runs printed include it.
 ##
-## Run:  godot --headless --path . -s tests/stars_sim.gd -- [--players=150] [--runs=900] [--seed=1]
+## Run:  godot --headless --path . -s tests/stars_sim.gd -- [--players=150] [--runs=900] [--seed=1] [--dump=scores.json]
 
 const Stars := preload("res://scripts/stars.gd")
 const WINDOWS := [3, 10, 30, 100, 300]
@@ -26,7 +26,11 @@ func _init() -> void:
 	var players := 150
 	var runs := 900
 	var seed := 1
+	var dump := ""
+	var dumped := {}
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dump="):
+			dump = a.get_slice("=", 1)
 		if a.begins_with("--players="):
 			players = int(a.get_slice("=", 1))
 		elif a.begins_with("--runs="):
@@ -91,6 +95,7 @@ func _init() -> void:
 					after[mid].append(s)
 				else:
 					after[mid].append([])
+		dumped[kind] = after
 		print("== %s (%d players x %d runs), star gold = %.0f%% of all gold" % [kind, players, runs, 100.0 * star_gold_tot / maxf(1.0, all_gold)])
 		for m in maps:
 			var mid: String = m["id"]
@@ -143,4 +148,8 @@ func _init() -> void:
 				ok.sort()
 				sl += "  | earned by %3d%% of those there, median %s runs" % [roundi(100.0 * ok.size() / maxf(1.0, got)), str(ok[ok.size() / 2]) if ok.size() > 0 else "-"]
 				print(sl)
+	# --dump=file.json: every player's run scores after each map's unlock, per player type, for tuning
+	if dump != "":
+		var f := FileAccess.open(dump, FileAccess.WRITE)
+		f.store_string(JSON.stringify(dumped))
 	quit()
