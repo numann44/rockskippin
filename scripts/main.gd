@@ -857,7 +857,7 @@ func _build_world() -> void:
 ## How far the top row of the WORLDS and album screens (back button, title, gold) sits below the
 ## screen's top edge, on top of their old spot (user, 2026-12-09: it was almost at the edge). Phones
 ## with a camera cutout get the cutout's height on top, so nothing hides under it.
-const TOP_PAD := 70.0
+const TOP_PAD := 130.0
 
 
 ## TOP_PAD plus the camera cutout / status bar inset of this phone, in screen units
