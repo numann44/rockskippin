@@ -114,7 +114,8 @@ func build() -> void:
 	_back = main._button("ui_button_back" if has_back else "ui_button_next", "<", 120)
 	if _back is TextureRect and not has_back:
 		(_back as TextureRect).flip_h = true
-	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40, 150, 160))
+	var pad: float = main.top_pad()
+	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40 + pad, 150, 160 + pad))
 	add_child(_back)
 
 

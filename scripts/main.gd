@@ -859,7 +859,7 @@ func _build_world() -> void:
 
 # ----------------------------------------------------------------- HUD helpers
 
-## How far the top row of the WORLDS and album screens (back button, title, gold) sits below the
+## How far the top row of the WORLDS, album, missions and mastery screens (back button, title, gold) sits below the
 ## screen's top edge, on top of their old spot (user, 2026-12-09: it was almost at the edge). Phones
 ## with a camera cutout get the cutout's height on top, so nothing hides under it.
 const TOP_PAD := 130.0
@@ -2463,8 +2463,8 @@ func _show_screen(which: String) -> void:
 	mastery_root.visible = which == "mastery"
 	hint_root.visible = which == "play"
 	gold_root.visible = which == "menu" or which == "maps" or which == "missions"
-	# On WORLDS the coin row comes down with the back button (the other screens keep their spot)
-	var gold_y := 56.0 + (top_pad() if which == "maps" else 0.0)
+	# On WORLDS and missions the coin row comes down with the back button (the menu keeps its spot)
+	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" else 0.0)
 	gold_root.offset_top = gold_y
 	gold_root.offset_bottom = gold_y + 90.0
 	if which == "menu":
@@ -2669,19 +2669,27 @@ func _count_gold(duration: float) -> void:
 
 ## A small notification mark on a menu button's top right corner: a red dot with a white number,
 ## a plain red dot, or the word NEW on a red pill. Placeholder look until its art arrives
-## (ui_notice_dot). Text is set with _set_mark.
+## (ui_badge_dot: a round red dot, used for the plain dot and a one-digit count; the wide NEW pill
+## stays drawn). Text is set with _set_mark.
 func _notice_mark(button: Control) -> Control:
 	var m := Control.new()
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.size = Vector2(58, 58)
 	m.position = Vector2(button.size.x - 36, -22)
 	m.set_meta("text", "")
+	# Loaded here, not inside the draw call (a first load while drawing can show up blank)
+	var dot_tex := Art.tex("ui_badge_dot")
 	m.draw.connect(func() -> void:
 		var t := String(m.get_meta("text"))
 		var w := m.size.x
 		var h := m.size.y
 		var r := h / 2.0
 		var pill := Rect2(Vector2.ZERO, Vector2(w, h))
+		if dot_tex and absf(w - h) < 1.0:
+			# The art has a little transparent margin (6 of 128 px): grow it so the dot fills the mark
+			var g := w * 6.0 / 116.0
+			m.draw_texture_rect(dot_tex, pill.grow(g), false)
+			return
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color("#e63946")
 		sb.border_color = TEXT_DARK
