@@ -24,6 +24,9 @@ var throwable_perfects := {}
 ## throwable id -> highest mastery level already paid (scripts/mastery.gd). PERFECTs counted before
 ## mastery existed pay their levels on the next run with that throwable.
 var mastery_paid := {}
+## throwable id -> the mastery look the player picked on the mastery screen (0 = base look). Absent
+## means the newest unlocked look; reaching a new level clears the pick so the new look shows.
+var mastery_look := {}
 
 ## The run in progress: its map, stars it started with, stars its score has reached so far
 var run_map := ""
@@ -43,6 +46,22 @@ func next_goal(map_id: String) -> int:
 ## Mastery level of a throwable (0-5)
 func mastery_level(thr_id: String) -> int:
 	return Mastery.level(int(throwable_perfects.get(thr_id, 0)))
+
+
+## The mastery level whose look the throwable shows: the player's pick, else its current level
+func look_level(thr_id: String) -> int:
+	var lv := mastery_level(thr_id)
+	if mastery_look.has(thr_id):
+		return clampi(int(mastery_look[thr_id]), 0, lv)
+	return lv
+
+
+## Pick the look of level n (0 = base) for a throwable; picking the current level clears the pick
+func pick_look(thr_id: String, n: int) -> void:
+	if n >= mastery_level(thr_id):
+		mastery_look.erase(thr_id)
+	else:
+		mastery_look[thr_id] = maxi(0, n)
 
 
 func start_run(map_id: String) -> void:
@@ -92,6 +111,7 @@ func end_run(summary: Dictionary, keep: bool) -> Array:
 				"icons": [Mastery.art_id(thr_id, lv)]})
 			if keep:
 				mastery_paid[thr_id] = lv
+				mastery_look.erase(thr_id)
 	if keep:
 		if reached > had:
 			stars[mid] = reached
@@ -118,6 +138,7 @@ func load_from(cf: ConfigFile) -> void:
 	map_runs = cf.get_value(SECTION, "map_runs", {})
 	throwable_perfects = cf.get_value(SECTION, "throwable_perfects", {})
 	mastery_paid = cf.get_value(SECTION, "mastery_paid", {})
+	mastery_look = cf.get_value(SECTION, "mastery_look", {})
 
 
 func save_to(cf: ConfigFile) -> void:
@@ -126,3 +147,4 @@ func save_to(cf: ConfigFile) -> void:
 	cf.set_value(SECTION, "map_runs", map_runs)
 	cf.set_value(SECTION, "throwable_perfects", throwable_perfects)
 	cf.set_value(SECTION, "mastery_paid", mastery_paid)
+	cf.set_value(SECTION, "mastery_look", mastery_look)
