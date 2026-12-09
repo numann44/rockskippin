@@ -5,6 +5,10 @@ extends Control
 ## looks show in colour, the next one half revealed, the ones after it as dark silhouettes; the
 ## MASTER stop is the big one at the end. Arrows switch throwables. Opens from the menu stone card.
 ##
+## The road starts with the base look. Tapping any unlocked stop (base included) picks that look for
+## the throwable: it is saved (progress.mastery_look) and drawn everywhere the throwable is drawn.
+## The picked stop wears a check mark (missions_check). Looks only: levels and gold do not change.
+##
 ## Art (all optional, plain placeholders until it arrives):
 ##   ui_mastery_panel (920x1160 panel behind it all), ui_mastery_stop (level stop frame, square),
 ##   ui_mastery_stop_master (the MASTER stop frame, square), ui_mastery_bar_frame / ui_mastery_bar_fill
@@ -24,8 +28,9 @@ const GOLD_TEXT := Color("#c98a12")
 const TEAL := Color("#5bb8b0")
 const NEXT_TINT := Color(0.42, 0.36, 0.5, 1.0)
 const LOCK_TINT := Color(0.17, 0.13, 0.22, 0.92)
-## Stops: four small ones on a row, MASTER big under them in the middle
-const STOP := 190.0
+## Stops: the base look and levels 1-4 on a row, MASTER big under them in the middle
+const STOP := 165.0
+const GAP := 30.0
 const STOP_MASTER := 300.0
 
 var main: Node
@@ -70,7 +75,7 @@ func build() -> void:
 	else:
 		_box.add_child(_panel(panel_r, Color(CREAM, 0.96), INK, 7, 48))
 	_name = main._label(56, PANEL_TEXT, false)
-	_name.position = Vector2(80, 210)
+	_name.position = Vector2(80, 228)
 	_name.size = Vector2(920, 80)
 	_box.add_child(_name)
 	_big = TextureRect.new()
@@ -140,7 +145,7 @@ func refresh() -> void:
 	var lv := Mastery.level(per)
 	var own: bool = main.is_owned(t)
 	_name.text = String(t["name"])
-	_big.texture = Art.tex(Mastery.art_id(tid, lv))
+	_big.texture = Art.tex(Mastery.art_id(tid, main.progress.look_level(tid) if own else lv))
 	_big.self_modulate = Color.WHITE if own else LOCK_TINT
 	_title.text = Mastery.title(lv) if lv > 0 else "NEW"
 	if lv >= Mastery.MAX:
@@ -153,12 +158,12 @@ func refresh() -> void:
 	_fill_stops(tid, lv, own)
 
 
+## Stop n: 0 is the base look, 1-4 the levels, 5 MASTER (in _stops coordinates)
 func _stop_rect(n: int) -> Rect2:
 	if n >= Mastery.MAX:
 		return Rect2(540 - STOP_MASTER / 2.0, 370, STOP_MASTER, STOP_MASTER)
-	var gap := 40.0
-	var w := 4 * STOP + 3 * gap
-	return Rect2((1080 - w) / 2.0 + (n - 1) * (STOP + gap), 20, STOP, STOP)
+	var w := 5 * STOP + 4 * GAP
+	return Rect2((1080 - w) / 2.0 + n * (STOP + GAP), 20, STOP, STOP)
 
 
 func _fill_stops(tid: String, lv: int, own: bool) -> void:
@@ -167,7 +172,8 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		c.queue_free()
 	_stops.set_meta("lv", lv)
 	_stops.queue_redraw()
-	for n in range(1, Mastery.MAX + 1):
+	var picked: int = main.progress.look_level(tid) if own else -1
+	for n in range(0, Mastery.MAX + 1):
 		var r := _stop_rect(n)
 		var master := n >= Mastery.MAX
 		var reached := own and n <= lv
@@ -182,6 +188,8 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		if not reached:
 			pic.self_modulate = NEXT_TINT if (own and n == lv + 1) else LOCK_TINT
 		_stops.add_child(pic)
+		if n == picked:
+			_stops.add_child(_check(r))
 		if not reached and not (own and n == lv + 1):
 			var q: Label = main._label(int(r.size.x * 0.32), Color(1, 1, 1, 0.9))
 			q.text = "?"
@@ -190,10 +198,12 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 			_stops.add_child(q)
 		# Level caption on the frame, the PERFECTs it needs and its gold under it
 		var cap: Label = main._label(44 if master else 34, Color.WHITE)
-		cap.text = "MASTER" if master else str(n)
+		cap.text = "MASTER" if master else ("BASE" if n == 0 else str(n))
 		cap.position = Vector2(r.position.x - 40, r.position.y - (40 if master else 30))
 		cap.size = Vector2(r.size.x + 80, 56)
 		_stops.add_child(cap)
+		if n == 0:
+			continue
 		var need: Label = main._label(30, Color(1, 1, 1, 0.85))
 		need.text = "%d PERFECT" % int(Mastery.LEVELS[n - 1])
 		need.position = Vector2(r.position.x - 40, r.end.y + 4)
@@ -218,12 +228,12 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 func _draw_road() -> void:
 	var lv := int(_stops.get_meta("lv", 0))
 	var pts := []
-	for n in range(1, Mastery.MAX + 1):
+	for n in range(0, Mastery.MAX + 1):
 		pts.append(_stop_rect(n).get_center())
 	for i in range(pts.size() - 1):
 		var a: Vector2 = pts[i]
 		var b: Vector2 = pts[i + 1]
-		var done := i + 2 <= lv
+		var done := i + 1 <= lv
 		var col := Color("#ffd166") if done else Color(1, 1, 1, 0.45)
 		if i == pts.size() - 2:
 			# From stop 4 round the right side down to MASTER
@@ -249,6 +259,9 @@ func _dots(a: Vector2, b: Vector2, col: Color, solid: bool) -> void:
 func _draw_bar(c: Control) -> void:
 	var r := Rect2(Vector2.ZERO, c.size)
 	var frac := float(c.get_meta("frac", 0.0))
+	# Keep the drawn textures alive past this call (freed right after drawing they render white)
+	if not c.has_meta("keep"):
+		c.set_meta("keep", [Art.tex("ui_mastery_bar_frame"), Art.tex("ui_mastery_bar_fill")])
 	var frame := Art.tex("ui_mastery_bar_frame")
 	var fill := Art.tex("ui_mastery_bar_fill")
 	if frame:
@@ -315,6 +328,49 @@ func _input(event: InputEvent) -> void:
 	elif _hit(_next, pos):
 		main._press(_next)
 		_step(1)
+	else:
+		_pick_at(pos)
+
+
+## A tap on an unlocked stop picks that look for the throwable
+func _pick_at(pos: Vector2) -> void:
+	var t := _thr()
+	if not main.is_owned(t):
+		return
+	var tid := String(t["id"])
+	var lv: int = main.progress.mastery_level(tid)
+	for n in range(0, lv + 1):
+		var r := _stop_rect(n)
+		var g := Rect2(_stops.get_global_transform() * r.position, r.size * _stops.get_global_transform().get_scale())
+		if not g.has_point(pos):
+			continue
+		if n == main.progress.look_level(tid):
+			return
+		main.progress.pick_look(tid, n)
+		main._save()
+		main._play("click")
+		refresh()
+		_big.scale = Vector2(0.8, 0.8)
+		create_tween().tween_property(_big, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		return
+
+
+## The check mark on the picked stop, on its top right corner
+func _check(r: Rect2) -> Control:
+	var d := r.size.x * 0.36
+	var cr := Rect2(r.end.x - d * 0.75, r.position.y - d * 0.25, d, d)
+	var tex := Art.tex("missions_check")
+	if tex:
+		return _tex_rect_fit(tex, cr)
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.position = cr.position
+	c.size = cr.size
+	c.draw.connect(func() -> void:
+		c.draw_circle(cr.size / 2.0, d / 2.0, INK)
+		c.draw_circle(cr.size / 2.0, d / 2.0 - 5.0, Color("#57cc99"))
+		c.draw_polyline(PackedVector2Array([Vector2(d * 0.28, d * 0.52), Vector2(d * 0.44, d * 0.68), Vector2(d * 0.74, d * 0.34)]), Color.WHITE, 7.0, true))
+	return c
 
 
 func _step(d: int) -> void:
