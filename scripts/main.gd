@@ -1698,6 +1698,10 @@ func _build_mastery() -> void:
 	mastery_root.build()
 	mastery_root.closed.connect(func() -> void:
 		_play("click")
+		# A look picked on the mastery screen shows on the waiting stone and its ghost at once
+		if stone and stone.art_id != _look(String(thr["id"])):
+			_setup_look(stone, thr)
+		_refresh_ghost()
 		_show_screen("menu"))
 
 
@@ -1722,6 +1726,11 @@ func _draw_mastery_row() -> void:
 	var c := mastery_row
 	var lv := int(c.get_meta("lv"))
 	var w := c.size.x
+	# Textures drawn here must outlive this call (a texture freed right after its draw call renders
+	# white), so the row keeps them
+	if not c.has_meta("keep"):
+		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_pip_full", "ui_mastery_pip_empty",
+			"ui_mastery_bar_frame", "ui_mastery_bar_fill"].map(func(n: String) -> Texture2D: return Art.tex(n)))
 	if lv >= Mastery.MAX:
 		var badge := Art.tex("ui_mastery_master_badge")
 		var r := Rect2(w / 2.0 - 120, 0, 240, 62)
@@ -2559,7 +2568,7 @@ func _change_throwable(step: int) -> void:
 
 ## The picture id of a throwable's current look (its mastery level, scripts/mastery.gd)
 func _look(tid: String) -> String:
-	return Mastery.art_id(tid, progress.mastery_level(tid))
+	return Mastery.art_id(tid, progress.look_level(tid))
 
 
 func _setup_look(s: Node, cfg: Dictionary) -> void:
