@@ -2709,6 +2709,9 @@ func _load_save() -> void:
 	album.rng.randomize()
 	album.load_from(cf)
 	progress.load_from(cf)
+	# Stars follow the current score goals: a star the map's record no longer reaches is empty again
+	for mid in progress.stars.keys():
+		progress.stars[mid] = mini(int(progress.stars[mid]), Stars.earned(String(mid), int(map_best.get(mid, 0))))
 	missions.load_from(cf)
 	latency.load_from(cf)
 	if adaptive == null:
