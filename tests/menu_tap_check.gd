@@ -88,7 +88,9 @@ func _process(_delta: float) -> bool:
 			_finger_tap(main.get("missions_root").get("_back"))
 		3:
 			_check(_screen() == "menu", "BACK on the missions closes them")
-			_finger_tap(main.get("menu_rank"))
+			# The rank badge on the button's corner (if shown) opens them too
+			var rb: Control = main.get("missions_mark")
+			_finger_tap(rb if rb.visible else main.get("btn_missions"))
 		4:
 			_check(_screen() == "missions", "tap on the rank opens the missions and they stay open")
 			_finger_tap(main.get("missions_root").get("_back"))

@@ -351,7 +351,12 @@ var mastery_root: Control
 var stone_card: Control
 var mastery_row: Control
 var btn_missions: Control
-var menu_rank: Label
+## Notification marks on menu buttons (top right corner, same look): missions not finished today
+## (a red dot with the count) and new creatures not looked at yet in the album (a red dot, or NEW)
+var missions_mark: Control
+var album_mark: Control
+## "dot" or "new": how the album's mark looks
+var album_mark_style := "dot"
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
 var day_override := ""
 ## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
@@ -1489,12 +1494,13 @@ func _build_menu() -> void:
 	btn_maps.pivot_offset = Vector2(55, 55)
 	_anchor(btn_maps, Vector4(0.5, 0, 0.5, 0), Vector4(325, 625, 435, 735))
 	mbox.add_child(btn_maps)
+	# (the "WORLD 1 / 8" caption is gone: the map name alone sits between MISSIONS and WORLDS)
 	theme_caption = _label(30, Color(1, 1, 1, 0.85))
-	_anchor(theme_caption, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
+	theme_caption.visible = false
 	mbox.add_child(theme_caption)
 	theme_label = _label(56, Color.WHITE)
-	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 645, 380, 735))
-	theme_label.pivot_offset = Vector2(380, 45)
+	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-305, 625, 305, 735))
+	theme_label.pivot_offset = Vector2(305, 55)
 	mbox.add_child(theme_label)
 	_refresh_theme_text()
 
@@ -1568,16 +1574,15 @@ func _build_menu() -> void:
 	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(285, 1470, 435, 1620))
 	mbox.add_child(btn_help)
 
-	# Missions: a button in the top left corner (the gold counter has the right one) and the rank next to it
+	# Missions: the WORLDS button's mirror on the left of the map name, same size and height, with a
+	# red dot on its corner counting today's missions still open.
 	btn_missions = _icon_button("ui_button_missions", "missions", true)
-	btn_missions.custom_minimum_size = Vector2(130, 130)
-	btn_missions.pivot_offset = Vector2(65, 65)
-	_anchor(btn_missions, Vector4(0, 0, 0, 0), Vector4(40, 36, 170, 166))
-	menu_root.add_child(btn_missions)
-	menu_rank = _label(44, Color.WHITE)
-	menu_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_anchor(menu_rank, Vector4(0, 0, 0, 0), Vector4(186, 66, 560, 136))
-	menu_root.add_child(menu_rank)
+	btn_missions.custom_minimum_size = Vector2(110, 110)
+	btn_missions.pivot_offset = Vector2(55, 55)
+	_anchor(btn_missions, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 625, -325, 735))
+	mbox.add_child(btn_missions)
+	missions_mark = _notice_mark(btn_missions)
+	album_mark = _notice_mark(btn_album)
 
 
 # ================================================================= map cards
@@ -1827,8 +1832,7 @@ func _mission_ctx() -> Dictionary:
 func _refresh_missions_day() -> void:
 	if missions.ensure_day(_today(), _mission_ctx()):
 		_save()
-	if menu_rank:
-		menu_rank.text = missions.rank_text()
+	_refresh_menu_marks()
 
 
 func _open_missions() -> void:
@@ -1907,6 +1911,10 @@ func _mission_lines(lines: Array) -> Array:
 
 
 func _open_album() -> void:
+	if album.unseen:
+		album.unseen = false
+		_save()
+	_refresh_menu_marks()
 	album_root.open(String(theme_cfg["id"]))
 	_show_screen("album")
 
@@ -2650,9 +2658,84 @@ func _count_gold(duration: float) -> void:
 	gold_tween.tween_callback(func() -> void: gold_label.text = str(gold))
 
 
+## A small notification mark on a menu button's top right corner: a red dot with a white number,
+## a plain red dot, or the word NEW on a red pill. Placeholder look until its art arrives
+## (ui_notice_dot). Text is set with _set_mark.
+func _notice_mark(button: Control) -> Control:
+	var m := Control.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.size = Vector2(58, 58)
+	m.position = Vector2(button.size.x - 36, -22)
+	m.set_meta("text", "")
+	m.draw.connect(func() -> void:
+		var t := String(m.get_meta("text"))
+		var w := m.size.x
+		var h := m.size.y
+		var r := h / 2.0
+		var pill := Rect2(Vector2.ZERO, Vector2(w, h))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#e63946")
+		sb.border_color = TEXT_DARK
+		sb.set_border_width_all(5)
+		sb.set_corner_radius_all(int(r))
+		m.draw_style_box(sb, pill)
+		# a soft shine like the other buttons
+		m.draw_circle(Vector2(r * 0.7, r * 0.62), r * 0.18, Color(1, 1, 1, 0.45)))
+	var l := _label(34, Color.WHITE, false)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.offset_bottom = -2
+	m.add_child(l)
+	m.set_meta("label", l)
+	m.visible = false
+	button.add_child(m)
+	return m
+
+
+## Shows a mark with "" (plain dot), a number or "NEW"; hides it with null
+func _set_mark(m: Control, text) -> void:
+	if m == null:
+		return
+	m.visible = text != null
+	if text == null:
+		return
+	var t := str(text)
+	m.set_meta("text", t)
+	(m.get_meta("label") as Label).text = t
+	var big := t.length() > 1
+	m.size = Vector2(96, 54) if big else (Vector2(58, 58) if t != "" else Vector2(44, 44))
+	var button := m.get_parent() as Control
+	var bw := button.custom_minimum_size.x if button.size.x <= 0.0 else button.size.x
+	m.position = Vector2(bw - m.size.x * 0.62, -m.size.y * 0.38)
+	(m.get_meta("label") as Label).add_theme_font_size_override("font_size", 30 if big else 34)
+	m.queue_redraw()
+
+
+## The menu's marks: open missions today (count) and unseen new creatures in the album
+func _refresh_menu_marks() -> void:
+	var open := 0
+	for mi in missions.list:
+		if not bool(mi["done"]):
+			open += 1
+	_set_mark(missions_mark, open if open > 0 else null)
+	if album.unseen:
+		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
+	else:
+		_set_mark(album_mark, null)
+
+
+## Shrinks a one-line label's font until its text fits the width
+func _fit_label(l: Label, w: float, base: int) -> void:
+	var font := l.get_theme_font("font")
+	var fs := base
+	while fs > 30 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)
+
+
 func _refresh_theme_text() -> void:
 	theme_caption.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
 	theme_label.text = String(theme_cfg["name"])
+	_fit_label(theme_label, 600.0, 56)
 
 
 ## Loads the art of the neighbouring backgrounds and throwables on a background thread,
@@ -2864,6 +2947,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _hit(btn_maps, pos):
 					_press(btn_maps)
 					_open_maps(0)
+				elif _hit(btn_missions, pos) or _hit(missions_mark, pos):
+					_press(btn_missions)
+					_play("click")
+					_open_missions()
 				elif _hit(theme_label, pos) or _hit(theme_caption, pos):
 					_play("click")
 					_open_maps(0)
@@ -2895,10 +2982,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(stone_card, pos) and is_owned(thr):
 					_press(stone_img)
 					_open_mastery()
-				elif _hit(btn_missions, pos) or _hit(menu_rank, pos):
-					_press(btn_missions)
-					_play("click")
-					_open_missions()
 			else:
 				_throw()
 		State.FLYING:
