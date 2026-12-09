@@ -351,7 +351,9 @@ var mastery_root: Control
 var stone_card: Control
 var mastery_row: Control
 var btn_missions: Control
-var menu_rank: Label
+## The player's rank on the menu: a small rank badge with the number on the missions button's corner
+var menu_rank: Control
+const MENU_RANK_BADGE := true
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
 var day_override := ""
 ## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
@@ -1473,12 +1475,13 @@ func _build_menu() -> void:
 	btn_maps.pivot_offset = Vector2(55, 55)
 	_anchor(btn_maps, Vector4(0.5, 0, 0.5, 0), Vector4(325, 625, 435, 735))
 	mbox.add_child(btn_maps)
+	# (the "WORLD 1 / 8" caption is gone: the map name alone sits between MISSIONS and WORLDS)
 	theme_caption = _label(30, Color(1, 1, 1, 0.85))
-	_anchor(theme_caption, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 612, 380, 652))
+	theme_caption.visible = false
 	mbox.add_child(theme_caption)
 	theme_label = _label(56, Color.WHITE)
-	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-380, 645, 380, 735))
-	theme_label.pivot_offset = Vector2(380, 45)
+	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-305, 625, 305, 735))
+	theme_label.pivot_offset = Vector2(305, 55)
 	mbox.add_child(theme_label)
 	_refresh_theme_text()
 
@@ -1552,16 +1555,29 @@ func _build_menu() -> void:
 	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(285, 1470, 435, 1620))
 	mbox.add_child(btn_help)
 
-	# Missions: a button in the top left corner (the gold counter has the right one) and the rank next to it
+	# Missions: the WORLDS button's mirror on the left of the map name, same size and height.
+	# Its rank badge (the title's own badge art with the number) sits on the button's top corner.
 	btn_missions = _icon_button("ui_button_missions", "missions", true)
-	btn_missions.custom_minimum_size = Vector2(130, 130)
-	btn_missions.pivot_offset = Vector2(65, 65)
-	_anchor(btn_missions, Vector4(0, 0, 0, 0), Vector4(40, 36, 170, 166))
-	menu_root.add_child(btn_missions)
-	menu_rank = _label(44, Color.WHITE)
-	menu_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_anchor(menu_rank, Vector4(0, 0, 0, 0), Vector4(186, 66, 560, 136))
-	menu_root.add_child(menu_rank)
+	btn_missions.custom_minimum_size = Vector2(110, 110)
+	btn_missions.pivot_offset = Vector2(55, 55)
+	_anchor(btn_missions, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 625, -325, 735))
+	mbox.add_child(btn_missions)
+	menu_rank = Control.new()
+	menu_rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(menu_rank, Vector4(0.5, 0, 0.5, 0), Vector4(-372, 572, -272, 672))
+	var rank_pic := TextureRect.new()
+	rank_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rank_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rank_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rank_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_rank.add_child(rank_pic)
+	var rank_num := _label(30, Color.WHITE)
+	rank_num.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_rank.add_child(rank_num)
+	menu_rank.set_meta("pic", rank_pic)
+	menu_rank.set_meta("num", rank_num)
+	menu_rank.visible = MENU_RANK_BADGE
+	mbox.add_child(menu_rank)
 
 
 # ================================================================= map cards
@@ -1811,7 +1827,12 @@ func _refresh_missions_day() -> void:
 	if missions.ensure_day(_today(), _mission_ctx()):
 		_save()
 	if menu_rank:
-		menu_rank.text = missions.rank_text()
+		var r: int = missions.rank()
+		var num: Label = menu_rank.get_meta("num")
+		num.text = str(r)
+		num.add_theme_font_size_override("font_size", 30 if r < 100 else 23)
+		var title_id: String = MissionsScript.title_for(r).to_lower().replace(" ", "_")
+		(menu_rank.get_meta("pic") as TextureRect).texture = Art.tex("missions_rank_" + title_id)
 
 
 func _open_missions() -> void:
@@ -2625,9 +2646,19 @@ func _count_gold(duration: float) -> void:
 	gold_tween.tween_callback(func() -> void: gold_label.text = str(gold))
 
 
+## Shrinks a one-line label's font until its text fits the width
+func _fit_label(l: Label, w: float, base: int) -> void:
+	var font := l.get_theme_font("font")
+	var fs := base
+	while fs > 30 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)
+
+
 func _refresh_theme_text() -> void:
 	theme_caption.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
 	theme_label.text = String(theme_cfg["name"])
+	_fit_label(theme_label, 600.0, 56)
 
 
 ## Loads the art of the neighbouring backgrounds and throwables on a background thread,
@@ -2839,6 +2870,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _hit(btn_maps, pos):
 					_press(btn_maps)
 					_open_maps(0)
+				elif _hit(btn_missions, pos) or _hit(menu_rank, pos):
+					_press(btn_missions)
+					_play("click")
+					_open_missions()
 				elif _hit(theme_label, pos) or _hit(theme_caption, pos):
 					_play("click")
 					_open_maps(0)
@@ -2870,10 +2905,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(stone_card, pos) and is_owned(thr):
 					_press(stone_img)
 					_open_mastery()
-				elif _hit(btn_missions, pos) or _hit(menu_rank, pos):
-					_press(btn_missions)
-					_play("click")
-					_open_missions()
 			else:
 				_throw()
 		State.FLYING:

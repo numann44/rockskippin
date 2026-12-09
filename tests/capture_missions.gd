@@ -14,6 +14,7 @@ var frames := 0
 var phase := 0
 var wait := 0
 var badge_i := 0
+var no_badge_done := false
 var keep_done := 0
 const RANKS := [1, 5, 10, 20, 35, 50, 75, 100]
 
@@ -95,7 +96,14 @@ func _process(_delta: float) -> bool:
 			wait = 30
 		3:
 			print("screen after close: ", main.get("screen"), "  auto again: ", main.get("missions").should_auto_open("2026-12-07"))
-			_snap("3_menu_rank")
+			if not no_badge_done:
+				_snap("3_menu_rank")
+				main.get("menu_rank").visible = false
+				no_badge_done = true
+				wait = 3
+				return false
+			_snap("3b_menu_no_badge")
+			main.get("menu_rank").visible = true
 			# In run: a mission close to done, so GOAL! shows early
 			var ms = main.get("missions")
 			_set_list(ms)
