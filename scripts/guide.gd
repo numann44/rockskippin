@@ -23,6 +23,9 @@ uniform vec2 box_size;
 uniform vec2 rect_size;
 uniform float radius = 60.0;
 uniform float dim = 0.62;
+// A soft darker patch behind the words (no edge, like a shadow) so they read over busy screens
+uniform vec2 text_c;
+uniform vec2 text_r = vec2(1.0, 1.0);
 float rbox(vec2 p, vec2 b, float r) {
 	vec2 q = abs(p) - b + vec2(r);
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -30,7 +33,9 @@ float rbox(vec2 p, vec2 b, float r) {
 void fragment() {
 	vec2 p = UV * rect_size;
 	float d = rbox(p - (box_pos + box_size * 0.5), box_size * 0.5, radius);
-	float a = smoothstep(-2.0, 22.0, d) * dim;
+	float hole = smoothstep(-2.0, 22.0, d);
+	float t = 1.0 - smoothstep(0.2, 1.0, length((p - text_c) / text_r));
+	float a = hole * max(dim, 0.85 * t);
 	COLOR = vec4(0.07, 0.05, 0.12, a * COLOR.a);
 }
 """
@@ -148,13 +153,17 @@ func _place() -> void:
 	mat.set_shader_parameter("rect_size", size)
 	# Words above the spotlight when it sits in the lower half, below it otherwise
 	var w := size.x - 80.0
-	var below := box.get_center().y < size.y * 0.45
+	# The side of the spotlight with more room
+	var below := size.y - box.end.y > box.position.y
 	var wh := 120.0
 	var lh := 64.0
 	var y := box.end.y + 24.0 if below else box.position.y - 24.0 - wh - lh
 	if words_y >= 0.0:
 		y = words_y - (wh + lh) / 2.0
 	y = clampf(y, 40.0, size.y - wh - lh - 40.0)
+	var tw := maxf(word.get_combined_minimum_size().x, line.get_combined_minimum_size().x)
+	mat.set_shader_parameter("text_c", Vector2(size.x / 2.0, y + (wh + lh) / 2.0))
+	mat.set_shader_parameter("text_r", Vector2(tw / 2.0 + 140.0, (wh + lh) / 2.0 + 50.0))
 	for pair in [[word, y, wh], [line, y + wh - 10.0, lh]]:
 		var l: Label = pair[0]
 		l.position = Vector2(40.0, pair[1])
@@ -162,8 +171,19 @@ func _place() -> void:
 		l.pivot_offset = l.size / 2.0
 
 
+## Takes every touch while a stage runs (the screens below read input in _input too, and this
+## overlay sits above them, so it sees the touch first): a press moves on, nothing reaches the screen
+func _input(event: InputEvent) -> void:
+	if not active:
+		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton or event is InputEventMouseMotion:
+		get_viewport().set_input_as_handled()
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and (event as InputEventScreenTouch).index == 0:
+			tap()
+
+
 func _process(delta: float) -> void:
-	if not active or target == null:
+	if not active or target == null or bool(steps[index].get("still", false)):
 		return
 	# A gentle pulse on the target (the spotlight itself stays put)
 	pulse_t += delta

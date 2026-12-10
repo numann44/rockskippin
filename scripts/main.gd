@@ -1926,12 +1926,65 @@ func _guide_steps(st: String) -> Array:
 				{"target": btn_album, "word": "ALBUM", "line": "every creature you meet"},
 				{"target": stone_card, "word": "MASTERY", "line": "PERFECTs evolve your stone"},
 			]
+		"screen_maps":
+			var card: Control = map_cards[clampi(map_selected, 0, map_cards.size() - 1)]
+			var buy_or_play: Control = map_buy if map_buy.is_visible_in_tree() else map_play
+			return [
+				{"target": card, "still": true, "word": "WORLDS", "line": "swipe to see them all"},
+				{"target": card.get_meta("stars_row"), "with": [card.get_meta("next")], "word": "STARS", "line": "hit these scores for gold"},
+				{"target": buy_or_play, "word": "UNLOCK" if buy_or_play == map_buy else "PLAY HERE",
+					"line": "new worlds cost gold" if buy_or_play == map_buy else "each world plays its own way"},
+			]
+		"screen_missions":
+			var ms: Control = missions_root
+			var cards: Array = ms.get("_cards")
+			var swap: Control = (ms.get("_swaps") as Array)[0]
+			return [
+				{"target": cards[0], "with": cards, "word": "MISSIONS", "line": "3 new ones every day"},
+				{"target": cards[0], "word": "COLLECT", "line": "finish one, collect its gold"},
+				{"target": swap, "word": "SWAP", "line": "first one each day is free"},
+				{"target": ms.get("_rank_badge"), "with": [ms.get("_rank"), ms.get("_rank_hint")], "word": "RANK", "line": "3 missions = next rank"},
+			]
+		"screen_album":
+			var al: Control = album_root
+			var list: Control = al.get("_list")
+			var first: Control = null
+			if list.get_child_count() > 1:
+				first = list.get_child(1) as Control
+			return [
+				{"target": first, "word": "ALBUM", "line": "creatures you met here"},
+				{"target": first, "word": "CARDS", "line": "tap one to see it up close"},
+				{"target": first, "word": "NEW", "line": "new finds stay marked till seen"},
+				{"target": al.get("_count"), "word": "RARE ONES", "line": "longer runs find rarer ones"},
+				{"target": al.get("_next"), "with": [al.get("_prev")], "word": "MAPS", "line": "every world has its own"},
+			]
+		"screen_mastery":
+			var mr: Control = mastery_root
+			return [
+				{"target": mr.get("_big"), "word": "MASTERY", "line": "PERFECTs level up this stone"},
+				{"target": mr.get("_bar"), "with": [mr.get("_bar_text")], "word": "NEXT LEVEL", "line": "PERFECTs still needed"},
+				{"target": mr.get("_stops"), "still": true, "word": "NEW LOOKS", "line": "each level changes it"},
+				{"target": mr.get("_stops"), "still": true, "word": "YOUR PICK", "line": "tap a reached look to use it"},
+			]
 	return []
+
+
+## The first time a screen opens, a few short steps explain it (once ever, saved as "screen_<name>")
+func _maybe_screen_guide(which: String) -> void:
+	var st := "screen_" + which
+	if demo or autoplay or guide.active or guide_seen.has(st):
+		return
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if screen != which or state != State.READY or guide.active or guide_seen.has(st):
+			return
+		guide.words_y = -1.0
+		guide.start(st, _guide_steps(st)))
 
 
 func _on_guide_finished(st: String) -> void:
 	guide_seen[st] = true
-	create_tween().tween_property(menu_logo, "modulate:a", 1.0, 0.3)
+	if st.begins_with("menu_"):
+		create_tween().tween_property(menu_logo, "modulate:a", 1.0, 0.3)
 	# The missions were just shown: they open by themselves from the next day on
 	if st == "menu_2":
 		missions.mark_auto_opened(_today())
@@ -2578,6 +2631,8 @@ func _show_screen(which: String) -> void:
 		_refresh_missions_day()
 		_maybe_start_guide()
 		_maybe_auto_open_missions.call_deferred()
+	elif which in ["maps", "missions", "album", "mastery"]:
+		_maybe_screen_guide(which)
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -2960,7 +3015,7 @@ func _load_save() -> void:
 		skill.load_from(cf, int(adaptive.d["total_runs"]), rates)
 	# Saves from before the guide with a few runs behind them have nothing left to learn
 	if not cf.has_section("guide") and first_game_done and int(progress.totals.get("runs", 0)) >= 3:
-		for k in GUIDE_STAGES.keys() + TEACH_LINES.keys():
+		for k in GUIDE_STAGES.keys() + TEACH_LINES.keys() + ["screen_maps", "screen_missions", "screen_album", "screen_mastery"]:
 			guide_seen[k] = true
 
 
@@ -3048,8 +3103,6 @@ func _hit(c: Control, pos: Vector2) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if guide.active:
-		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and (event as InputEventScreenTouch).index == 0:
-			guide.tap()
 		return
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
