@@ -12,9 +12,11 @@ extends RefCounted
 ## throwable or map the player does not own, never for a mechanic they have not met yet, never for
 ## the same template as the day before, and never for something that hurts a record run.
 ##
-## Finishing a mission pays its gold at the end of that run (game over card), finishing all 3 in a
-## day pays a bonus, and every MISSIONS_PER_RANK finished missions raise the rank by 1 (with gold).
-## Unfinished missions are replaced at the next day's refresh. The first swap of the day is free,
+## A finished mission's gold waits on the missions screen until the player taps COLLECT (the menu's
+## MISSIONS button shows a red mark meanwhile); finishing all 3 in a day adds a bonus, collected the
+## same way. The rank counts collected missions: every MISSIONS_PER_RANK raise it by 1, and the rank
+## gold comes with the COLLECT tap that reaches it. Rewards left uncollected at the next day's refresh
+## are paid then (auto_granted), so nothing is lost. Unfinished missions are replaced at the refresh. The first swap of the day is free,
 ## later ones cost SWAP_PRICES.
 ##
 ## Every tuning number lives at the top of this file. Shared by the game (main.gd), the missions
@@ -101,8 +103,10 @@ var history := []
 var auto_opened := ""
 ## Per-save salt, so two players do not get the same missions on the same day
 var salt := 0
-## Whether all 3 of today's missions were done (bonus paid once)
+## Whether today's all-3 bonus was collected
 var all_paid := false
+## Gold of rewards that were still waiting when the day refreshed (the game adds it, then zeroes it)
+var auto_granted := 0
 
 ## Live run: map, throwable, and the missions this run finished (indices into list)
 var run_map := ""
@@ -127,6 +131,12 @@ func ensure_day(date: String, ctx: Dictionary) -> bool:
 		var r := RandomNumberGenerator.new()
 		r.randomize()
 		salt = r.randi_range(1, 1 << 30)
+	# Rewards still waiting from the old day are paid now, nothing is lost
+	for i in list.size():
+		if can_collect(i):
+			auto_granted += int(collect(i)["gold"])
+	if can_collect_bonus():
+		auto_granted += collect_bonus()
 	prev_ids = []
 	for m in list:
 		prev_ids.append(String(m["tpl"]))
@@ -384,22 +394,16 @@ func end_run(stats: Dictionary, keep: bool) -> Array:
 	if not keep or run_map == "":
 		run_map = ""
 		return out
-	var old_rank := rank()
 	for i in list.size():
 		var m: Dictionary = list[i]
 		if bool(m["done"]) or not _applies(m):
 			continue
 		m["have"] = _value(m, stats)
 		if int(m["have"]) >= int(m["target"]):
+			# Done: its gold waits for COLLECT on the missions screen
 			m["done"] = true
-			m["paid"] = true
-			done_total += 1
-			out.append({"label": "GOAL", "count": 0, "gold": gold_of(m), "text": text(m)})
-	if not all_paid and all_done():
-		all_paid = true
-		out.append({"label": "ALL GOALS", "count": 0, "gold": ALL_DONE_BONUS})
-	for r in range(old_rank + 1, rank() + 1):
-		out.append({"label": "RANK UP", "count": 0, "gold": rank_gold(r), "text": rank_text()})
+			m["paid"] = false
+			out.append({"label": "GOAL", "count": 0, "gold": 0, "text": text(m)})
 	var h := {}
 	for k in ["meters", "score", "perfects", "streak", "flights", "rush_clears"]:
 		h[k] = int(stats.get(k, 0))
@@ -409,6 +413,49 @@ func end_run(stats: Dictionary, keep: bool) -> Array:
 	run_map = ""
 	run_done = []
 	return out
+
+
+# ------------------------------------------------------------------ collect
+
+func can_collect(i: int) -> bool:
+	return i >= 0 and i < list.size() and bool(list[i]["done"]) and not bool(list[i].get("paid", false))
+
+
+## Collects mission i: its gold, plus the rank gold if this raises the rank.
+## Returns {"gold": total, "rank_up": new rank or 0}.
+func collect(i: int) -> Dictionary:
+	if not can_collect(i):
+		return {"gold": 0, "rank_up": 0}
+	var m: Dictionary = list[i]
+	m["paid"] = true
+	var old_rank := rank()
+	done_total += 1
+	var g := gold_of(m)
+	var up := 0
+	for r in range(old_rank + 1, rank() + 1):
+		g += rank_gold(r)
+		up = r
+	return {"gold": g, "rank_up": up}
+
+
+func can_collect_bonus() -> bool:
+	return all_done() and not all_paid
+
+
+func collect_bonus() -> int:
+	if not can_collect_bonus():
+		return 0
+	all_paid = true
+	return ALL_DONE_BONUS
+
+
+## Rewards waiting for COLLECT (missions and the all-3 bonus)
+func to_collect() -> int:
+	var n := 0
+	for i in list.size():
+		if can_collect(i):
+			n += 1
+	return n + (1 if can_collect_bonus() else 0)
 
 
 func all_done() -> bool:
