@@ -4076,10 +4076,8 @@ func _sink(msg: String) -> void:
 	trail_tw.tween_property(trail, "modulate:a", 0.0, 0.1)
 	trail_tw.tween_callback(trail.clear_points)
 	var at := Vector2(stone.position.x, WATER_Y)
-	_splash(at, 1.4 * float(feel["splash"]) * float(feel["sink_splash"]), 0.0, float(feel["drops"]))
-	_ripple(at, 1.3 * float(feel["ripple"]), int(feel["rings"]) + 1, bool(feel["thin"]))
-	if not biome.sink(at, Biomes.material_of(stone.id)):
-		_bubbles(at)
+	_sink_splash(at, float(feel["splash"]) * float(feel["sink_splash"]))
+	_ripple(at, float(feel["ripple"]), 2, bool(feel["thin"]))
 	_shake(0.55 * clampf(float(feel["shake"]), 0.7, 1.3))
 	_start_slowmo(0.6, 0.35)
 	_play_thr("sink")
@@ -4515,6 +4513,104 @@ func _squirt(at: Vector2, side: float, both: bool) -> void:
 		bits.color_ramp = ramp
 		bits.z_index = 3
 		_emit(bits)
+
+
+## The throwable goes under: only the map's own liquid answers, quietly. A low crown of a few
+## drops to both sides, one small plop in the middle on water, then two or three bubbles that
+## surface and pop where it went down. Thick liquids (lava, chocolate, syrup, bog) rise lower and
+## move slower in fatter blobs; weightless goo drifts up. weight: the throwable's splash size.
+func _sink_splash(at: Vector2, weight: float) -> void:
+	var d := [1.0, 1.0, 1400.0, 0.5]
+	var up := false
+	if biome and biome.active:
+		d = biome.prof.get("drops", d)
+		up = bool(biome.prof.get("float_up", false))
+	var col: Color = Color(theme_cfg["splash"]).lightened(0.15)
+	if biome and biome.active and biome.prof.has("squirt_col"):
+		col = biome.prof["squirt_col"]
+	if blob_tex == null:
+		blob_tex = _make_blob_tex()
+	var w := clampf(weight, 0.5, 1.5)
+	var thick := float(d[0]) < 0.8
+	# Thick liquids: lower and slower (a weaker pull and a shorter rise give a lazy arc)
+	var g := float(d[2]) * (0.5 if thick else 1.0)
+	var rise := (40.0 if thick else 64.0) * lerpf(0.75, 1.2, w - 0.5)
+	var v := sqrt(2.0 * g * rise)
+	var fat := 1.3 if thick else 1.0
+	if up:
+		# Weightless goo: the drops drift up, slow down and fade, nothing falls back
+		g = -25.0
+		v = 150.0
+	var per_side := (4 if thick else 6) + (1 if w > 1.2 else 0)
+	for sd in [-1.0, 1.0]:
+		for i in per_side:
+			var ang := deg_to_rad(fx_rng.randf_range(22.0, 48.0))
+			var sp := v * fx_rng.randf_range(0.55, 1.0)
+			var vel := Vector2(sd * sin(ang), -cos(ang)) * sp
+			_arc_blob(at + Vector2(sd * fx_rng.randf_range(6.0, 14.0), -2.0), vel, g,
+					fx_rng.randf_range(0.34, 0.56) * fat, col, up, fx_rng.randf_range(0.0, 0.05))
+	if not thick and not up:
+		# Water closes over it and throws one small plop straight up
+		for i in 2:
+			_arc_blob(at + Vector2(fx_rng.randf_range(-3.0, 3.0), -2.0),
+					Vector2(fx_rng.randf_range(-15.0, 15.0), -v * fx_rng.randf_range(0.95, 1.15)), g,
+					fx_rng.randf_range(0.42, 0.5), col, false, 0.07 + 0.05 * i)
+	# Air coming back up: a few small bubbles swell on the surface and pop (one slow fat glug on
+	# thick liquids)
+	var pops := [[0.35, -8.0, 0.5], [0.7, 12.0, 0.36]] if not thick else [[0.55, 4.0, 0.62]]
+	if w > 1.2:
+		pops.append([1.0, -16.0, 0.32])
+	for b in pops:
+		_sink_bubble(at + Vector2(float(b[1]) + sink_vel.x * float(b[0]) * 0.5, -2.0), float(b[0]), float(b[2]) * fat,
+				col.lightened(0.25), thick)
+
+
+## One drop of the sink crown: flies its own arc and slips back into the liquid where it lands
+## (never drawn below the surface). Weightless drops drift up and fade instead.
+func _arc_blob(at: Vector2, vel: Vector2, g: float, size: float, col: Color, up: bool, delay: float) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = blob_tex
+	spr.position = at
+	spr.scale = Vector2(size, size)
+	spr.modulate = Color(col, 0.0)
+	spr.z_index = 3
+	world.add_child(spr)
+	var t_end := 0.75 if up else maxf(0.12, 2.0 * -vel.y / g)
+	var fly := func(t: float) -> void:
+		var damp := exp(-t * 2.5) if up else 1.0
+		spr.position = at + vel * t * damp + Vector2(0, 0.5 * g * t * t)
+		# A drop stretches a little along its fall
+		var s := 1.0 + clampf(absf(vel.y + g * t) / 900.0, 0.0, 0.25)
+		spr.scale = Vector2(size / s, size * s)
+		if up:
+			spr.modulate.a = 1.0 - pow(t / t_end, 2.0)
+	var tw := spr.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(spr, "modulate:a", 1.0, 0.03)
+	tw.parallel().tween_method(fly, 0.0, t_end, t_end)
+	if not up:
+		# Back in the liquid: it flattens into the surface
+		tw.tween_property(spr, "scale", Vector2(size * 1.3, size * 0.25), 0.07)
+		tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.07)
+	tw.tween_callback(spr.queue_free)
+
+
+func _sink_bubble(at: Vector2, delay: float, size: float, col: Color, slow: bool) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = blob_tex
+	spr.position = at
+	spr.scale = Vector2(size, size) * 0.2
+	spr.modulate = Color(col, 0.0)
+	spr.z_index = 2
+	world.add_child(spr)
+	var grow := 0.45 if slow else 0.22
+	var tw := spr.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(spr, "modulate:a", 0.85, 0.05)
+	tw.parallel().tween_property(spr, "scale", Vector2(size, size * 0.8), grow).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "scale", Vector2(size * 1.3, size * 0.5), 0.08)
+	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.08)
+	tw.tween_callback(spr.queue_free)
 
 
 ## A liquid blob for the skip squirt: a white fill (tinted by the liquid color) with a darker rim and
