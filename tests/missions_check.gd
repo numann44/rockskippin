@@ -103,8 +103,11 @@ func _init() -> void:
 	_ok(ms.on_stats(run) == 1, "live GOAL for the general one only")
 	_ok(ms.on_stats(run) == 0, "GOAL said once")
 	var lines: Array = ms.end_run(run, true)
-	_ok(lines.size() == 2 and lines[0]["label"] == "GOAL" and lines[0]["gold"] == 30 and lines[1]["label"] == "RANK UP", "GOAL + RANK UP lines %s" % str(lines))
-	_ok(ms.rank() == 2, "rank 2 after 3 missions")
+	_ok(lines.size() == 1 and lines[0]["label"] == "GOAL" and lines[0]["gold"] == 0, "GOAL line without gold %s" % str(lines))
+	_ok(ms.can_collect(0) and ms.to_collect() == 1 and ms.rank() == 1, "reward waits for COLLECT, rank not yet")
+	var got: Dictionary = ms.collect(0)
+	_ok(got["gold"] == 30 + Missions.rank_gold(2) and got["rank_up"] == 2 and ms.rank() == 2, "COLLECT pays mission + rank gold %s" % str(got))
+	_ok(not ms.can_collect(0) and int(ms.collect(0)["gold"]) == 0, "collected once")
 	# Test run changes nothing
 	ms.start_run("swamp", "obj_pancake")
 	_ok(ms.end_run(run, false).is_empty() and not ms.list[1]["done"], "test run keeps nothing")
@@ -115,21 +118,22 @@ func _init() -> void:
 	ms.start_run("swamp", "stone_classic")
 	_ok(ms.on_stats({"meters": 200}) == 1, "day mission finishes live with the sum")
 	lines = ms.end_run({"meters": 200}, true)
-	var labels := []
-	for l in lines:
-		labels.append(l["label"])
-	_ok(labels == ["GOAL", "ALL GOALS"], "all-3 bonus %s" % str(labels))
-	ms.start_run("swamp", "stone_classic")
-	lines = ms.end_run({"meters": 999}, true)
-	_ok(lines.is_empty(), "bonus paid once")
-	_ok(ms.history.size() == 4, "history of real runs")
+	_ok(ms.can_collect_bonus() and ms.to_collect() == 3, "bonus collectable with 2 rewards waiting: %d" % ms.to_collect())
+	_ok(ms.collect_bonus() == Missions.ALL_DONE_BONUS and ms.collect_bonus() == 0, "bonus collected once")
+	_ok(ms.history.size() == 3, "history of real runs")
+	# Rewards left uncollected are paid at the next day's refresh
+	var waiting: int = Missions.gold_of(ms.list[1]) + Missions.gold_of(ms.list[2])
+	var before_total: int = ms.done_total
+	ms.ensure_day("2027-03-02", ctx)
+	_ok(ms.auto_granted >= waiting and ms.done_total == before_total + 2, "uncollected paid at refresh: %d" % ms.auto_granted)
+	_ok(ms.to_collect() == 0, "new day starts with nothing to collect")
 
 	# Save and load
 	var cf := ConfigFile.new()
 	ms.save_to(cf)
 	var c = Missions.new()
 	c.load_from(cf)
-	_ok(str(c.list) == str(ms.list) and c.done_total == ms.done_total and c.day == ms.day and c.salt == ms.salt and c.all_paid, "save/load")
+	_ok(str(c.list) == str(ms.list) and c.done_total == ms.done_total and c.day == ms.day and c.salt == ms.salt and c.all_paid == ms.all_paid, "save/load")
 
 	# Fitted numbers: from a player's history, clamped and rounded
 	var f = Missions.new()

@@ -1840,6 +1840,11 @@ func _mission_ctx() -> Dictionary:
 
 func _refresh_missions_day() -> void:
 	if missions.ensure_day(_today(), _mission_ctx()):
+		# Rewards the player left uncollected yesterday are paid now
+		if missions.auto_granted > 0:
+			gold += missions.auto_granted
+			missions.auto_granted = 0
+			_count_gold(0.8)
 		_save()
 	_refresh_menu_marks()
 
@@ -1896,27 +1901,35 @@ func _mission_tick() -> void:
 			_play("perfect", 2.0, -4.0)
 
 
-## The game over line of the missions: everything they paid this run in ONE line, so the card stays
-## tidy. "GOAL +30", "GOAL x2 +55", with the all-3 bonus folded into the gold and "RANK UP" added to
-## the label when the rank went up ("GOAL x3  RANK UP +131"). A rank up alone reads "RANK UP".
+## The game over line of the missions: ONE line saying how many finished in this run ("GOAL",
+## "GOAL x2"), with no gold: their gold waits for COLLECT on the missions screen.
 func _mission_lines(lines: Array) -> Array:
-	if lines.is_empty():
-		return []
 	var goal_n := 0
-	var rank_up := false
-	var total := 0
 	for l in lines:
-		total += int(l["gold"])
 		if l["label"] == "GOAL":
 			goal_n += 1
-		elif l["label"] == "RANK UP":
-			rank_up = true
-	var label := ""
-	if goal_n > 0:
-		label = "GOAL" + ("  x%d" % goal_n if goal_n > 1 else "")
-	if rank_up:
-		label += ("  " if label != "" else "") + "RANK UP"
-	return [{"label": label, "count": 0, "gold": total}]
+	if goal_n == 0:
+		return []
+	return [{"label": "GOAL" + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
+
+
+## COLLECT on a finished mission (i >= 0) or on the all-3 bonus (i = -1): the gold flies from the
+## button into the counter, which counts up; a rank reached on this tap pays its gold with it
+func _collect_mission(i: int, button: Control) -> void:
+	var g := 0
+	if i < 0:
+		g = missions.collect_bonus()
+	else:
+		g = int(missions.collect(i)["gold"])
+	if g <= 0:
+		return
+	gold += g
+	_save()
+	_play("perfect", 1.5, -4.0)
+	_fly_coins(g, 0.5, button.get_global_rect().get_center())
+	get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	missions_root.refresh()
+	_refresh_menu_marks()
 
 
 func _open_album() -> void:
@@ -2727,13 +2740,16 @@ func _set_mark(m: Control, text) -> void:
 	m.queue_redraw()
 
 
-## The menu's marks: open missions today (count) and unseen new creatures in the album
+## The menu's marks: rewards waiting for COLLECT (count) or else today's open missions (count),
+## and unseen new creatures in the album
 func _refresh_menu_marks() -> void:
+	var waiting: int = missions.to_collect()
 	var open := 0
 	for mi in missions.list:
 		if not bool(mi["done"]):
 			open += 1
-	_set_mark(missions_mark, open if open > 0 else null)
+	var n := waiting if waiting > 0 else open
+	_set_mark(missions_mark, n if n > 0 else null)
 	if album.unseen:
 		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
 	else:
@@ -5066,7 +5082,7 @@ func _fill_result_lines(lines: Array) -> void:
 			row.add_child(name_l)
 		var gold_l := _label(font, GOLD_TEXT, false)
 		gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		gold_l.text = "+%d" % int(l["gold"])
+		gold_l.text = "" if l.get("no_gold", false) else "+%d" % int(l["gold"])
 		row.add_child(gold_l)
 		row.modulate.a = 0.0
 		result_lines.add_child(row)
@@ -5075,9 +5091,9 @@ func _fill_result_lines(lines: Array) -> void:
 
 
 ## A few coins fly from the total on the card up into the gold counter.
-func _fly_coins(amount: int, duration := 0.45) -> void:
+func _fly_coins(amount: int, duration := 0.45, from_at = null) -> void:
 	var n := clampi(2 + amount / 15, 3, 8)
-	var from := result_coin.get_global_rect().get_center()
+	var from: Vector2 = from_at if from_at != null else result_coin.get_global_rect().get_center()
 	var to := gold_coin.get_global_rect().get_center()
 	var face_tex := Art.tex("ui_coin")
 	var side_tex := Art.tex("ui_coin_side")

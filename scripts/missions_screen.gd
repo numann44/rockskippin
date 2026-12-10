@@ -42,6 +42,9 @@ var _rank_dots: Array = []
 var _rank_hint: Label
 var _cards: Array = []
 var _swaps: Array = []
+## COLLECT buttons: one per card (null when there is nothing to collect) and the all-3 bonus's
+var _collects: Array = []
+var _bonus_collect: Control
 var _bonus: Label
 var _refresh_l: Label
 var _back: Control
@@ -102,10 +105,15 @@ func build() -> void:
 		_box.add_child(holder)
 		_cards.append(holder)
 		_swaps.append(null)
+		_collects.append(null)
 
 	_bonus = main._label(44, Color.WHITE)
 	main._anchor(_bonus, Vector4(0, 0, 1, 0), Vector4(0, 1450, 0, 1520))
 	_box.add_child(_bonus)
+	# The all-3 bonus's COLLECT sits right of its line once all 3 are done
+	_bonus_collect = _pill_button("COLLECT", Vector2(220, 84))
+	_bonus_collect.position = Vector2(800, 1443)
+	_box.add_child(_bonus_collect)
 	_refresh_l = main._label(34, Color(1, 1, 1, 0.75))
 	main._anchor(_refresh_l, Vector4(0, 0, 1, 0), Vector4(0, 1525, 0, 1580))
 	_box.add_child(_refresh_l)
@@ -145,6 +153,9 @@ func refresh() -> void:
 		_fill_card(i)
 	_bonus.text = "ALL 3 DONE  +%d" % Missions.ALL_DONE_BONUS
 	_bonus.add_theme_color_override("font_color", GOLD if ms.all_done() else Color.WHITE)
+	_bonus_collect.visible = ms.can_collect_bonus()
+	# With its button showing, the line moves left so the two sit side by side
+	_bonus.offset_right = -260.0 if _bonus_collect.visible else 0.0
 	_update_clock()
 
 
@@ -218,6 +229,8 @@ func _fill_card(i: int) -> void:
 	prog.size = Vector2(150, 48)
 	holder.add_child(prog)
 	_shrink_to_fit(prog, 150.0)
+	# A finished card's full bar says it all: no numbers next to COLLECT or the tick
+	prog.visible = not done
 
 	# Gold: coin and +30, top right
 	var coin: Control = main._coin_icon(64)
@@ -231,6 +244,15 @@ func _fill_card(i: int) -> void:
 	g.size = Vector2(110, 76)
 	holder.add_child(g)
 
+	if done and ms.can_collect(i):
+		# Finished, gold not taken yet: COLLECT where SWAP was
+		_swaps[i] = null
+		var cb := _pill_button("COLLECT", Vector2(180, 110))
+		cb.position = Vector2(760, 150)
+		holder.add_child(cb)
+		_collects[i] = cb
+		return
+	_collects[i] = null
 	if done:
 		_swaps[i] = null
 		var check := Art.tex("missions_check")
@@ -276,6 +298,28 @@ func _fill_card(i: int) -> void:
 		pl.position.x = 26
 	sw.add_child(pl)
 	_swaps[i] = sw
+
+
+## A small button with one word on it, on the SWAP button's art (no new art needed)
+func _pill_button(word: String, sz: Vector2) -> Control:
+	var b := Control.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.size = sz
+	b.pivot_offset = sz / 2.0
+	var tex := Art.tex("missions_button_swap")
+	if tex:
+		b.add_child(_tex_rect(tex, Rect2(Vector2.ZERO, sz)))
+	else:
+		var p := _panel(Rect2(Vector2.ZERO, sz), TEAL, INK, 6, 30)
+		(p.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = 12
+		b.add_child(p)
+	var l: Label = main._label(34, Color.WHITE)
+	l.text = word
+	l.position = Vector2(0, -4)
+	l.size = sz
+	b.add_child(l)
+	_shrink_to_fit(l, sz.x - 26.0)
+	return b
 
 
 func _icon(m: Dictionary, r: Rect2) -> Control:
@@ -394,6 +438,15 @@ func _input(event: InputEvent) -> void:
 	if _hit(_back, pos):
 		main._press(_back)
 		closed.emit()
+		return
+	for i in _collects.size():
+		if _hit(_collects[i], pos):
+			main._press(_collects[i])
+			main._collect_mission(i, _collects[i])
+			return
+	if _hit(_bonus_collect, pos):
+		main._press(_bonus_collect)
+		main._collect_mission(-1, _bonus_collect)
 		return
 	for i in _swaps.size():
 		if _hit(_swaps[i], pos):

@@ -116,12 +116,17 @@ func _init() -> void:
 							met["rush"] = true
 						var g := Gold.total(Gold.breakdown(r))
 						var mg := 0
-						for l in lines:
-							if l["label"] == "RANK UP":
-								acc["rgold"] += float(l["gold"])
-							else:
-								acc["mgold"] += float(l["gold"])
-							mg += int(l["gold"])
+						# The player collects every reward right after the run
+						for k in ms.list.size():
+							if ms.can_collect(k):
+								var mission_g: int = Missions.gold_of(ms.list[k])
+								var got: Dictionary = ms.collect(k)
+								acc["mgold"] += float(mission_g)
+								acc["rgold"] += float(int(got["gold"]) - mission_g)
+								mg += int(got["gold"])
+						var bonus: int = ms.collect_bonus()
+						acc["mgold"] += float(bonus)
+						mg += bonus
 						acc["run_gold"] += float(g)
 						cum += g + mg
 						cum_plain += g
