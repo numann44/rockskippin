@@ -98,7 +98,7 @@ func _process(_delta: float) -> bool:
 			print("screen after close: ", main.get("screen"), "  auto again: ", main.get("missions").should_auto_open("2026-12-07"))
 			if not no_badge_done:
 				# Marks: 2 missions still open today, a new creature not looked at in the album (red dot)
-				main.get("album").unseen = true
+				main.get("album").fresh = {"obs_duck": true}
 				main.call("_refresh_menu_marks")
 				no_badge_done = true
 				wait = 3
