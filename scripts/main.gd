@@ -36,6 +36,7 @@ const AlbumScreen := preload("res://scripts/album_screen.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
+const GuideScript := preload("res://scripts/guide.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -345,6 +346,14 @@ var btn_album: Control
 ## Daily missions and rank (scripts/missions.gd) and their screen (scripts/missions_screen.gd)
 var missions = MissionsScript.new()
 var missions_root: Control
+## First-time guide (scripts/guide.gd): spotlight stages on the menu after the first runs, and the
+## one-time teaching lines under in-run callouts. Which ones were shown is saved in guide_seen.
+var guide: Control
+var guide_seen := {}
+## True for the player's very first run ever (started from TAP TO START): its result leads to the menu
+var first_run := false
+## The skip the last TAP! cue of the new-player assist was shown for
+var first_game_cue := -1
 ## Stone mastery (scripts/mastery.gd): the screen, and on the menu card the 5 pips, the bar to the
 ## next level and the MASTER badge
 var mastery_root: Control
@@ -598,6 +607,9 @@ func _ready() -> void:
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
 	_load_save()
+	# TAP TO START is only for a brand-new player: every later launch opens on the menu
+	if screen == "title" and first_game_done and not _has_arg("--screen="):
+		screen = "menu"
 	theme_cfg = themes[theme_index]
 	map_selected = theme_index
 	_apply_map_records()
@@ -1237,6 +1249,11 @@ func _build_hud() -> void:
 	_build_mastery()
 	_build_hint()
 	_build_howto()
+	guide = GuideScript.new()
+	guide.make_label = _label
+	hud_root.add_child(guide)
+	guide.build()
+	guide.finished.connect(_on_guide_finished)
 
 	# --- result screen
 	result_root = _full(Control.new())
@@ -1435,11 +1452,11 @@ func _build_title() -> void:
 	_anchor(tap_label, Vector4(0, 1, 1, 1), Vector4(0, -470, 0, -360))
 	tap_label.pivot_offset = Vector2(540, 55)
 	title_root.add_child(tap_label)
-	if best_score > 0:
-		var tb := _label(42, GOLD)
-		tb.text = "BEST %d" % best_score
-		_anchor(tb, Vector4(0, 1, 1, 1), Vector4(0, -350, 0, -290))
-		title_root.add_child(tb)
+	# A brand-new player starts right away: the one thing to know comes with TAP TO START
+	var tip := _label(42, Color.WHITE)
+	tip.text = "then tap again when it touches the water"
+	_anchor(tip, Vector4(0, 1, 1, 1), Vector4(0, -350, 0, -290))
+	title_root.add_child(tip)
 	var ver := _label(26, Color(1, 1, 1, 0.7))
 	ver.text = "v0.5"
 	_anchor(ver, Vector4(0, 1, 1, 1), Vector4(0, -90, 0, -50))
@@ -1850,9 +1867,98 @@ func _open_missions() -> void:
 	_show_screen("missions")
 
 
+## The menu guide comes in small stages, one per menu visit after a run: stage -> runs played before it
+const GUIDE_STAGES := {"menu_1": 1, "menu_2": 2, "menu_3": 3}
+## First-time teaching lines: the first time a callout shows, this short line sits under its word
+const TEACH_LINES := {
+	"LONG!": "wait for it",
+	"QUICK!": "tap sooner",
+	"SPEED UP!": "faster from here",
+	"HEAVY!": "PERFECT saves it",
+	"TAILWIND": "quicker hops",
+	"HEADWIND": "slower hops",
+	"RUSH": "double points",
+	"FLY": "PERFECTs fill it",
+}
+
+
+## The guide stage due on this menu visit, "" when none
+func _guide_stage() -> String:
+	if demo or autoplay:
+		return ""
+	var runs := int(progress.totals.get("runs", 0))
+	for st in GUIDE_STAGES:
+		if not guide_seen.has(st) and runs >= int(GUIDE_STAGES[st]):
+			return st
+	return ""
+
+
+func _maybe_start_guide() -> void:
+	var st := _guide_stage()
+	if st == "" or guide.active:
+		return
+	# Waits for the menu to settle in (its buttons pop in)
+	get_tree().create_timer(0.55).timeout.connect(func() -> void:
+		if screen != "menu" or state != State.READY or guide.active or _guide_stage() != st:
+			return
+		# The words sit where the logo is (dimmed under the guide), the one free spot of the menu
+		guide.words_y = menu_logo.get_global_rect().get_center().y - guide.global_position.y
+		# The logo steps aside for the guide's words and comes back when it ends
+		create_tween().tween_property(menu_logo, "modulate:a", 0.0, 0.2)
+		guide.start(st, _guide_steps(st)))
+
+
+func _guide_steps(st: String) -> Array:
+	match st:
+		"menu_1":
+			return [
+				{"target": gold_root, "word": "GOLD", "line": "you earn it every run"},
+				{"target": stone_card, "with": [stone_prev, stone_next], "word": "STONES", "line": "buy new ones with gold"},
+				{"target": btn_play, "word": "PLAY", "line": "beat your best"},
+			]
+		"menu_2":
+			return [
+				{"target": btn_maps, "word": "WORLDS", "line": "new places to skip"},
+				{"target": btn_missions, "word": "MISSIONS", "line": "3 new goals every day"},
+			]
+		"menu_3":
+			return [
+				{"target": btn_album, "word": "ALBUM", "line": "every creature you meet"},
+				{"target": stone_card, "word": "MASTERY", "line": "PERFECTs evolve your stone"},
+			]
+	return []
+
+
+func _on_guide_finished(st: String) -> void:
+	guide_seen[st] = true
+	create_tween().tween_property(menu_logo, "modulate:a", 1.0, 0.3)
+	# The missions were just shown: they open by themselves from the next day on
+	if st == "menu_2":
+		missions.mark_auto_opened(_today())
+	_save()
+
+
+## The teaching line for a callout the first time it shows ("" after that, and in test runs)
+func _teach_line(key: String) -> String:
+	if demo or autoplay or not TEACH_LINES.has(key) or guide_seen.has(key):
+		return ""
+	guide_seen[key] = true
+	return String(TEACH_LINES[key])
+
+
+## A first-time line alone (wind, RUSH and the FLY gauge have their own tags for the word)
+func _teach_chip(key: String) -> void:
+	var t := _teach_line(key)
+	if t != "":
+		_event("", Color.WHITE, PRIO_RHYTHM, t)
+
+
 ## The first menu visit of a day opens the missions by themselves (not before the very first run)
 func _maybe_auto_open_missions() -> void:
 	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY:
+		return
+	# Not before the guide has shown the missions button, and never over a running guide
+	if guide.active or _guide_stage() != "" or not guide_seen.has("menu_2"):
 		return
 	if missions.should_auto_open(_today()):
 		_open_missions()
@@ -2470,6 +2576,7 @@ func _show_screen(which: String) -> void:
 	if which == "menu":
 		_refresh_mastery_card()
 		_refresh_missions_day()
+		_maybe_start_guide()
 		_maybe_auto_open_missions.call_deferred()
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
@@ -2806,6 +2913,8 @@ func _load_save() -> void:
 		sfx_on = bool(cf.get_value("settings", "sfx", old_sound))
 		# Saves from before this flag existed already have a played game behind them
 		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
+		for k in cf.get_value("guide", "seen", []):
+			guide_seen[String(k)] = true
 		gold = maxi(0, int(cf.get_value("gold", "coins", 0)))
 		# The last map picked, if it is still open (test runs pick their own with --theme)
 		var last_map := String(cf.get_value("maps", "last", ""))
@@ -2849,6 +2958,10 @@ func _load_save() -> void:
 			rates[k[0]] = adaptive.event_rate(k[1])
 		# Saves from before the skill profile: players with a few runs count as already onboarded
 		skill.load_from(cf, int(adaptive.d["total_runs"]), rates)
+	# Saves from before the guide with a few runs behind them have nothing left to learn
+	if not cf.has_section("guide") and first_game_done and int(progress.totals.get("runs", 0)) >= 3:
+		for k in GUIDE_STAGES.keys() + TEACH_LINES.keys():
+			guide_seen[k] = true
 
 
 func _has_arg(prefix: String) -> bool:
@@ -2912,6 +3025,7 @@ func _save() -> void:
 	if cf.has_section_key("settings", "sound"):
 		cf.erase_section_key("settings", "sound")
 	cf.set_value("progress", "first_game_done", first_game_done)
+	cf.set_value("guide", "seen", guide_seen.keys())
 	cf.set_value("gold", "coins", gold)
 	cf.set_value("gold", "owned", owned.keys())
 	if is_owned(thr):
@@ -2933,6 +3047,10 @@ func _hit(c: Control, pos: Vector2) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if guide.active:
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and (event as InputEventScreenTouch).index == 0:
+			guide.tap()
+		return
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
 		return
@@ -2958,8 +3076,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_play("click")
 				howto_root.visible = false
 			elif screen == "title":
-				_play("click")
-				_show_screen("menu")
+				# The very first run starts at once, with the selected (default) stone and map
+				first_run = true
+				_throw()
 			elif screen == "maps":
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
@@ -3017,7 +3136,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not result_settled:
 				_finish_result()
 				return
-			if _hit(btn_home, pos):
+			if _hit(btn_home, pos) or not btn_retry.visible:
 				if adaptive_on:
 					adaptive.on_quit()
 				_go_home()
@@ -3725,6 +3844,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			_play("throw", 1.6, -4.0)
 			rush_tag.left = rush.hops_left()
 			rush_tag.visible = true
+			_teach_chip("RUSH")
 			rush_tag.modulate.a = 1.0
 			rush_tag.scale = Vector2(0.4, 0.4)
 			var tw := create_tween()
@@ -3936,6 +4056,7 @@ func _start_gust() -> void:
 	gust_root.dir = gust_dir
 	gust_root.left = GUST_HOPS
 	gust_root.visible = true
+	_teach_chip("TAILWIND" if tail else "HEADWIND")
 	gust_root.modulate.a = 1.0
 	gust_root.scale = Vector2(0.4, 0.4)
 	var tw := create_tween()
@@ -4018,6 +4139,7 @@ func _update_energy(_real_dt: float) -> void:
 	if want and not energy_shown:
 		energy_shown = true
 		fly_meter.visible = true
+		_teach_chip("FLY")
 		fly_meter.modulate.a = 1.0
 		fly_meter.rotation = 0.0
 		fly_meter.scale = Vector2(0.3, 0.3)
@@ -4377,6 +4499,10 @@ func _update_time_scale(real_dt: float) -> void:
 		var t := _time_to_touchdown()
 		if t > -NEAR_WINDOW and t < 0.35:
 			ts = minf(ts, 0.55)
+			# The very first run says when: TAP! as each slowed landing comes
+			if first_game_cue != skips:
+				first_game_cue = skips
+				_event("TAP!", GOLD, PRIO_RHYTHM)
 	if hitstop_left > 0.0:
 		hitstop_left -= real_dt
 		ts = 0.05
@@ -4791,12 +4917,19 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 	if is_instance_valid(event_chip) and event_prio > prio and ui_time - event_born < 0.6:
 		return
 	_clear_event()
+	var teach := _teach_line(text)
+	if teach != "" and points == "":
+		points = teach
 	var chip := VBoxContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_theme_constant_override("separation", -12)
-	var l := _label(60, color, true, rim)
-	l.text = text
-	chip.add_child(l)
+	if text != "":
+		var l := _label(60, color, true, rim)
+		l.text = text
+		chip.add_child(l)
+	if (teach != "" and points == teach) or text == "":
+		# A teaching line stays a little longer than a callout
+		chip.set_meta("teach", true)
 	if points != "":
 		var pl := _label(40, Color.WHITE)
 		pl.text = points
@@ -4810,7 +4943,7 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 	var tw := chip.create_tween()
 	tw.tween_property(chip, "modulate:a", 1.0, 0.08)
 	tw.parallel().tween_property(chip, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.75)
+	tw.tween_interval(1.6 if chip.has_meta("teach") else 0.75)
 	tw.tween_property(chip, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(chip.queue_free)
 
@@ -4909,6 +5042,9 @@ func _show_result() -> void:
 			print(skill.debug_line())
 		if adaptive_debug:
 			print("[adaptive] run ended: score %d skips %d %s" % [score, skips, fail_msg])
+	# The first run ever has no RETRY: its result leads to the menu, where the guide starts
+	btn_retry.visible = not first_run
+	first_run = false
 	if not test_run:
 		latency.end_run()
 		first_game_done = true
@@ -5114,6 +5250,7 @@ func _reset() -> void:
 	slowmo_left = 0.0
 	hitstop_left = 0.0
 	skips = 0
+	first_game_cue = -1
 	combo = 0
 	best_combo_run = 0
 	score = 0
