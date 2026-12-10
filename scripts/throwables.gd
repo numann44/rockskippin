@@ -36,6 +36,10 @@ const DEFAULT_FEEL := {
 	# Visual arc between the SAME takeoff and touchdown: height multiplier and profile
 	# exponent (2 = plain parabola, > 2 = floaty flat top, < 2 = pointy, snappy hop)
 	"arc": 1.0, "arc_pow": 2.0,
+	# Glide down instead of dropping: the way down eases off the top and then sinks steadily, so
+	# it reaches the water at the SAME slope as the classic stone's arc (readable touchdown, never
+	# a late, steep drop from a floaty top). "arc_pow" then shapes only the way up
+	"glide_down": false,
 	# Spin strip speed multiplier, how much it pitches along its path, extra end-over-end
 	# tumble (rad/s), sideways wobble (rad, Hz)
 	"spin": 1.0, "tilt": 1.0, "tumble": 0.0, "wobble": 0.06, "wobble_hz": 2.0,
@@ -147,7 +151,7 @@ const FEEL := {
 	},
 	"obj_frisbee": {
 		"pose": "hover", "fly_spin": 0.7, "perfect_pose": "lift",
-		"arc": 1.24, "arc_pow": 3.6, "spin": 1.3, "tilt": 0.25, "wobble": 0.05, "wobble_hz": 1.0,
+		"arc": 1.16, "arc_pow": 3.6, "glide_down": true, "spin": 1.3, "tilt": 0.25, "wobble": 0.05, "wobble_hz": 1.0,
 		"squash": Vector2(1.15, 0.8), "k": 480.0, "damp": 14.0, "stretch": 0.06,
 		"splash": 0.55, "drops": 0.5, "ripple": 1.1, "rings": 2, "thin": true,
 		"shake": 0.45, "launch": 1.2, "idle": 1.4, "idle_hz": 0.7, "idle_style": "hover",

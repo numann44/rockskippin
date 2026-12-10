@@ -72,7 +72,9 @@ const PROFILES := {
 		"ambient": [
 			# (No rising smoke yet: the far art has its smoke column painted in, and moving puffs
 			# would slide through it. Back once bg_lava_volcano_far v2, without smoke, arrives)
+			# "mark_at": with landmark art (art pack 30) the bombs come from the volcano landmarks' craters
 			{"n": 2, "layer": "far", "mode": "toss", "at": [[392, 440], [957, 548]], "every": [4.0, 7.5],
+				"mark_at": [{"mark": 1, "at": [[430, 295], [470, 295]]}, {"mark": 2, "at": [[260, 408], [495, 462]]}],
 				"scale": 0.07, "life": 1.9, "height": 170.0, "dist": [-170.0, 170.0]},
 			{"n": 3, "layer": "mid", "mode": "spurt", "every": [3.0, 6.0], "scale": 0.3, "life": 1.3},
 			{"n": 4, "layer": "far", "mode": "drift", "every": [0.5, 1.0], "scale": 0.06, "life": 6.0, "rise": 320.0},
@@ -204,6 +206,8 @@ const PROFILES := {
 		},
 	},
 	"space": {
+		# Art pack 30: the planets rise from behind the distant hills
+		"marks_behind": ["far"],
 		# The skip squirt's drops: the liquid's own color, picked to read against it
 		"squirt_col": Color("#e0c8ff"),
 		# Weightless: the stone pushes off the goo and glowing drops float up and away slowly

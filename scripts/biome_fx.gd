@@ -34,8 +34,9 @@ const NAMES := ["splash", "mark", "ring", "perfect_ring", "drops", "trail", "fly
 	"perfect_bits", "slip_bits", "sink", "sink_bits", "react_rock", "react_gem", "react_food", "react_toy"]
 
 
-## Pack art that no effect draws any more (a skip only squirts the map's liquid): never loaded
-const UNUSED := ["mark", "ring", "perfect_ring", "launch", "perfect_bits", "slip_bits"]
+## Pack art that no effect draws any more (a skip only squirts the map's liquid, a sink is a quiet
+## crown of the liquid drawn by main.gd): never loaded
+const UNUSED := ["mark", "ring", "perfect_ring", "launch", "perfect_bits", "slip_bits", "sink"]
 
 
 ## The art ids setup() loads for a map, for loading them ahead on a background thread
@@ -119,6 +120,9 @@ func apply_layers() -> void:
 	m.set_shader_parameter("haze", hz[0])
 	m.set_shader_parameter("amount", float(hz[1]))
 	(mid_layer.get_child(0) as CanvasItem).material = m
+	if mid_layer.has_meta("marks"):
+		# The shore's landmarks (pier, hut...) get the same haze as the strip they stand on
+		(mid_layer.get_meta("marks") as CanvasItem).material = m
 
 
 # ----------------------------------------------------------------- skip
@@ -281,42 +285,6 @@ func react_bits(at: Vector2, material: String, n: int) -> void:
 	_burst(rt, at + Vector2(0, -14), maxi(1, n - 1), Vector2(0, -1), 55.0, 90.0, 220.0, 380.0, 0.6, 0.1, 0.17)
 
 
-# ----------------------------------------------------------------- sinking
-
-func sink(at: Vector2, material: String) -> bool:
-	if not active:
-		return false
-	var dk: Array = prof["drops"]
-	_burst(tex["drops"], at + Vector2(0, -6), 7, Vector2(0, -1.0), 35.0, 170.0 * float(dk[1]), 360.0 * float(dk[1]),
-			-160.0 if bool(prof["float_up"]) else float(dk[2]), float(dk[3]), 0.16, 0.28)
-	var st: Texture2D = tex["sink"]
-	if st:
-		var sc := 0.42
-		var spr := Sprite2D.new()
-		spr.texture = st
-		spr.hframes = 8
-		spr.scale = Vector2(sc, sc)
-		# Surface line of each frame: y = 300
-		spr.position = at + Vector2(0, -(300.0 - 256.0) * sc)
-		spr.z_index = 4
-		add_child(spr)
-		var tw := spr.create_tween()
-		tw.tween_property(spr, "frame", 7, 1.2)
-		tw.tween_property(spr, "modulate:a", 0.0, 0.3)
-		tw.tween_callback(spr.queue_free)
-	var sb: Texture2D = tex["sink_bits"]
-	for k in [0.15, 0.55, 0.95]:
-		get_tree().create_timer(k).timeout.connect(func() -> void:
-			if is_instance_valid(self):
-				_burst(sb, at + Vector2(0, -6), 3, Vector2(0, -1), 40.0, 40.0, 120.0, -60.0, 1.1, 0.16, 0.28))
-	var react: Dictionary = prof["react"].get(material, {})
-	var n := int(react.get("bits", 0))
-	get_tree().create_timer(0.35).timeout.connect(func() -> void:
-		if is_instance_valid(self):
-			react_bits(at, material, n + 2))
-	return true
-
-
 # ----------------------------------------------------------------- particles
 
 func _burst(sheet: Texture2D, at: Vector2, n: int, dir: Vector2, spread: float, vmin: float, vmax: float,
@@ -464,6 +432,12 @@ func _update_ambient(delta: float) -> void:
 		var layer := far_layer if String(a["layer"]) == "far" else mid_layer
 		if at == null or not is_instance_valid(layer) or layer.get_child_count() == 0:
 			continue
+		if layer.has_meta("marks") and a.has("at"):
+			# The layer tiles a base strip now: points of the old strip's art mean nothing on it.
+			# Props tied to a landmark (a crater...) come from that landmark while it is on screen.
+			if a.has("mark_at") and String(a["mode"]) == "toss":
+				_amb_toss_mark(layer.get_meta("marks"), at, a)
+			continue
 		match String(a["mode"]):
 			"rise":
 				_amb_rise(layer, at, a)
@@ -482,6 +456,29 @@ func _update_ambient(delta: float) -> void:
 			"spin":
 				_amb_spin(layer, at, a)
 				_amb_timers[i] = INF
+
+
+## A toss from a point of a landmark (biomes.gd "mark_at": landmark number + points of its art),
+## from one of those landmarks that is on screen; nothing when none is
+func _amb_toss_mark(marks: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var vw := get_viewport_rect().size.x
+	var picks: Array = []
+	for spr in marks.get_children():
+		var ls := spr as Sprite2D
+		if ls == null or not ls.has_meta("mark"):
+			continue
+		var xf := ls.get_global_transform_with_canvas()
+		if (xf * Vector2.ZERO).x > vw or (xf * Vector2(ls.texture.get_width(), 0)).x < 0.0:
+			continue
+		for m in a["mark_at"]:
+			if int(m["mark"]) == int(ls.get_meta("mark")):
+				for pt in m["at"]:
+					picks.append(ls.position + Vector2(float(pt[0]), float(pt[1])) * ls.scale)
+	if picks.is_empty():
+		return
+	var b := a.duplicate()
+	b.erase("at")
+	_amb_toss(marks, at, b, picks[_rng.randi_range(0, picks.size() - 1)])
 
 
 ## A point of the layer's art (art pixels) in the layer's own space
@@ -518,12 +515,12 @@ func _amb_rise(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
 
 
 ## Lava bombs: tossed in an arc from a crater, spinning
-func _amb_toss(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+func _amb_toss(layer: Node2D, at: Texture2D, a: Dictionary, from_point = null) -> void:
 	var spr := Sprite2D.new()
 	spr.texture = at
 	var s := float(a["scale"])
 	spr.scale = Vector2(s, s)
-	var from := _pick_at(layer, a)
+	var from: Vector2 = from_point if from_point != null else _pick_at(layer, a)
 	var dist: Array = a["dist"]
 	var dx := _rng.randf_range(float(dist[0]), float(dist[1]))
 	var h := float(a["height"]) * _rng.randf_range(0.7, 1.2)
