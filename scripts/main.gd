@@ -256,9 +256,6 @@ var countdown_node: Control
 var countdown_tween: Tween
 ## Seconds each digit of the resume countdown stays on screen
 const COUNT_STEP := 0.7
-## Back from the background within this long after the app was hidden: a fresh start (the OS
-## closed the game meanwhile) opens the screen the player was on instead of the title
-const RESTORE_WINDOW := 15 * 60
 var autoplay := false
 ## Test helpers: autoplay taps a little early or a little late on every skip
 var autoplay_early := false
@@ -640,7 +637,6 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(_throw)
 	if "--howto" in args:
 		howto_root.visible = true
-	_restore_session()
 	_prefetch_neighbors()
 
 
@@ -2840,6 +2836,11 @@ func _load_save() -> void:
 		cf.set_value("progress", "test_grant", TestGrant.ID)
 		cf.set_value("gold", "coins", gold)
 		cf.save(SAVE_PATH)
+	# A run cut off in the background (app closed or killed): pay its gold once, then drop it
+	if cf.has_section("run_bank"):
+		_pay_run_bank(cf)
+		cf.set_value("gold", "coins", gold)
+		cf.save(SAVE_PATH)
 	shown_gold = gold
 	album.rng.randomize()
 	album.load_from(cf)
@@ -2933,6 +2934,8 @@ func _save() -> void:
 		progress.save_to(cf)
 		missions.save_to(cf)
 	latency.save_to(cf)
+	if cf.has_section("run_bank"):
+		cf.erase_section("run_bank")
 	cf.save(SAVE_PATH)
 
 
@@ -3049,7 +3052,10 @@ func _notification(what: int) -> void:
 			# Home button, app switcher, a call...: a run in progress waits on the pause screen
 			_pause_if_running()
 			if what == NOTIFICATION_APPLICATION_PAUSED:
-				_remember_session()
+				_bank_run_gold()
+		NOTIFICATION_APPLICATION_RESUMED:
+			# Back in the same process: the run goes on and pays at its game over as usual
+			_clear_run_bank()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# Android back gesture/button no longer quits the game (quit_on_go_back is off):
 			# in a run it pauses, elsewhere it does nothing
@@ -3224,56 +3230,43 @@ func _cancel_countdown() -> void:
 	countdown_node = null
 
 
-## The app is going to the background, where the OS may close it to free memory. Saves where the
-## player is, so a fresh start right after opens the same screen. A run cannot be rebuilt: a run
-## or its game over comes back as the menu (game over has already saved everything it gave).
-func _remember_session() -> void:
+## The app is going to the background, where the OS may close it (or the player swipes it away).
+## The run's gold so far is set aside in the save; it is paid at the next fresh start only, so a
+## run that comes back and ends normally never pays twice. Album finds and missions are not banked:
+## they only count at game over. Everything outside a run is saved as it changes; save once more.
+func _bank_run_gold() -> void:
 	if save_disabled or autoplay or demo:
 		return
-	var where := screen
-	if state != State.READY or not where in ["menu", "maps", "album", "missions", "mastery"]:
-		where = "menu"
-	# Everything outside a run is saved as it changes; save once more to be safe
 	if state == State.READY:
 		_save()
+		return
+	if state != State.FLYING:
+		return
+	var earned := Gold.total(Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears,
+		"flights": flights, "new_best": false}))
 	var cf := ConfigFile.new()
 	cf.load(SAVE_PATH)
-	cf.set_value("session", "screen", where)
-	cf.set_value("session", "hidden_at", int(Time.get_unix_time_from_system()))
+	cf.set_value("run_bank", "gold", earned)
 	cf.save(SAVE_PATH)
 
 
-## Fresh start shortly after the app was hidden: open the screen the player left
-func _restore_session() -> void:
-	if save_disabled or autoplay or demo:
+func _clear_run_bank() -> void:
+	if save_disabled:
 		return
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) != OK or not cf.has_section("session"):
+	if cf.load(SAVE_PATH) != OK or not cf.has_section("run_bank"):
 		return
-	var where := String(cf.get_value("session", "screen", ""))
-	var at := int(cf.get_value("session", "hidden_at", 0))
-	cf.erase_section("session")
+	cf.erase_section("run_bank")
 	cf.save(SAVE_PATH)
-	if Time.get_unix_time_from_system() - at > RESTORE_WINDOW:
+
+
+## Fresh start: a run cut off in the background pays the gold it had earned
+func _pay_run_bank(cf: ConfigFile) -> void:
+	if not cf.has_section("run_bank"):
 		return
-	match where:
-		"menu":
-			_show_screen("menu")
-		"maps":
-			_show_screen("menu")
-			_open_maps(0)
-		"album":
-			_show_screen("menu")
-			_open_album()
-		"missions":
-			_show_screen("menu")
-			_open_missions()
-		"mastery":
-			if is_owned(thr):
-				_show_screen("menu")
-				_open_mastery()
-			else:
-				_show_screen("menu")
+	if not (autoplay or demo):
+		gold += int(cf.get_value("run_bank", "gold", 0))
+	cf.erase_section("run_bank")
 
 
 # ================================================================= the skip mechanic

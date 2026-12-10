@@ -3,7 +3,7 @@ extends SceneTree
 ## - hiding the app (or Android back) during a run pauses it, and the run stays frozen
 ## - PLAY counts 3, 2, 1 and the run only moves after that, from exactly where it stopped
 ## - slow motion is not used up while paused
-## - a fresh start right after the app was hidden opens the screen the player was on
+## - a fresh start opens like today; a run cut off in the background pays its gold once
 ## Uses its own save (run it with a throwaway HOME):
 ##   HOME=/tmp/life godot --headless --path . --script res://tests/lifecycle_check.gd
 
@@ -92,42 +92,64 @@ func _run() -> void:
 	main.queue_free()
 	await _frames(5)
 
-	# Screens come back after the OS closed the game in the background
-	for where in ["album", "missions", "maps"]:
-		main = await _open("menu")
-		match where:
-			"album": main._open_album()
-			"missions": main._open_missions()
-			"maps": main._open_maps(0)
-		await _frames(10)
-		main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
-		main.queue_free()
-		await _frames(5)
-		main = await _open("title")
-		_check(main.screen == where, "fresh start reopens %s (got %s)" % [where, main.screen])
-		main.queue_free()
-		await _frames(5)
-
-	# A run hidden then closed by the OS comes back to the menu
-	main = await _open("play")
-	main._throw()
-	await _wait(0.3)
+	# A fresh start (app swiped away or closed by the OS) always opens like today, never the last screen
+	main = await _open("menu")
+	main._open_album()
+	await _frames(10)
 	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	main.queue_free()
 	await _frames(5)
 	main = await _open("title")
-	_check(main.screen == "menu", "run closed in background: fresh start opens the menu (got %s)" % main.screen)
+	_check(main.screen == "title", "fresh start after leaving from the album: title as today (got %s)" % main.screen)
 	main.queue_free()
 	await _frames(5)
 
-	# A normal later start (long after) still opens the title
+	# Gold of a run cut off in the background is paid once at the next fresh start
+	main = await _open("play")
+	var gold0: int = main.gold
+	main._throw()
+	main.skips = 40
+	main.perfects = 20
+	await _frames(2)
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	var cf := ConfigFile.new()
 	cf.load(SAVE)
-	cf.set_value("session", "screen", "album")
-	cf.set_value("session", "hidden_at", int(Time.get_unix_time_from_system()) - 3600)
-	cf.save(SAVE)
+	var banked := int(cf.get_value("run_bank", "gold", 0))
+	_check(banked > 0, "run gold set aside when hidden (%d)" % banked)
+	main.queue_free()
+	await _frames(5)
 	main = await _open("title")
-	_check(main.screen == "title", "start an hour later: title as usual (got %s)" % main.screen)
+	_check(main.gold == gold0 + banked, "fresh start pays it (%d -> %d)" % [gold0, main.gold])
+	var gold1: int = main.gold
+	main.queue_free()
+	await _frames(5)
+	main = await _open("title")
+	_check(main.gold == gold1, "paid only once (%d)" % main.gold)
+
+	# Hidden then back in the same process: nothing banked, the game over pays as usual
+	main.queue_free()
+	await _frames(5)
+	main = await _open("play")
+	main._throw()
+	main.skips = 40
+	await _frames(2)
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	main.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	cf = ConfigFile.new()
+	cf.load(SAVE)
+	_check(not cf.has_section("run_bank"), "back in the same process: bank dropped")
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	main._set_paused(false)
+	main._show_result()
+	await _frames(3)
+	cf = ConfigFile.new()
+	cf.load(SAVE)
+	_check(not cf.has_section("run_bank"), "game over after a bank: bank dropped, no double pay")
+	var gold2: int = main.gold
+	main.queue_free()
+	await _frames(5)
+	main = await _open("title")
+	_check(main.gold == gold2, "next start adds nothing (%d)" % main.gold)
 
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Records the pause flow for review: pause button, PLAY with the 3-2-1 countdown, the app going
-## to the background mid-run and coming back paused, and (part 2) the game reopening on the
-## screen the player left after the OS closed it. Needs a window (not --headless). Run:
+## to the background mid-run and coming back paused, and (part 2) a fresh start after the game
+## was closed from the album (opens like any fresh start). Needs a window (not --headless). Run:
 ##   xvfb-run -s "-screen 0 1080x2340x24" godot --path . --rendering-driver opengl3 --resolution 1080x2340 \
 ##       --fixed-fps 30 --script res://tests/capture_pause.gd -- --autoplay --out=/tmp/pause/1
 ##   xvfb-run ... --script res://tests/capture_pause.gd -- --part=2 --out=/tmp/pause/2
