@@ -1941,7 +1941,7 @@ func _pulse_unopened() -> void:
 
 ## The one line a screen shows on its first open, in place of its title, then the title comes back
 const SCREEN_HINTS := {
-	"maps": "beat scores to earn stars",
+	"maps": "skip here to earn stars",
 	"mastery": "PERFECTs evolve your stone",
 }
 
@@ -2216,8 +2216,8 @@ func _map_card(t: Dictionary) -> Control:
 	bar.position = Vector2((MAP_CARD_W - MAP_STAR_BAR.x) / 2.0, 934)
 	bar.size = MAP_STAR_BAR
 	card.add_child(bar)
-	bar.add_child(_bar_panel(Vector2.ZERO, MAP_STAR_BAR, Color(TEXT_DARK, 0.18)))
-	var fill := _bar_panel(Vector2.ZERO, MAP_STAR_BAR, GOLD)
+	bar.add_child(_bar_piece("missions_bar_back", MAP_STAR_BAR.x))
+	var fill := _bar_piece("missions_bar_fill_gold", MAP_STAR_BAR.x)
 	bar.add_child(fill)
 	var count_l := _label(26, Color.WHITE)
 	count_l.size = MAP_STAR_BAR
@@ -2233,19 +2233,17 @@ func _map_card(t: Dictionary) -> Control:
 	return card
 
 
-## A rounded bar piece in the missions bar style (outlined, no art)
-func _bar_panel(pos: Vector2, size: Vector2, fill: Color) -> Panel:
-	var p := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = fill
-	sb.border_color = TEXT_DARK
-	sb.set_border_width_all(4)
-	sb.set_corner_radius_all(int(size.y / 2.0))
-	p.add_theme_stylebox_override("panel", sb)
-	p.position = pos
-	p.size = size
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return p
+## One piece of the skips bar, in the missions bar art (art pack 28, 720x80, shown at half size):
+## its 40 px round ends stay as drawn and the middle stretches to the width asked for
+func _bar_piece(id: String, w: float) -> NinePatchRect:
+	var n := NinePatchRect.new()
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.texture = Art.tex(id)
+	n.patch_margin_left = 40
+	n.patch_margin_right = 40
+	n.size = Vector2(w * 2.0, MAP_STAR_BAR.y * 2.0)
+	n.scale = Vector2(0.5, 0.5)
+	return n
 
 
 ## 12345 -> "12,345"
@@ -2352,7 +2350,8 @@ func _refresh_maps() -> void:
 			var frac := clampf(float(done) / float(goal), 0.0, 1.0)
 			var fill: Control = card.get_meta("bar_fill")
 			fill.visible = frac > 0.0
-			fill.size.x = maxf(MAP_STAR_BAR.y, MAP_STAR_BAR.x * frac)
+			# The bar art is shown at half size: its width is set in art pixels (round ends need 52)
+			fill.size.x = 2.0 * maxf(52.0, MAP_STAR_BAR.x * frac)
 			(card.get_meta("bar_count") as Label).text = "%s / %s" % [_thousands(done), _thousands(goal)]
 		# Without the stars line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
