@@ -729,7 +729,8 @@ func _make_layer(layer: String, scroll: float) -> Parallax2D:
 	p.add_child(spr)
 	if not marks.is_empty():
 		var m := LandmarksScript.new()
-		m.setup(layer, scroll, marks, VIEW_W / 1080.0, WATER_Y + 2.0, randi())
+		# Own seed, so the landmarks never shift the run's random sequence (events, creatures)
+		m.setup(layer, scroll, marks, VIEW_W / 1080.0, WATER_Y + 2.0, Time.get_ticks_usec() + hash(layer))
 		p.set_meta("marks", m)
 	return p
 
