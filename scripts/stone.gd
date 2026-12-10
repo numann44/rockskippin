@@ -109,7 +109,6 @@ var _perfect_t := 0.0
 var _doom_t := 0.0
 var sinking := false
 var sink_t := 0.0
-var _sink_fx_done := 0
 var _grump_t := 2.5
 ## What the map's liquid does to this throwable's material (scripts/biomes.gd "react"), empty = nothing
 var biome_react: Dictionary = {}
@@ -174,7 +173,6 @@ func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D, art := "") -> void
 		var n := String(feel[k])
 		if n != "" and not fx_tex.has(n):
 			fx_tex[n] = Art.tex(n)
-	fx_tex["fx_sink_bubbles"] = Art.tex("fx_sink_bubbles")
 	fx_tex["fx_heart_ring"] = Art.tex("fx_heart_ring")
 	reset_feel()
 	queue_redraw()
@@ -208,7 +206,6 @@ func reset_feel() -> void:
 	if _water_mat:
 		_water_mat.set_shader_parameter("active", false)
 	_apply_material()
-	_sink_fx_done = 0
 	airborne = false
 	flying_long = false
 	hop_u = 0.0
@@ -307,19 +304,12 @@ func on_sink() -> void:
 	_coat_at_sink = coat
 	_tint_at_sink = tint
 	_melt_at_sink = melt
-	_sink_fx_done = 0
 	_d = Vector2.ZERO
 	_dv = Vector2.ZERO
 	_water_mat.set_shader_parameter("active", true)
 	_water_mat.set_shader_parameter("water_color", water_color)
-	var at := Vector2(position.x, WATER_Y)
-	match String(feel["sink"]):
-		"plunge":
-			_fx("fx_sink_bubbles", at, Color(1, 1, 1, 0.9), 14, "bubbles")
-		"heart":
-			_fx("fx_hearts", at, Color("#ffc2d6"), 4, "float")
-		"glow", "golden":
-			_fx(String(feel["skip_fx"]), at + Vector2(0, -10), feel["perfect_col"], 8, "perfect")
+	# No particles of its own: going under, only the liquid answers (main.gd _sink_splash). Each
+	# throwable keeps its own way of moving down (below)
 
 
 # ----------------------------------------------------------------- per frame
@@ -639,20 +629,16 @@ func _update_sink(delta: float) -> void:
 			# A tiny pebble: in and gone, quickly
 			depth = _drag_depth(t, 150.0, 0.28)
 			_rot = 0.7 * clampf(t / 0.3, 0.0, 1.0)
-			_sink_fx(0.12, "fx_sink_bubbles", Color(1, 1, 1, 0.9), 3)
 		"plunge":
 			# Heavy: straight down, fast, a big glug of bubbles
 			depth = _drag_depth(t, 230.0, 0.42)
 			x0 = sin(t * 50.0) * 3.0 * maxf(0.0, 1.0 - t * 3.0)
 			_rot = 0.12 * clampf(t / 0.4, 0.0, 1.0)
-			_sink_fx(0.2, "fx_sink_bubbles", Color(1, 1, 1, 0.9), 8)
-			_sink_fx(0.5, "fx_sink_bubbles", Color(1, 1, 1, 0.8), 6)
 		"heart":
 			# Drifts down gently, rocking like a falling petal
 			depth = _drag_depth(t, 100.0, 0.75)
 			sway = 12.0
 			_rot = sin(t * 4.2) * 0.28
-			_sink_fx(0.45, "fx_hearts", Color("#ffc2d6"), 3, "float")
 		"soggy", "soggy_split":
 			# Floats on the surface and soaks up water, then sinks swaying side to side
 			var float_for := 0.75
@@ -664,24 +650,17 @@ func _update_sink(delta: float) -> void:
 				sway = 14.0
 			_scale = Vector2(1.0 + 0.18 * droop, 1.0 - 0.25 * droop)
 			_rot = -0.06 * droop + (sin(t * 5.0) * 0.3 if t >= float_for else 0.0)
-			if String(feel["sink"]) == "soggy_split":
-				_sink_fx(0.5, String(feel["skip_fx"]), feel["skip_col"], 7, "surface")
-			else:
-				_sink_fx(0.55, String(feel["skip_fx"]), feel["skip_col"], 3, "surface")
-			_sink_fx(0.8, "fx_sink_bubbles", Color(1, 1, 1, 0.85), 4)
 		"slot":
 			# A record tips onto its edge, then falls like a leaf, swinging side to side
 			var e := clampf(t / 0.2, 0.0, 1.0)
 			depth = _drag_depth(maxf(0.0, t - 0.1), 120.0, 0.6)
 			sway = 18.0
 			_rot = lerpf(0.0, 1.1, e * e * (3.0 - 2.0 * e)) + sin(t * 4.5) * 0.35 * e
-			_sink_fx(0.4, "fx_notes", Color("#fff3e0"), 1, "float")
 		"tumble":
 			# Pizza: tumbles end over end as it drifts down, a topping floats away
 			depth = _drag_depth(t, 115.0, 0.55)
 			sway = 10.0
 			_rot = t * 4.0 * (1.0 - clampf(t / 1.4, 0.0, 1.0) * 0.5)
-			_sink_fx(0.3, String(feel["skip_fx"]), feel["skip_col"], 2, "surface")
 		"flutter":
 			# Frisbee: rocks on the surface, then lets go and glides down like a leaf
 			var hold := 0.6
@@ -702,21 +681,17 @@ func _update_sink(delta: float) -> void:
 			var df := clampf((t - 0.35) / 0.55, 0.0, 1.0)
 			_scale = Vector2(1.0 + 0.2 * df, 1.0 - 0.5 * df)
 			_rot = sin(t * 18.0) * 0.06 * df
-			_sink_fx(0.4, "fx_duck_bubbles", Color("#e6f9ff"), 4, "bubbles")
-			_sink_fx(0.7, "fx_duck_bubbles", Color("#e6f9ff"), 4, "bubbles")
 		"glow":
 			# Crystal: sinks slowly, glowing and glinting on its way down
 			depth = _drag_depth(t, 120.0, 0.65)
 			_glow = 0.6 + 0.4 * sin(t * 12.0)
 			sway = 6.0
 			_rot = 0.25 * clampf(t / 0.6, 0.0, 1.0)
-			_sink_fx(0.55, String(feel["skip_fx"]), feel["skip_col"], 4, "perfect")
 		"golden":
 			# Golden: flips like a coin on its way down
 			depth = _drag_depth(t, 120.0, 0.6)
 			_scale.x = maxf(0.15, absf(cos(t * 11.0)))
 			_glow = 0.5 * absf(sin(t * 11.0))
-			_sink_fx(0.5, String(feel["skip_fx"]), feel["skip_col"], 3, "perfect")
 	x0 += sin(t * 4.5) * sway * clampf(depth / 40.0, 0.0, 1.0)
 	vis_offset = Vector2(x0, WATER_Y + depth - position.y)
 	# The game also tilts the node along its path: level the drawing in the water
@@ -728,17 +703,6 @@ func _update_sink(delta: float) -> void:
 ## Depth under water with drag: quick at first, then slowing down (exponential ease)
 func _drag_depth(t: float, max_depth: float, tau: float) -> float:
 	return max_depth * (1.0 - exp(-maxf(t, 0.0) / tau))
-
-
-## One-shot particle burst at a moment of the sinking (each moment fires once)
-func _sink_fx(at_time: float, sheet: String, color: Color, n: int, mode := "bubbles") -> void:
-	var bit := 1 << int(at_time * 20.0)
-	if sink_t < at_time or (_sink_fx_done & bit) != 0:
-		return
-	_sink_fx_done |= bit
-	if not fx_tex.has(sheet):
-		fx_tex[sheet] = Art.tex(sheet)
-	_fx(sheet, Vector2(position.x, WATER_Y), color, n, mode)
 
 
 func _fx(sheet: String, at: Vector2, color: Color, n: int, mode: String) -> void:
