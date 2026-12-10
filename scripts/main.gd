@@ -36,6 +36,7 @@ const AlbumScreen := preload("res://scripts/album_screen.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
+const LandmarksScript := preload("res://scripts/landmarks.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -702,9 +703,17 @@ func _make_sky() -> Control:
 
 
 ## Makes a horizontally repeating art layer whose bottom edge sits on the water line
-## (null when the theme has no art for it).
+## (null when the theme has no art for it). When the map has landmark art for the layer, the
+## neutral base strip tiles instead and the landmarks pass by on their own (see landmarks.gd):
+## the returned layer then carries them as meta "marks", to be added right above it.
 func _make_layer(layer: String, scroll: float) -> Parallax2D:
-	var tex := Art.tex(_tid(layer))
+	var marks := LandmarksScript.textures(String(theme_cfg["id"]), layer)
+	var tex: Texture2D = null
+	if not marks.is_empty():
+		tex = Art.tex(_tid(layer + "_base"))
+	if tex == null:
+		marks.clear()
+		tex = Art.tex(_tid(layer))
 	if tex == null:
 		return null
 	var s := VIEW_W / float(tex.get_width())
@@ -718,7 +727,27 @@ func _make_layer(layer: String, scroll: float) -> Parallax2D:
 	p.repeat_size = Vector2(VIEW_W, 0.0)
 	p.repeat_times = 4
 	p.add_child(spr)
+	if not marks.is_empty():
+		var m := LandmarksScript.new()
+		m.setup(layer, scroll, marks, VIEW_W / 1080.0, WATER_Y + 2.0, randi())
+		p.set_meta("marks", m)
 	return p
+
+
+## Adds a scenery layer to the world, with its landmarks (if any) right above it
+func _add_layer(p: Parallax2D, at := -1) -> void:
+	world.add_child(p)
+	if at >= 0:
+		world.move_child(p, at)
+	if p.has_meta("marks"):
+		var m: Node = p.get_meta("marks")
+		world.add_child(m)
+		world.move_child(m, p.get_index() + 1)
+
+
+## The node drawn last for a scenery layer: its landmarks, or the layer itself
+func _layer_top(p: Node) -> Node:
+	return p.get_meta("marks") if p.has_meta("marks") else p
 
 
 const LAYERS := [["far", 0.2], ["mid", 0.45]]
@@ -793,7 +822,7 @@ func _build_world() -> void:
 	for l in LAYERS:
 		var p := _make_layer(l[0], l[1])
 		if p:
-			world.add_child(p)
+			_add_layer(p)
 			theme_layers.append(p)
 
 	biome = _make_biome()
@@ -2768,6 +2797,11 @@ func _prefetch_neighbors() -> void:
 		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
 		for layer in ["sky", "far", "mid", "liquid"]:
 			ids.append("bg_%s_%s" % [tid, layer])
+		for layer in ["far", "mid"]:
+			var marks := LandmarksScript.art_ids(tid, layer)
+			if not marks.is_empty():
+				ids.append("bg_%s_%s_base" % [tid, layer])
+				ids.append_array(marks)
 		if screen == "maps":
 			ids.append_array(BiomeFxScript.art_ids(tid))
 		var sid: String = _look(String(things[posmod(throwable_index + d, things.size())]["id"]))
@@ -3077,14 +3111,21 @@ func _change_theme(step: int) -> void:
 		if p == null:
 			continue
 		p.modulate.a = 0.0
-		world.add_child(p)
 		var above: Node = old_layers[i] if i < old_layers.size() else null
-		world.move_child(p, above.get_index() + 1 if above else theme_layers.size())
+		_add_layer(p, _layer_top(above).get_index() + 1 if above else theme_layers.size())
 		theme_layers.append(p)
 		theme_tween.tween_property(p, "modulate:a", 1.0, THEME_FADE)
+		if p.has_meta("marks"):
+			var m: CanvasItem = p.get_meta("marks")
+			m.modulate.a = 0.0
+			theme_tween.tween_property(m, "modulate:a", 1.0, THEME_FADE)
 	for o in old_layers:
 		theme_tween.tween_property(o, "modulate:a", 0.0, THEME_FADE)
 		theme_trash.append(o)
+		if o.has_meta("marks"):
+			var om: CanvasItem = o.get_meta("marks")
+			theme_tween.tween_property(om, "modulate:a", 0.0, THEME_FADE)
+			theme_trash.append(om)
 
 	var old_water := water
 	var old_biome := biome

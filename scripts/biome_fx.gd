@@ -119,6 +119,9 @@ func apply_layers() -> void:
 	m.set_shader_parameter("haze", hz[0])
 	m.set_shader_parameter("amount", float(hz[1]))
 	(mid_layer.get_child(0) as CanvasItem).material = m
+	if mid_layer.has_meta("marks"):
+		# The shore's landmarks (pier, hut...) get the same haze as the strip they stand on
+		(mid_layer.get_meta("marks") as CanvasItem).material = m
 
 
 # ----------------------------------------------------------------- skip
