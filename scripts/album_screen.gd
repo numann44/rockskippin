@@ -16,6 +16,8 @@ const Art := preload("res://scripts/art.gd")
 const Themes := preload("res://scripts/themes.gd")
 
 const INK := Color("#2b2235")
+## NEW cards' border and tag (the menu mark's red)
+const NEW_RED := Color("#e63946")
 const PANEL_TEXT := Color("#5a3d2b")
 const CREAM := Color("#f7e4c3")
 const CARD := Vector2(700, 1000)
@@ -104,7 +106,10 @@ func build() -> void:
 			var on := bool(d.get_meta("on"))
 			var r := 11.0 if on else 7.0
 			d.draw_circle(d.size / 2.0, r + 3.0, INK)
-			d.draw_circle(d.size / 2.0, r, Color("#ffd166") if on else Color(1, 1, 1, 0.7)))
+			var col := Color("#ffd166") if on else Color(1, 1, 1, 0.7)
+			if not on and bool(d.get_meta("new", false)):
+				col = NEW_RED
+			d.draw_circle(d.size / 2.0, r, col))
 		dots.add_child(d)
 		_dots.append(d)
 	_scroll = ScrollContainer.new()
@@ -131,12 +136,19 @@ func build() -> void:
 	add_child(_big)
 
 
-## Opens on a map's page
+## Opens on a map's page; when that map has no NEW creatures but another one has, on that one
+## (nearest after it in WORLDS order), scrolled to its first NEW card
 func open(map_id: String) -> void:
 	var maps := Themes.all()
 	for i in maps.size():
 		if maps[i]["id"] == map_id:
 			page = i
+	if main.album.fresh_on(map_id).is_empty():
+		for k in range(1, maps.size()):
+			var p := posmod(page + k, maps.size())
+			if not main.album.fresh_on(String(maps[p]["id"])).is_empty():
+				page = p
+				break
 	_big.visible = false
 	# Start every picture of the page loading at once on background threads before the cards ask
 	# for them one by one: they decode in parallel instead of one after another
@@ -150,6 +162,7 @@ func _go(step: int) -> void:
 	var to := posmod(page + step, n)
 	if to == page:
 		return
+	_leave_page()
 	page = to
 	main._play("click", 1.15, -4.0)
 	_fill()
@@ -169,12 +182,15 @@ func _fill() -> void:
 	_count.text = "%d / %d" % [done, all.size()]
 	if _stamp:
 		_stamp.visible = done >= all.size()
+	var maps := Themes.all()
 	for i in _dots.size():
 		_dots[i].set_meta("on", i == page)
+		_dots[i].set_meta("new", not main.album.fresh_on(String(maps[i]["id"])).is_empty())
 		_dots[i].queue_redraw()
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
+	var first_new: Control = null
 	for tier in ["legendary", "epic", "rare", "common"]:
 		var entries := Album.of_map(map_id, "", tier)
 		if entries.is_empty():
@@ -203,8 +219,50 @@ func _fill() -> void:
 			holder.add_child(card)
 			holder.set_meta("entry", e)
 			grid.add_child(holder)
+			if main.album.is_fresh(String(e["id"])):
+				_mark_new(holder)
+				if first_new == null:
+					first_new = holder
 	_scroll.scroll_vertical = 0
 	_prefetch_pages()
+	if first_new:
+		_scroll_to.call_deferred(first_new)
+
+
+## Scrolls the page so a NEW card shows (a little room above it); nothing when it already shows
+func _scroll_to(holder: Control) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(holder):
+		return
+	var y: float = holder.global_position.y - _list.global_position.y
+	var room := 120.0
+	if y + holder.size.y <= _scroll.size.y - 20.0:
+		return
+	var to := maxf(y - room, 0.0)
+	var tw := create_tween()
+	tw.tween_property(_scroll, "scroll_vertical", int(to), 0.45).set_delay(0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## A found creature not looked at yet: a red border round the card and a small NEW tag on its top
+## corner. Placeholder look, drawn with the menu mark's red.
+func _mark_new(holder: Control) -> void:
+	var sz := holder.custom_minimum_size
+	var ring := _panel(Rect2(Vector2(-5, -5), sz + Vector2(10, 10)), Color(0, 0, 0, 0), NEW_RED, 7, 22)
+	holder.add_child(ring)
+	var tag := _panel(Rect2(Vector2(sz.x - 84, -16), Vector2(92, 42)), NEW_RED, INK, 4, 21)
+	holder.add_child(tag)
+	var l: Label = main._label(26, Color.WHITE, false)
+	l.text = "NEW"
+	l.position = Vector2.ZERO
+	l.size = tag.size
+	tag.add_child(l)
+
+
+## Leaving a page (another map or out of the album): its NEW creatures have been seen
+func _leave_page() -> void:
+	var map_id := String(Themes.all()[page]["id"])
+	if main.album.seen_page(map_id):
+		main._save()
 
 
 ## Loads the creature pictures of the pages next to this one on background threads, so flipping a
@@ -482,6 +540,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _hit(_back, pos):
 		main._press(_back)
+		_leave_page()
 		release()
 		closed.emit()
 	elif _hit(_prev, pos):

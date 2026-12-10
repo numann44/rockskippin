@@ -1686,6 +1686,7 @@ func _build_album() -> void:
 	ready_root.add_child(album_root)
 	album_root.build()
 	album_root.closed.connect(func() -> void:
+		_refresh_menu_marks()
 		_play("click")
 		_show_screen("menu"))
 
@@ -1920,10 +1921,6 @@ func _mission_lines(lines: Array) -> Array:
 
 
 func _open_album() -> void:
-	if album.unseen:
-		album.unseen = false
-		_save()
-	_refresh_menu_marks()
 	album_root.open(String(theme_cfg["id"]))
 	_show_screen("album")
 
@@ -2734,7 +2731,7 @@ func _refresh_menu_marks() -> void:
 		if not bool(mi["done"]):
 			open += 1
 	_set_mark(missions_mark, open if open > 0 else null)
-	if album.unseen:
+	if album.has_fresh():
 		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
 	else:
 		_set_mark(album_mark, null)

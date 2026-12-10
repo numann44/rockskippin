@@ -290,7 +290,7 @@ func passed(id: String, score: int) -> bool:
 	var is_new := not seen.has(id)
 	seen[id] = int(seen.get(id, 0)) + 1
 	if is_new:
-		unseen = true
+		fresh[id] = true
 		first[id] = score
 		run_found.append(id)
 		var map_id := String(entry(id)["map"])
@@ -313,12 +313,40 @@ func reward_lines() -> Array:
 	return out
 
 
-## A creature was found since the album was last opened (the menu's album button shows a mark)
-var unseen := false
+## Creatures found but not looked at in the album yet (id -> true), over any number of runs. Their
+## cards are marked NEW and the album opens on them; one stops being NEW when the player leaves its
+## map's page in the album (seen_page). The menu's album button shows a mark while any is left.
+var fresh := {}
+
+
+## True while some found creature has not been looked at in the album
+func has_fresh() -> bool:
+	return not fresh.is_empty()
+
+
+func is_fresh(id: String) -> bool:
+	return fresh.has(id)
+
+
+## Ids still NEW on a map, in roster order
+func fresh_on(map_id: String) -> Array:
+	var out := []
+	for e in of_map(map_id):
+		if fresh.has(String(e["id"])):
+			out.append(String(e["id"]))
+	return out
+
+
+## The player looked at a map's page: its creatures are not NEW any more. True if any changed.
+func seen_page(map_id: String) -> bool:
+	var ids := fresh_on(map_id)
+	for id in ids:
+		fresh.erase(id)
+	return not ids.is_empty()
 
 
 func load_from(cf: ConfigFile) -> void:
-	unseen = bool(cf.get_value("album", "unseen", false))
+	fresh = cf.get_value("album", "fresh", {})
 	seen = cf.get_value("album", "seen", {})
 	first = cf.get_value("album", "first", {})
 	pity = cf.get_value("album", "pity", {})
@@ -328,7 +356,7 @@ func load_from(cf: ConfigFile) -> void:
 
 
 func save_to(cf: ConfigFile) -> void:
-	cf.set_value("album", "unseen", unseen)
+	cf.set_value("album", "fresh", fresh)
 	cf.set_value("album", "seen", seen)
 	cf.set_value("album", "first", first)
 	cf.set_value("album", "pity", pity)
