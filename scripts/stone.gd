@@ -385,8 +385,15 @@ func _update_air(delta: float) -> void:
 	# The visual arc: same takeoff and touchdown points, its own height and shape
 	if not flying_long and hop_h > 0.0:
 		var real := 4.0 * hop_h * hop_u * (1.0 - hop_u)
+		var arc := float(feel["arc"])
 		var shape := 1.0 - pow(absf(2.0 * hop_u - 1.0), float(feel["arc_pow"]))
-		var vis := hop_h * float(feel["arc"]) * shape
+		if bool(feel["glide_down"]) and hop_u > 0.5:
+			# Way down: 1 - b v^2 - (1 - b) v^3 leaves the top level and touches down at the
+			# classic parabola's slope (4 * hop_h per hop), whatever the arc height
+			var v := 2.0 * hop_u - 1.0
+			var b := clampf(3.0 - 2.0 / arc, 0.0, 3.0)
+			shape = 1.0 - b * v * v - (1.0 - b) * v * v * v
+		var vis := hop_h * arc * shape
 		vis_offset.y = -(vis - real)
 	var w := float(feel["wobble"])
 	if w > 0.0:
