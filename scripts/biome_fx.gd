@@ -34,8 +34,9 @@ const NAMES := ["splash", "mark", "ring", "perfect_ring", "drops", "trail", "fly
 	"perfect_bits", "slip_bits", "sink", "sink_bits", "react_rock", "react_gem", "react_food", "react_toy"]
 
 
-## Pack art that no effect draws any more (a skip only squirts the map's liquid): never loaded
-const UNUSED := ["mark", "ring", "perfect_ring", "launch", "perfect_bits", "slip_bits"]
+## Pack art that no effect draws any more (a skip only squirts the map's liquid, a sink is a quiet
+## crown of the liquid drawn by main.gd): never loaded
+const UNUSED := ["mark", "ring", "perfect_ring", "launch", "perfect_bits", "slip_bits", "sink"]
 
 
 ## The art ids setup() loads for a map, for loading them ahead on a background thread
@@ -282,42 +283,6 @@ func react_bits(at: Vector2, material: String, n: int) -> void:
 		return
 	# Small and few: they must never cover the throwable or the spot where it lands
 	_burst(rt, at + Vector2(0, -14), maxi(1, n - 1), Vector2(0, -1), 55.0, 90.0, 220.0, 380.0, 0.6, 0.1, 0.17)
-
-
-# ----------------------------------------------------------------- sinking
-
-func sink(at: Vector2, material: String) -> bool:
-	if not active:
-		return false
-	var dk: Array = prof["drops"]
-	_burst(tex["drops"], at + Vector2(0, -6), 7, Vector2(0, -1.0), 35.0, 170.0 * float(dk[1]), 360.0 * float(dk[1]),
-			-160.0 if bool(prof["float_up"]) else float(dk[2]), float(dk[3]), 0.16, 0.28)
-	var st: Texture2D = tex["sink"]
-	if st:
-		var sc := 0.42
-		var spr := Sprite2D.new()
-		spr.texture = st
-		spr.hframes = 8
-		spr.scale = Vector2(sc, sc)
-		# Surface line of each frame: y = 300
-		spr.position = at + Vector2(0, -(300.0 - 256.0) * sc)
-		spr.z_index = 4
-		add_child(spr)
-		var tw := spr.create_tween()
-		tw.tween_property(spr, "frame", 7, 1.2)
-		tw.tween_property(spr, "modulate:a", 0.0, 0.3)
-		tw.tween_callback(spr.queue_free)
-	var sb: Texture2D = tex["sink_bits"]
-	for k in [0.15, 0.55, 0.95]:
-		get_tree().create_timer(k).timeout.connect(func() -> void:
-			if is_instance_valid(self):
-				_burst(sb, at + Vector2(0, -6), 3, Vector2(0, -1), 40.0, 40.0, 120.0, -60.0, 1.1, 0.16, 0.28))
-	var react: Dictionary = prof["react"].get(material, {})
-	var n := int(react.get("bits", 0))
-	get_tree().create_timer(0.35).timeout.connect(func() -> void:
-		if is_instance_valid(self):
-			react_bits(at, material, n + 2))
-	return true
 
 
 # ----------------------------------------------------------------- particles
