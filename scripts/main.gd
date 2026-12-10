@@ -732,6 +732,8 @@ func _make_layer(layer: String, scroll: float) -> Parallax2D:
 		# Own seed, so the landmarks never shift the run's random sequence (events, creatures)
 		m.setup(layer, scroll, marks, VIEW_W / 1080.0, WATER_Y + 2.0, Time.get_ticks_usec() + hash(layer))
 		p.set_meta("marks", m)
+		# Some landmarks rise from behind the strip (space: planets behind the hills)
+		p.set_meta("marks_behind", layer in Biomes.profile(theme_cfg["id"]).get("marks_behind", []))
 	return p
 
 
@@ -743,12 +745,12 @@ func _add_layer(p: Parallax2D, at := -1) -> void:
 	if p.has_meta("marks"):
 		var m: Node = p.get_meta("marks")
 		world.add_child(m)
-		world.move_child(m, p.get_index() + 1)
+		world.move_child(m, p.get_index() + (0 if p.get_meta("marks_behind", false) else 1))
 
 
 ## The node drawn last for a scenery layer: its landmarks, or the layer itself
 func _layer_top(p: Node) -> Node:
-	return p.get_meta("marks") if p.has_meta("marks") else p
+	return p.get_meta("marks") if p.has_meta("marks") and not p.get_meta("marks_behind", false) else p
 
 
 const LAYERS := [["far", 0.2], ["mid", 0.45]]

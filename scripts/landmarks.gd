@@ -86,19 +86,22 @@ func _process(delta: float) -> void:
 		_next_x += maxf(w + 120.0, speed * rng.randf_range(float(gap[0]), float(gap[1])))
 	for c in get_children():
 		var s := c as Sprite2D
-		if s and s.position.x + s.texture.get_width() * art_scale < left:
+		if s and s.has_meta("mark") and s.position.x + s.texture.get_width() * art_scale < left:
 			s.queue_free()
 
 
 ## Places the next landmark with its left edge at x; returns its right edge
 func _spawn(x: float) -> float:
-	var t := texs[_pick()]
+	var idx := _pick()
+	var t := texs[idx]
 	var spr := Sprite2D.new()
 	spr.texture = t
 	spr.centered = false
 	spr.scale = Vector2(art_scale, art_scale)
 	spr.position = Vector2(x, bottom_y - t.get_height() * art_scale)
 	spr.use_parent_material = true
+	# Landmark number as in the file name (mk_<map>_<layer>_<n>), for props tied to it (biome_fx)
+	spr.set_meta("mark", idx + 1)
 	add_child(spr)
 	return x + t.get_width() * art_scale
 

@@ -467,6 +467,12 @@ func _update_ambient(delta: float) -> void:
 		var layer := far_layer if String(a["layer"]) == "far" else mid_layer
 		if at == null or not is_instance_valid(layer) or layer.get_child_count() == 0:
 			continue
+		if layer.has_meta("marks") and a.has("at"):
+			# The layer tiles a base strip now: points of the old strip's art mean nothing on it.
+			# Props tied to a landmark (a crater...) come from that landmark while it is on screen.
+			if a.has("mark_at") and String(a["mode"]) == "toss":
+				_amb_toss_mark(layer.get_meta("marks"), at, a)
+			continue
 		match String(a["mode"]):
 			"rise":
 				_amb_rise(layer, at, a)
@@ -485,6 +491,29 @@ func _update_ambient(delta: float) -> void:
 			"spin":
 				_amb_spin(layer, at, a)
 				_amb_timers[i] = INF
+
+
+## A toss from a point of a landmark (biomes.gd "mark_at": landmark number + points of its art),
+## from one of those landmarks that is on screen; nothing when none is
+func _amb_toss_mark(marks: Node2D, at: Texture2D, a: Dictionary) -> void:
+	var vw := get_viewport_rect().size.x
+	var picks: Array = []
+	for spr in marks.get_children():
+		var ls := spr as Sprite2D
+		if ls == null or not ls.has_meta("mark"):
+			continue
+		var xf := ls.get_global_transform_with_canvas()
+		if (xf * Vector2.ZERO).x > vw or (xf * Vector2(ls.texture.get_width(), 0)).x < 0.0:
+			continue
+		for m in a["mark_at"]:
+			if int(m["mark"]) == int(ls.get_meta("mark")):
+				for pt in m["at"]:
+					picks.append(ls.position + Vector2(float(pt[0]), float(pt[1])) * ls.scale)
+	if picks.is_empty():
+		return
+	var b := a.duplicate()
+	b.erase("at")
+	_amb_toss(marks, at, b, picks[_rng.randi_range(0, picks.size() - 1)])
 
 
 ## A point of the layer's art (art pixels) in the layer's own space
@@ -521,12 +550,12 @@ func _amb_rise(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
 
 
 ## Lava bombs: tossed in an arc from a crater, spinning
-func _amb_toss(layer: Node2D, at: Texture2D, a: Dictionary) -> void:
+func _amb_toss(layer: Node2D, at: Texture2D, a: Dictionary, from_point = null) -> void:
 	var spr := Sprite2D.new()
 	spr.texture = at
 	var s := float(a["scale"])
 	spr.scale = Vector2(s, s)
-	var from := _pick_at(layer, a)
+	var from: Vector2 = from_point if from_point != null else _pick_at(layer, a)
 	var dist: Array = a["dist"]
 	var dx := _rng.randf_range(float(dist[0]), float(dist[1]))
 	var h := float(a["height"]) * _rng.randf_range(0.7, 1.2)
