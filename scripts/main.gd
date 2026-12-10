@@ -250,6 +250,15 @@ var thr_sfx: Dictionary = {}
 var music: Node
 var state: State = State.READY
 var paused := false
+## Resume countdown (3, 2, 1) on top of a paused run: the run stays frozen until it ends
+var counting := false
+var countdown_node: Control
+var countdown_tween: Tween
+## Seconds each digit of the resume countdown stays on screen
+const COUNT_STEP := 0.7
+## Back from the background within this long after the app was hidden: a fresh start (the OS
+## closed the game meanwhile) opens the screen the player was on instead of the title
+const RESTORE_WINDOW := 15 * 60
 var autoplay := false
 ## Test helpers: autoplay taps a little early or a little late on every skip
 var autoplay_early := false
@@ -631,6 +640,7 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(_throw)
 	if "--howto" in args:
 		howto_root.visible = true
+	_restore_session()
 	_prefetch_neighbors()
 
 
@@ -2946,9 +2956,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pos := t.position
 	if paused:
-		if _hit(btn_resume, pos):
+		if counting:
+			# During the countdown only the pause button works (back to the pause screen)
+			if _hit(pause_btn, pos):
+				_press(pause_btn)
+				_set_paused(true)
+		elif _hit(btn_resume, pos):
 			_press(btn_resume)
-			_set_paused(false)
+			_resume_run()
 		elif _hit(btn_pause_home, pos):
 			_go_home()
 		return
@@ -3029,6 +3044,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			# Home button, app switcher, a call...: a run in progress waits on the pause screen
+			_pause_if_running()
+			if what == NOTIFICATION_APPLICATION_PAUSED:
+				_remember_session()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			# Android back gesture/button no longer quits the game (quit_on_go_back is off):
+			# in a run it pauses, elsewhere it does nothing
+			_pause_if_running()
 	# Quitting: let the profile go so nothing leaks at exit
 	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
@@ -3135,9 +3160,120 @@ func _go_home() -> void:
 
 
 func _set_paused(on: bool) -> void:
+	_cancel_countdown()
 	paused = on
 	pause_root.visible = on
 	world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+
+
+## The app was hidden (or back was pressed) during a run: show the pause screen. A run already
+## counting down goes back to the pause screen too, so the player never comes back mid-countdown.
+func _pause_if_running() -> void:
+	if autoplay or demo or state != State.FLYING:
+		return
+	if not paused or counting:
+		_set_paused(true)
+
+
+## PLAY on the pause screen: the pause screen goes away and a 3, 2, 1 countdown runs over the
+## frozen run, which continues once it ends
+func _resume_run() -> void:
+	pause_root.visible = false
+	_countdown(func() -> void: _set_paused(false))
+
+
+## Counts 3, 2, 1 in big free lettering (same style as the PERFECT word), then calls done.
+## The caller keeps the game frozen meanwhile; reusable for anything that restarts play.
+func _countdown(done: Callable, from := 3) -> void:
+	_cancel_countdown()
+	counting = true
+	var screen_size := get_viewport().get_visible_rect().size
+	var w := 600.0
+	var h := 360.0
+	var l := _label(260, Color.WHITE, true)
+	l.size = Vector2(w, h)
+	l.pivot_offset = l.size / 2.0
+	# Upper middle of the screen: well above the stone and the water where it lands
+	l.position = Vector2((screen_size.x - w) / 2.0, screen_size.y * 0.30 - h / 2.0)
+	hud_root.add_child(l)
+	countdown_node = l
+	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
+	countdown_tween = tw
+	for i in range(from, 0, -1):
+		tw.tween_callback(func() -> void:
+			l.text = str(i)
+			l.scale = Vector2(1.6, 1.6)
+			l.modulate.a = 1.0
+			_play("click", 1.0 + (from - i) * 0.12))
+		tw.tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(COUNT_STEP - 0.22 - 0.16)
+		tw.tween_property(l, "modulate:a", 0.0, 0.16)
+	tw.tween_callback(func() -> void:
+		_cancel_countdown()
+		done.call())
+
+
+func _cancel_countdown() -> void:
+	counting = false
+	if countdown_tween:
+		countdown_tween.kill()
+		countdown_tween = null
+	if is_instance_valid(countdown_node):
+		countdown_node.queue_free()
+	countdown_node = null
+
+
+## The app is going to the background, where the OS may close it to free memory. Saves where the
+## player is, so a fresh start right after opens the same screen. A run cannot be rebuilt: a run
+## or its game over comes back as the menu (game over has already saved everything it gave).
+func _remember_session() -> void:
+	if save_disabled or autoplay or demo:
+		return
+	var where := screen
+	if state != State.READY or not where in ["menu", "maps", "album", "missions", "mastery"]:
+		where = "menu"
+	# Everything outside a run is saved as it changes; save once more to be safe
+	if state == State.READY:
+		_save()
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	cf.set_value("session", "screen", where)
+	cf.set_value("session", "hidden_at", int(Time.get_unix_time_from_system()))
+	cf.save(SAVE_PATH)
+
+
+## Fresh start shortly after the app was hidden: open the screen the player left
+func _restore_session() -> void:
+	if save_disabled or autoplay or demo:
+		return
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) != OK or not cf.has_section("session"):
+		return
+	var where := String(cf.get_value("session", "screen", ""))
+	var at := int(cf.get_value("session", "hidden_at", 0))
+	cf.erase_section("session")
+	cf.save(SAVE_PATH)
+	if Time.get_unix_time_from_system() - at > RESTORE_WINDOW:
+		return
+	match where:
+		"menu":
+			_show_screen("menu")
+		"maps":
+			_show_screen("menu")
+			_open_maps(0)
+		"album":
+			_show_screen("menu")
+			_open_album()
+		"missions":
+			_show_screen("menu")
+			_open_missions()
+		"mastery":
+			if is_owned(thr):
+				_show_screen("menu")
+				_open_mastery()
+			else:
+				_show_screen("menu")
 
 
 # ================================================================= the skip mechanic
@@ -4368,7 +4504,8 @@ func _hitstop(duration: float) -> void:
 
 func _update_time_scale(real_dt: float) -> void:
 	var ts := 1.0
-	if slowmo_left > 0.0:
+	# Paused: the slow motion and hit stop wait too, so the run goes on exactly as it stopped
+	if slowmo_left > 0.0 and not paused:
 		slowmo_left -= real_dt
 		var k := 1.0 - slowmo_left / slowmo_total
 		ts = lerpf(slowmo_scale, 1.0, clampf((k - 0.3) / 0.7, 0.0, 1.0))
@@ -4377,7 +4514,7 @@ func _update_time_scale(real_dt: float) -> void:
 		var t := _time_to_touchdown()
 		if t > -NEAR_WINDOW and t < 0.35:
 			ts = minf(ts, 0.55)
-	if hitstop_left > 0.0:
+	if hitstop_left > 0.0 and not paused:
 		hitstop_left -= real_dt
 		ts = 0.05
 	if paused:
@@ -5109,6 +5246,7 @@ func _reset() -> void:
 		result_tween.kill()
 		result_tween = null
 	music.menu()
+	_cancel_countdown()
 	paused = false
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
