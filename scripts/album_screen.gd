@@ -190,7 +190,7 @@ func _fill() -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
-	var first_new: Control = null
+	var news := []
 	for tier in ["legendary", "epic", "rare", "common"]:
 		var entries := Album.of_map(map_id, "", tier)
 		if entries.is_empty():
@@ -221,35 +221,65 @@ func _fill() -> void:
 			grid.add_child(holder)
 			if main.album.is_fresh(String(e["id"])):
 				_mark_new(holder)
-				if first_new == null:
-					first_new = holder
+				news.append(holder)
 	_scroll.scroll_vertical = 0
 	_prefetch_pages()
-	if first_new:
-		_scroll_to.call_deferred(first_new)
+	if not news.is_empty():
+		_scroll_to_new.call_deferred(news)
 
 
-## Scrolls the page so a NEW card shows (a little room above it); nothing when it already shows
-func _scroll_to(holder: Control) -> void:
+## Scrolls the page so the NEW cards are in view (user, 2026-12-10): one NEW card comes to the
+## middle of the screen; several are framed together, centred; when they do not all fit, the view
+## goes to the stretch that shows the most of them. Smooth, clamped to the page's ends.
+func _scroll_to_new(news: Array) -> void:
 	await get_tree().process_frame
-	if not is_instance_valid(holder):
+	var spans := []
+	for h in news:
+		if is_instance_valid(h):
+			var top: float = (h as Control).global_position.y - _list.global_position.y
+			spans.append(Vector2(top - 20.0, top + (h as Control).size.y + 10.0))
+	if spans.is_empty():
 		return
-	var y: float = holder.global_position.y - _list.global_position.y
-	var room := 120.0
-	if y + holder.size.y <= _scroll.size.y - 20.0:
+	var view: float = _scroll.size.y
+	# The run of NEW cards (top to bottom) that fits in one screen and holds the most of them
+	var best := Vector2(spans[0].x, spans[0].y)
+	var best_n := 0
+	for i in spans.size():
+		var n := 0
+		var bottom: float = spans[i].y
+		for j in range(i, spans.size()):
+			if spans[j].y - spans[i].x > view:
+				break
+			n += 1
+			bottom = maxf(bottom, spans[j].y)
+		if n > best_n:
+			best_n = n
+			best = Vector2(spans[i].x, bottom)
+	var to := (best.x + best.y) / 2.0 - view / 2.0
+	var most := maxf(_list.size.y - view, 0.0)
+	to = clampf(to, 0.0, most)
+	if absf(to - _scroll.scroll_vertical) < 4.0:
 		return
-	var to := maxf(y - room, 0.0)
 	var tw := create_tween()
-	tw.tween_property(_scroll, "scroll_vertical", int(to), 0.45).set_delay(0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_scroll, "scroll_vertical", int(to), 0.5).set_delay(0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-## A found creature not looked at yet: a red border round the card and a small NEW tag on its top
-## corner. Placeholder look, drawn with the menu mark's red.
+## A found creature not looked at yet: a red frame round the card and a small NEW tag on its top
+## right corner. Art: album_new_frame (760x1060 round a 700x1000 card) and album_new_tag (280x120);
+## drawn in the menu mark's red until they arrive.
 func _mark_new(holder: Control) -> void:
 	var sz := holder.custom_minimum_size
-	var ring := _panel(Rect2(Vector2(-5, -5), sz + Vector2(10, 10)), Color(0, 0, 0, 0), NEW_RED, 7, 22)
-	holder.add_child(ring)
-	var tag := _panel(Rect2(Vector2(sz.x - 84, -16), Vector2(92, 42)), NEW_RED, INK, 4, 21)
+	var frame_tex := Art.tex("album_new_frame")
+	if frame_tex:
+		holder.add_child(_tex_rect(frame_tex, Rect2(Vector2(-30, -30) * SMALL, Vector2(760, 1060) * SMALL)))
+	else:
+		holder.add_child(_panel(Rect2(Vector2(-5, -5), sz + Vector2(10, 10)), Color(0, 0, 0, 0), NEW_RED, 7, 22))
+	var tag_r := Rect2(Vector2(sz.x - 84, -16), Vector2(92, 42))
+	var tag_tex := Art.tex("album_new_tag")
+	if tag_tex:
+		holder.add_child(_tex_rect(tag_tex, tag_r))
+		return
+	var tag := _panel(tag_r, NEW_RED, INK, 4, 21)
 	holder.add_child(tag)
 	var l: Label = main._label(26, Color.WHITE, false)
 	l.text = "NEW"
