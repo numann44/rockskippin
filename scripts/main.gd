@@ -1644,6 +1644,8 @@ const MAP_PIC := Vector2(640, 760)
 const MAP_CROP_TOP := 380.0
 const MAP_LOCKED_TINT := Color(0.36, 0.32, 0.44)
 const MAP_SWIPE := 110.0
+## The skips bar under a map card's stars
+const MAP_STAR_BAR := Vector2(420, 40)
 
 
 ## The map screen: one big card per map in a row the player swipes through. A card shows the map's
@@ -2195,40 +2197,65 @@ func _map_card(t: Dictionary) -> Control:
 	name_l.position = Vector2(10, 800)
 	name_l.size = Vector2(MAP_CARD_W - 20, 90)
 	card.add_child(name_l)
-	# The map's record and its three stars on one line, the next star's goal under it
+	# The map's three stars, and under them a bar of the skips made here toward the next star
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = Vector2(10, 872)
+	row.position = Vector2(10, 866)
 	row.size = Vector2(MAP_CARD_W - 20, 60)
 	card.add_child(row)
-	var best_l := _label(40, Color(TEXT_PANEL, 0.75), false)
-	best_l.custom_minimum_size = Vector2(0, 60)
-	row.add_child(best_l)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(18, 0)
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(gap)
 	var star_icons := []
 	for i in 3:
 		var st := _image(Art.tex("ui_star_empty"))
-		st.custom_minimum_size = Vector2(54, 54)
+		st.custom_minimum_size = Vector2(58, 58)
 		row.add_child(st)
 		star_icons.append(st)
-	var next_l := _label(32, Color(TEXT_PANEL, 0.6), false)
-	next_l.position = Vector2(10, 932)
-	next_l.size = Vector2(MAP_CARD_W - 20, 44)
-	card.add_child(next_l)
+	var bar := Control.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.position = Vector2((MAP_CARD_W - MAP_STAR_BAR.x) / 2.0, 934)
+	bar.size = MAP_STAR_BAR
+	card.add_child(bar)
+	bar.add_child(_bar_panel(Vector2.ZERO, MAP_STAR_BAR, Color(TEXT_DARK, 0.18)))
+	var fill := _bar_panel(Vector2.ZERO, MAP_STAR_BAR, GOLD)
+	bar.add_child(fill)
+	var count_l := _label(26, Color.WHITE)
+	count_l.size = MAP_STAR_BAR
+	bar.add_child(count_l)
 	card.set_meta("pic", pic)
 	card.set_meta("lock", lock)
-	card.set_meta("best", best_l)
 	card.set_meta("stars_row", row)
 	card.set_meta("stars", star_icons)
-	card.set_meta("next", next_l)
-	card.set_meta("gap", gap)
+	card.set_meta("bar", bar)
+	card.set_meta("bar_fill", fill)
+	card.set_meta("bar_count", count_l)
 	card.set_meta("name", name_l)
 	return card
+
+
+## A rounded bar piece in the missions bar style (outlined, no art)
+func _bar_panel(pos: Vector2, size: Vector2, fill: Color) -> Panel:
+	var p := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill
+	sb.border_color = TEXT_DARK
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(int(size.y / 2.0))
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = pos
+	p.size = size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+## 12345 -> "12,345"
+func _thousands(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
 
 
 ## Fills a card's picture from the map's background layers, laid out as in the game (art/backgrounds/
@@ -2306,25 +2333,27 @@ func _refresh_maps() -> void:
 		var own := is_map_owned(maps[i])
 		var pic: Control = card.get_meta("pic")
 		var lock: Control = card.get_meta("lock")
-		var best_l: Label = card.get_meta("best")
 		pic.modulate = Color.WHITE if own else MAP_LOCKED_TINT
 		lock.visible = not own
 		lock.scale = Vector2.ONE
 		lock.modulate.a = 1.0
 		var mid := String(maps[i]["id"])
-		var b := int(map_best.get(mid, 0))
-		best_l.text = "BEST %d" % b if own and b > 0 else ""
-		best_l.visible = best_l.text != ""
-		(card.get_meta("gap") as Control).visible = best_l.visible
-		# Stars and the next goal only on maps the player has (a locked card shows its padlock)
+		# Stars and the skips bar only on maps the player has (a locked card shows its padlock)
 		(card.get_meta("stars_row") as Control).visible = own
 		var have: int = progress.stars_on(mid)
 		var icons: Array = card.get_meta("stars")
 		for k in icons.size():
 			(icons[k] as TextureRect).texture = Art.tex("ui_star_full" if k < have else "ui_star_empty")
 		var goal: int = progress.next_goal(mid)
-		var next_l: Label = card.get_meta("next")
-		next_l.text = "NEXT %d" % goal if own and goal > 0 else ""
+		var done: int = progress.skips_on(mid)
+		var bar: Control = card.get_meta("bar")
+		bar.visible = own and goal > 0
+		if bar.visible:
+			var frac := clampf(float(done) / float(goal), 0.0, 1.0)
+			var fill: Control = card.get_meta("bar_fill")
+			fill.visible = frac > 0.0
+			fill.size.x = maxf(MAP_STAR_BAR.y, MAP_STAR_BAR.x * frac)
+			(card.get_meta("bar_count") as Label).text = "%s / %s" % [_thousands(done), _thousands(goal)]
 		# Without the stars line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
@@ -2955,6 +2984,8 @@ func _load_save() -> void:
 				var mid := String(t["id"])
 				map_best[mid] = int(cf.get_value("maps", "best_" + mid, 0))
 				map_meters[mid] = int(cf.get_value("maps", "meters_" + mid, 0))
+				# The shared record is at least every map's own old record
+				overall_best = maxi(overall_best, int(map_best[mid]))
 		else:
 			map_best["lake_morning"] = overall_best
 			map_meters["lake_morning"] = old_meters
@@ -2999,9 +3030,6 @@ func _load_save() -> void:
 	album.rng.randomize()
 	album.load_from(cf)
 	progress.load_from(cf)
-	# Stars follow the current score goals: a star the map's record no longer reaches is empty again
-	for mid in progress.stars.keys():
-		progress.stars[mid] = mini(int(progress.stars[mid]), Stars.earned(String(mid), int(map_best.get(mid, 0))))
 	missions.load_from(cf)
 	latency.load_from(cf)
 	if adaptive == null:
@@ -3037,11 +3065,13 @@ func is_map_owned(t: Dictionary) -> bool:
 	return int(t.get("price", 0)) <= 0 or owned_maps.has(String(t["id"])) or demo or autoplay
 
 
-## The records shown and chased in a run are the map's own: best score, distance and the ghost.
+## One record for the whole game: the best score (and distance) over all maps, chased on every map.
+## Changing the map never changes it.
 func _apply_map_records() -> void:
-	var mid := String(theme_cfg["id"])
-	best_score = int(map_best.get(mid, 0))
-	best_meters = int(map_meters.get(mid, 0))
+	best_score = overall_best
+	best_meters = 0
+	for mid in map_meters:
+		best_meters = maxi(best_meters, int(map_meters[mid]))
 
 
 func _save_best(cf: ConfigFile, old_section: String) -> int:
@@ -3937,8 +3967,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
-	# A map star's score goal passed for the first time: one free word, like PERFECT
-	if progress.on_score(score) > 0:
+	# This run's skips push the map's total past a star's goal: one free word, like PERFECT
+	if progress.on_skips(skips) > 0:
 		_event("STAR!", GOLD, PRIO_BEST)
 		_play("perfect", 1.8, -4.0)
 	_mission_tick()
@@ -5194,7 +5224,7 @@ func _show_result() -> void:
 	pause_btn.visible = false
 	result_ready_at = _now() + 0.6
 	var old_best := best_score
-	# NEW BEST is this map's own record
+	# NEW BEST is the one shared record (the best over all maps)
 	var new_best := score > best_score
 	var mid := String(theme_cfg["id"])
 	if new_best:
@@ -5202,8 +5232,9 @@ func _show_result() -> void:
 	best_skips = maxi(best_skips, skips)
 	if not (demo or autoplay):
 		best_meters = maxi(best_meters, int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER))
-		map_best[mid] = best_score
-		map_meters[mid] = best_meters
+		# Per-map records are still kept in the save, but nothing shows them any more
+		map_best[mid] = maxi(int(map_best.get(mid, 0)), score)
+		map_meters[mid] = maxi(int(map_meters.get(mid, 0)), best_meters)
 		overall_best = maxi(overall_best, best_score)
 	best_combo = maxi(best_combo, best_combo_run)
 	# Test runs (demo, autoplay) never touch the player's real record or ghost
