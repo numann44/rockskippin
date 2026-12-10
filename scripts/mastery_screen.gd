@@ -36,6 +36,8 @@ const STOP_MASTER := 300.0
 var main: Node
 var index := 0
 var _box: Control
+## The screen title (the game shows a one-time hint in its place on the first open)
+var head_label: Label
 var _name: Label
 var _big: TextureRect
 var _title: Label
@@ -62,10 +64,10 @@ func build() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
 	add_child(_box)
-	var head: Label = main._label(84, Color.WHITE)
-	head.text = "MASTERY"
-	main._anchor(head, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
-	_box.add_child(head)
+	head_label = main._label(84, Color.WHITE)
+	head_label.text = "MASTERY"
+	main._anchor(head_label, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
+	_box.add_child(head_label)
 
 	# The panel: the name, the look, the title and the bar
 	var panel_r := Rect2(80, 190, 920, 600)

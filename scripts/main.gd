@@ -36,7 +36,6 @@ const AlbumScreen := preload("res://scripts/album_screen.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
-const GuideScript := preload("res://scripts/guide.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -346,9 +345,8 @@ var btn_album: Control
 ## Daily missions and rank (scripts/missions.gd) and their screen (scripts/missions_screen.gd)
 var missions = MissionsScript.new()
 var missions_root: Control
-## First-time guide (scripts/guide.gd): spotlight stages on the menu after the first runs, and the
-## one-time teaching lines under in-run callouts. Which ones were shown is saved in guide_seen.
-var guide: Control
+## First-time hints, each shown once ever (saved): the teaching line under an in-run callout, a
+## screen's one line on its first open, and the gentle pulse of a menu button never opened yet
 var guide_seen := {}
 ## True for the player's very first run ever (started from TAP TO START): its result leads to the menu
 var first_run := false
@@ -515,6 +513,7 @@ var stone_name: Label
 var btn_maps: Control
 # Map cards screen
 var maps_root: Control
+var maps_title: Label
 var maps_strip: Control
 var map_cards: Array[Control] = []
 var map_dots: Array[Control] = []
@@ -1249,11 +1248,6 @@ func _build_hud() -> void:
 	_build_mastery()
 	_build_hint()
 	_build_howto()
-	guide = GuideScript.new()
-	guide.make_label = _label
-	hud_root.add_child(guide)
-	guide.build()
-	guide.finished.connect(_on_guide_finished)
 
 	# --- result screen
 	result_root = _full(Control.new())
@@ -1626,10 +1620,10 @@ func _build_maps() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
 	maps_root.add_child(box)
-	var title := _label(84, Color.WHITE)
-	title.text = "WORLDS"
-	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 170))
-	box.add_child(title)
+	maps_title = _label(84, Color.WHITE)
+	maps_title.text = "WORLDS"
+	_anchor(maps_title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 170))
+	box.add_child(maps_title)
 
 	maps_strip = Control.new()
 	maps_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1867,130 +1861,74 @@ func _open_missions() -> void:
 	_show_screen("missions")
 
 
-## The menu guide comes in small stages, one per menu visit after a run: stage -> runs played before it
-const GUIDE_STAGES := {"menu_1": 1, "menu_2": 2, "menu_3": 3}
 ## First-time teaching lines: the first time a callout shows, this short line sits under its word
 const TEACH_LINES := {
 	"LONG!": "wait for it",
 	"QUICK!": "tap sooner",
-	"SPEED UP!": "faster from here",
-	"HEAVY!": "PERFECT saves it",
-	"TAILWIND": "quicker hops",
-	"HEADWIND": "slower hops",
 	"RUSH": "double points",
 	"FLY": "PERFECTs fill it",
 }
 
 
-## The guide stage due on this menu visit, "" when none
-func _guide_stage() -> String:
-	if demo or autoplay:
-		return ""
-	var runs := int(progress.totals.get("runs", 0))
-	for st in GUIDE_STAGES:
-		if not guide_seen.has(st) and runs >= int(GUIDE_STAGES[st]):
-			return st
-	return ""
+## Menu buttons that pulse gently until their screen is first opened: screen -> its button
+func _unopened_buttons() -> Dictionary:
+	return {"maps": btn_maps, "missions": btn_missions, "album": btn_album, "mastery": mastery_row}
 
 
-func _maybe_start_guide() -> void:
-	var st := _guide_stage()
-	if st == "" or guide.active:
+## A gentle beat on each menu button whose screen the player has not opened yet (no words)
+func _pulse_unopened() -> void:
+	if screen != "menu" or state != State.READY or not first_game_done or demo or autoplay:
 		return
-	# Waits for the menu to settle in (its buttons pop in)
-	get_tree().create_timer(0.55).timeout.connect(func() -> void:
-		if screen != "menu" or state != State.READY or guide.active or _guide_stage() != st:
-			return
-		# The words sit where the logo is (dimmed under the guide), the one free spot of the menu
-		guide.words_y = menu_logo.get_global_rect().get_center().y - guide.global_position.y
-		# The logo steps aside for the guide's words and comes back when it ends
-		create_tween().tween_property(menu_logo, "modulate:a", 0.0, 0.2)
-		guide.start(st, _guide_steps(st)))
+	var buttons := _unopened_buttons()
+	for which in buttons:
+		if guide_seen.has("opened_" + which):
+			continue
+		var c: Control = buttons[which]
+		if c == mastery_row and not mastery_row.is_visible_in_tree():
+			continue
+		if c.pivot_offset == Vector2.ZERO:
+			c.pivot_offset = c.size / 2.0
+		# A short swell every 1.6 s, resting in between
+		var k := fmod(ui_time, 1.6) / 1.6
+		c.scale = Vector2.ONE * (1.0 + 0.09 * maxf(0.0, sin(k * TAU * 2.0)) * float(k < 0.25))
 
 
-func _guide_steps(st: String) -> Array:
-	match st:
-		"menu_1":
-			return [
-				{"target": gold_root, "word": "GOLD", "line": "you earn it every run"},
-				{"target": stone_card, "with": [stone_prev, stone_next], "word": "STONES", "line": "buy new ones with gold"},
-				{"target": btn_play, "word": "PLAY", "line": "beat your best"},
-			]
-		"menu_2":
-			return [
-				{"target": btn_maps, "word": "WORLDS", "line": "new places to skip"},
-				{"target": btn_missions, "word": "MISSIONS", "line": "3 new goals every day"},
-			]
-		"menu_3":
-			return [
-				{"target": btn_album, "word": "ALBUM", "line": "every creature you meet"},
-				{"target": stone_card, "word": "MASTERY", "line": "PERFECTs evolve your stone"},
-			]
-		"screen_maps":
-			var card: Control = map_cards[clampi(map_selected, 0, map_cards.size() - 1)]
-			var buy_or_play: Control = map_buy if map_buy.is_visible_in_tree() else map_play
-			var steps := [
-				{"target": card, "still": true, "word": "WORLDS", "line": "swipe to see them all"},
-				{"target": card.get_meta("stars_row"), "with": [card.get_meta("next"), card.get_meta("name")], "word": "STARS", "line": "hit these scores for gold"},
-			]
-			# Only on a locked world (the first open usually shows the free one, whose PLAY needs no words)
-			if buy_or_play == map_buy:
-				steps.append({"target": map_buy, "word": "UNLOCK", "line": "new worlds cost gold"})
-			return steps
-		"screen_missions":
-			var ms: Control = missions_root
-			var cards: Array = ms.get("_cards")
-			var swap: Control = (ms.get("_swaps") as Array)[0]
-			return [
-				{"target": cards[0], "with": cards, "word": "MISSIONS", "line": "3 new ones every day"},
-				{"target": cards[0], "word": "COLLECT", "line": "finish one, collect its gold"},
-				{"target": swap, "word": "SWAP", "line": "first one each day is free"},
-				{"target": ms.get("_rank_badge"), "with": [ms.get("_rank"), ms.get("_rank_hint")], "word": "RANK", "line": "3 missions = next rank"},
-			]
-		"screen_album":
-			var al: Control = album_root
-			var list: Control = al.get("_list")
-			var first: Control = null
-			if list.get_child_count() > 1:
-				first = list.get_child(1) as Control
-			return [
-				{"target": first, "word": "ALBUM", "line": "creatures you met here"},
-				{"target": first, "word": "CARDS", "line": "tap one to see it up close"},
-				{"target": first, "word": "NEW", "line": "new finds stay marked till seen"},
-				{"target": al.get("_count"), "word": "RARE ONES", "line": "longer runs find rarer ones"},
-				{"target": al.get("_next"), "with": [al.get("_prev")], "word": "MAPS", "line": "every world has its own"},
-			]
-		"screen_mastery":
-			var mr: Control = mastery_root
-			return [
-				{"target": mr.get("_big"), "with": [mr.get("_title")], "word": "MASTERY", "line": "PERFECTs level up this stone"},
-				{"target": mr.get("_bar"), "with": [mr.get("_bar_text")], "word": "NEXT LEVEL", "line": "PERFECTs still needed"},
-				{"target": mr.get("_stops"), "still": true, "word": "NEW LOOKS", "line": "each level changes it"},
-				{"target": mr.get("_stops"), "still": true, "word": "YOUR PICK", "line": "tap a reached look to use it"},
-			]
-	return []
+## The one line a screen shows on its first open, in place of its title, then the title comes back
+const SCREEN_HINTS := {
+	"maps": "beat scores to earn stars",
+	"mastery": "PERFECTs evolve your stone",
+}
 
 
-## The first time a screen opens, a few short steps explain it (once ever, saved as "screen_<name>")
-func _maybe_screen_guide(which: String) -> void:
-	var st := "screen_" + which
-	if demo or autoplay or guide.active or guide_seen.has(st):
+func _maybe_screen_hint(which: String) -> void:
+	var key := "hint_" + which
+	if demo or autoplay or not SCREEN_HINTS.has(which) or guide_seen.has(key):
 		return
-	get_tree().create_timer(0.5).timeout.connect(func() -> void:
-		if screen != which or state != State.READY or guide.active or guide_seen.has(st):
-			return
-		guide.words_y = -1.0
-		guide.start(st, _guide_steps(st)))
-
-
-func _on_guide_finished(st: String) -> void:
-	guide_seen[st] = true
-	if st.begins_with("menu_"):
-		create_tween().tween_property(menu_logo, "modulate:a", 1.0, 0.3)
-	# The missions were just shown: they open by themselves from the next day on
-	if st == "menu_2":
-		missions.mark_auto_opened(_today())
+	var head: Label = maps_title if which == "maps" else mastery_root.get("head_label")
+	if head == null:
+		return
+	guide_seen[key] = true
 	_save()
+	var hint := _label(50, GOLD)
+	hint.text = String(SCREEN_HINTS[which])
+	hint.anchor_left = head.anchor_left
+	hint.anchor_right = head.anchor_right
+	hint.anchor_top = head.anchor_top
+	hint.anchor_bottom = head.anchor_bottom
+	hint.offset_left = head.offset_left + 20
+	hint.offset_right = head.offset_right - 20
+	hint.offset_top = head.offset_top
+	hint.offset_bottom = head.offset_bottom
+	hint.modulate.a = 0.0
+	head.get_parent().add_child(hint)
+	var tw := create_tween()
+	tw.tween_interval(0.4)
+	tw.tween_property(head, "modulate:a", 0.0, 0.25)
+	tw.tween_property(hint, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(3.2)
+	tw.tween_property(hint, "modulate:a", 0.0, 0.3)
+	tw.tween_property(head, "modulate:a", 1.0, 0.3)
+	tw.tween_callback(hint.queue_free)
 
 
 ## The teaching line for a callout the first time it shows ("" after that, and in test runs)
@@ -2011,9 +1949,6 @@ func _teach_chip(key: String) -> void:
 ## The first menu visit of a day opens the missions by themselves (not before the very first run)
 func _maybe_auto_open_missions() -> void:
 	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY:
-		return
-	# Not before the guide has shown the missions button, and never over a running guide
-	if guide.active or _guide_stage() != "" or not guide_seen.has("menu_2"):
 		return
 	if missions.should_auto_open(_today()):
 		_open_missions()
@@ -2631,10 +2566,13 @@ func _show_screen(which: String) -> void:
 	if which == "menu":
 		_refresh_mastery_card()
 		_refresh_missions_day()
-		_maybe_start_guide()
 		_maybe_auto_open_missions.call_deferred()
-	elif which in ["maps", "missions", "album", "mastery"]:
-		_maybe_screen_guide(which)
+	elif _unopened_buttons().has(which):
+		if not guide_seen.has("opened_" + which):
+			guide_seen["opened_" + which] = true
+			(_unopened_buttons()[which] as Control).scale = Vector2.ONE
+			_save()
+		_maybe_screen_hint(which)
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -3017,7 +2955,7 @@ func _load_save() -> void:
 		skill.load_from(cf, int(adaptive.d["total_runs"]), rates)
 	# Saves from before the guide with a few runs behind them have nothing left to learn
 	if not cf.has_section("guide") and first_game_done and int(progress.totals.get("runs", 0)) >= 3:
-		for k in GUIDE_STAGES.keys() + TEACH_LINES.keys() + ["screen_maps", "screen_missions", "screen_album", "screen_mastery"]:
+		for k in TEACH_LINES.keys() + ["hint_maps", "hint_mastery", "opened_maps", "opened_missions", "opened_album", "opened_mastery"]:
 			guide_seen[k] = true
 
 
@@ -3104,8 +3042,6 @@ func _hit(c: Control, pos: Vector2) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if guide.active:
-		return
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
 		return
@@ -4111,7 +4047,6 @@ func _start_gust() -> void:
 	gust_root.dir = gust_dir
 	gust_root.left = GUST_HOPS
 	gust_root.visible = true
-	_teach_chip("TAILWIND" if tail else "HEADWIND")
 	gust_root.modulate.a = 1.0
 	gust_root.scale = Vector2(0.4, 0.4)
 	var tw := create_tween()
@@ -4305,6 +4240,7 @@ func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.001)
 	ui_time += real_dt
 	_update_time_scale(real_dt)
+	_pulse_unopened()
 	if paused:
 		return
 	music.set_heavy(state == State.FLYING and near_streak >= 2)
@@ -5097,8 +5033,11 @@ func _show_result() -> void:
 			print(skill.debug_line())
 		if adaptive_debug:
 			print("[adaptive] run ended: score %d skips %d %s" % [score, skips, fail_msg])
-	# The first run ever has no RETRY: its result leads to the menu, where the guide starts
+	# The first run ever has no RETRY: its result leads to the menu. The missions do not open by
+	# themselves on that first day (the menu's pulsing button points at them instead).
 	btn_retry.visible = not first_run
+	if first_run and not test_run:
+		missions.mark_auto_opened(_today())
 	first_run = false
 	if not test_run:
 		latency.end_run()

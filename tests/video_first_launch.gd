@@ -1,7 +1,7 @@
 extends SceneTree
 ## Records the whole new-player experience as a movie, from a fresh (throwaway) save: TAP TO START,
-## the first run, its result, the menu guide after runs 1-3, the first-open guides of WORLDS, MISSIONS,
-## ALBUM and MASTERY, and a later launch that opens on the menu. Taps are real input events and show
+## the first run, its result, the menu (buttons never opened pulse), the first open of
+## WORLDS, MISSIONS, ALBUM and MASTERY (one-time hints), a second run, and a later launch that opens on the menu. Taps are real input events and show
 ## as a white ring. Needs a window. Run:
 ##   xvfb-run -s "-screen 0 1080x2340x24" godot --path . --resolution 1080x2340 --fixed-fps 30 \
 ##     --write-movie /tmp/first_launch.avi --script res://tests/video_first_launch.gd
@@ -15,8 +15,6 @@ var at := 0
 var wait_left := 0.0
 var skips_wanted := 0
 var tapped_skip := -1
-var guide_was_on := false
-var guide_wait := 0.0
 
 
 func _initialize() -> void:
@@ -29,23 +27,16 @@ func _initialize() -> void:
 		["wait", 2.0], ["tap_at", Vector2(540, 1700)],
 		["run", 9],
 		["until_result", 0], ["wait", 1.2], ["tap_at", Vector2(540, 1300)], ["wait", 1.4], ["tap_at", Vector2(540, 1300)],
-		# Menu guide, stage 1
-		["guide", 0],
-		["wait", 1.2], ["tap", "btn_play"], ["wait", 1.0], ["tap_at", Vector2(540, 1500)],
-		["run", 10],
+		# The menu: buttons never opened pulse; each screen is opened once
+		["wait", 4.0],
+		["tap", "btn_maps"], ["wait", 5.0], ["tap", "map_back"],
+		["wait", 2.0], ["tap", "btn_missions"], ["wait", 3.0], ["tap_screen", ["missions_root", "_back"]],
+		["wait", 2.0], ["tap", "btn_album"], ["wait", 3.0], ["tap_screen", ["album_root", "_back"]],
+		["wait", 2.0], ["tap", "stone_card"], ["wait", 5.0], ["tap_screen", ["mastery_root", "_back"]],
+		["wait", 2.0], ["tap", "btn_play"], ["wait", 1.0], ["tap_at", Vector2(540, 1500)],
+		["run", 16],
 		["until_result", 0], ["wait", 1.0], ["tap_at", Vector2(540, 1300)], ["wait", 1.2], ["tap", "btn_home"],
-		# Stage 2, then the screens it points at
-		["guide", 0],
-		["wait", 1.0], ["tap", "btn_missions"], ["guide", 0], ["wait", 0.8], ["tap_screen", ["missions_root", "_back"]],
-		["wait", 1.0], ["tap", "btn_maps"], ["guide", 0], ["wait", 0.8], ["tap", "map_back"],
-		["wait", 1.2], ["tap", "btn_play"], ["wait", 1.0], ["tap_at", Vector2(540, 1500)],
-		["run", 6],
-		["until_result", 0], ["wait", 1.0], ["tap_at", Vector2(540, 1300)], ["wait", 1.2], ["tap", "btn_home"],
-		# Stage 3, the album and mastery
-		["guide", 0],
-		["wait", 1.0], ["tap", "btn_album"], ["guide", 0], ["wait", 0.8], ["tap_screen", ["album_root", "_back"]],
-		["wait", 1.0], ["tap", "stone_card"], ["guide", 0], ["wait", 0.8], ["tap_screen", ["mastery_root", "_back"]],
-		["wait", 1.5],
+		["wait", 2.5],
 		# A later launch: straight to the menu
 		["relaunch", 0], ["wait", 3.0], ["quit", 0],
 	]
@@ -131,26 +122,6 @@ func _process(delta: float) -> bool:
 				return false
 		"until_result":
 			if int(main.get("state")) != 3:
-				return false
-		"guide":
-			# Waits for a guide stage, taps through it at reading pace (on its spotlight), then goes on
-			var g: Control = main.get("guide")
-			if not g.active:
-				if guide_was_on:
-					guide_was_on = false
-				else:
-					guide_wait += real
-					if guide_wait < 4.0:
-						return false
-				guide_wait = 0.0
-			else:
-				guide_was_on = true
-				guide_wait += real
-				if guide_wait < 2.4:
-					return false
-				guide_wait = 0.0
-				var b: Rect2 = g.get("box")
-				_touch(g.global_position + b.get_center())
 				return false
 		"relaunch":
 			main.call("_save")
