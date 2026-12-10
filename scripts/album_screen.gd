@@ -136,19 +136,18 @@ func build() -> void:
 	add_child(_big)
 
 
-## Opens on a map's page; when that map has no NEW creatures but another one has, on that one
-## (nearest after it in WORLDS order), scrolled to its first NEW card
+## Opens on a map's page; when that map has no NEW creatures but another one has, on the map of
+## the most recent NEW find. The page scrolls to its NEW cards.
 func open(map_id: String) -> void:
 	var maps := Themes.all()
 	for i in maps.size():
 		if maps[i]["id"] == map_id:
 			page = i
 	if main.album.fresh_on(map_id).is_empty():
-		for k in range(1, maps.size()):
-			var p := posmod(page + k, maps.size())
-			if not main.album.fresh_on(String(maps[p]["id"])).is_empty():
-				page = p
-				break
+		var latest: String = main.album.latest_fresh_map()
+		for i in maps.size():
+			if maps[i]["id"] == latest:
+				page = i
 	_big.visible = false
 	# Start every picture of the page loading at once on background threads before the cards ask
 	# for them one by one: they decode in parallel instead of one after another

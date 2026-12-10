@@ -290,7 +290,7 @@ func passed(id: String, score: int) -> bool:
 	var is_new := not seen.has(id)
 	seen[id] = int(seen.get(id, 0)) + 1
 	if is_new:
-		fresh[id] = true
+		fresh[id] = _fresh_stamp()
 		first[id] = score
 		run_found.append(id)
 		var map_id := String(entry(id)["map"])
@@ -313,10 +313,28 @@ func reward_lines() -> Array:
 	return out
 
 
-## Creatures found but not looked at in the album yet (id -> true), over any number of runs. Their
+## Creatures found but not looked at in the album yet (id -> order of the find), over any number of runs. Their
 ## cards are marked NEW and the album opens on them; one stops being NEW when the player leaves its
 ## map's page in the album (seen_page). The menu's album button shows a mark while any is left.
 var fresh := {}
+
+
+func _fresh_stamp() -> int:
+	var top := 0
+	for v in fresh.values():
+		top = maxi(top, int(v))
+	return top + 1
+
+
+## The map of the most recent NEW find, or "" when nothing is NEW
+func latest_fresh_map() -> String:
+	var best := -1
+	var out := ""
+	for id in fresh:
+		if int(fresh[id]) > best:
+			best = int(fresh[id])
+			out = String(entry(id).get("map", ""))
+	return out
 
 
 ## True while some found creature has not been looked at in the album
