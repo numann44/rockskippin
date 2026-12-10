@@ -1929,12 +1929,14 @@ func _guide_steps(st: String) -> Array:
 		"screen_maps":
 			var card: Control = map_cards[clampi(map_selected, 0, map_cards.size() - 1)]
 			var buy_or_play: Control = map_buy if map_buy.is_visible_in_tree() else map_play
-			return [
+			var steps := [
 				{"target": card, "still": true, "word": "WORLDS", "line": "swipe to see them all"},
-				{"target": card.get_meta("stars_row"), "with": [card.get_meta("next")], "word": "STARS", "line": "hit these scores for gold"},
-				{"target": buy_or_play, "word": "UNLOCK" if buy_or_play == map_buy else "PLAY HERE",
-					"line": "new worlds cost gold" if buy_or_play == map_buy else "each world plays its own way"},
+				{"target": card.get_meta("stars_row"), "with": [card.get_meta("next"), card.get_meta("name")], "word": "STARS", "line": "hit these scores for gold"},
 			]
+			# Only on a locked world (the first open usually shows the free one, whose PLAY needs no words)
+			if buy_or_play == map_buy:
+				steps.append({"target": map_buy, "word": "UNLOCK", "line": "new worlds cost gold"})
+			return steps
 		"screen_missions":
 			var ms: Control = missions_root
 			var cards: Array = ms.get("_cards")
@@ -1961,7 +1963,7 @@ func _guide_steps(st: String) -> Array:
 		"screen_mastery":
 			var mr: Control = mastery_root
 			return [
-				{"target": mr.get("_big"), "word": "MASTERY", "line": "PERFECTs level up this stone"},
+				{"target": mr.get("_big"), "with": [mr.get("_title")], "word": "MASTERY", "line": "PERFECTs level up this stone"},
 				{"target": mr.get("_bar"), "with": [mr.get("_bar_text")], "word": "NEXT LEVEL", "line": "PERFECTs still needed"},
 				{"target": mr.get("_stops"), "still": true, "word": "NEW LOOKS", "line": "each level changes it"},
 				{"target": mr.get("_stops"), "still": true, "word": "YOUR PICK", "line": "tap a reached look to use it"},

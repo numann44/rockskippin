@@ -8,7 +8,7 @@ extends Control
 
 signal finished(stage: String)
 
-const DIM := 0.62
+const DIM := 0.8
 ## Padding around the target inside the spotlight, and its corner radius
 const PAD := 26.0
 const RADIUS := 60.0
@@ -22,7 +22,7 @@ uniform vec2 box_pos;
 uniform vec2 box_size;
 uniform vec2 rect_size;
 uniform float radius = 60.0;
-uniform float dim = 0.62;
+uniform float dim = 0.8;
 // A soft darker patch behind the words (no edge, like a shadow) so they read over busy screens
 uniform vec2 text_c;
 uniform vec2 text_r = vec2(1.0, 1.0);
@@ -34,8 +34,9 @@ void fragment() {
 	vec2 p = UV * rect_size;
 	float d = rbox(p - (box_pos + box_size * 0.5), box_size * 0.5, radius);
 	float hole = smoothstep(-2.0, 22.0, d);
-	float t = 1.0 - smoothstep(0.2, 1.0, length((p - text_c) / text_r));
-	float a = hole * max(dim, 0.85 * t);
+	// Strong enough in its middle that nothing behind the words shows through
+	float t = 1.0 - smoothstep(0.72, 1.0, length((p - text_c) / text_r));
+	float a = hole * mix(dim, 0.95, t);
 	COLOR = vec4(0.07, 0.05, 0.12, a * COLOR.a);
 }
 """
@@ -157,13 +158,13 @@ func _place() -> void:
 	var below := size.y - box.end.y > box.position.y
 	var wh := 120.0
 	var lh := 64.0
-	var y := box.end.y + 24.0 if below else box.position.y - 24.0 - wh - lh
+	var y := box.end.y + 40.0 if below else box.position.y - 40.0 - wh - lh
 	if words_y >= 0.0:
 		y = words_y - (wh + lh) / 2.0
 	y = clampf(y, 40.0, size.y - wh - lh - 40.0)
 	var tw := maxf(word.get_combined_minimum_size().x, line.get_combined_minimum_size().x)
 	mat.set_shader_parameter("text_c", Vector2(size.x / 2.0, y + (wh + lh) / 2.0))
-	mat.set_shader_parameter("text_r", Vector2(tw / 2.0 + 140.0, (wh + lh) / 2.0 + 50.0))
+	mat.set_shader_parameter("text_r", Vector2(tw / 2.0 + 230.0, (wh + lh) / 2.0 + 85.0))
 	for pair in [[word, y, wh], [line, y + wh - 10.0, lh]]:
 		var l: Label = pair[0]
 		l.position = Vector2(40.0, pair[1])
