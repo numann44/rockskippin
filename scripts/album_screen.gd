@@ -273,7 +273,7 @@ func _mark_new(holder: Control) -> void:
 		holder.add_child(_tex_rect(frame_tex, Rect2(Vector2(-30, -30) * SMALL, Vector2(760, 1060) * SMALL)))
 	else:
 		holder.add_child(_panel(Rect2(Vector2(-5, -5), sz + Vector2(10, 10)), Color(0, 0, 0, 0), NEW_RED, 7, 22))
-	var tag_r := Rect2(Vector2(sz.x - 84, -16), Vector2(92, 42))
+	var tag_r := Rect2(Vector2(sz.x - 86, -17), Vector2(98, 42))
 	var tag_tex := Art.tex("album_new_tag")
 	if tag_tex:
 		holder.add_child(_tex_rect(tag_tex, tag_r))
