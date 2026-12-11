@@ -143,5 +143,27 @@ func _init() -> void:
 	var n: int = f.target_for(t)
 	_ok(n % 50 == 0 and n >= 450 and n <= 600, "fitted meters %d" % n)
 
+	# A brand-new player (only the starting stone and Lake): never anything locked, swaps too
+	var fresh := {"throwables": ["stone_classic"], "maps": ["lake_morning"], "met": {"fly": false, "rush": false}}
+	var nw = Missions.new()
+	nw.salt = 3
+	for d in 120:
+		nw.ensure_day("2028-%03d" % (d + 1), fresh)
+		nw.swaps_today = 0
+		for k in 3:
+			nw.swap(1, fresh)
+			nw.swap(2, fresh)
+		for m in nw.list:
+			_ok(String(m["thr"]) in ["", "stone_classic"], "new player: only the starting stone, got " + String(m["thr"]))
+			_ok(String(m["map"]) in ["", "lake_morning"], "new player: only Lake, got " + String(m["map"]))
+	# An old save holding a mission for something not owned is rebuilt on the same day
+	nw.list[1]["thr"] = "obj_golden"
+	nw.list[1]["done"] = false
+	nw.list[2]["map"] = "space"
+	nw.list[2]["done"] = false
+	nw.ensure_day(nw.day, fresh)
+	_ok(String(nw.list[1]["thr"]) == "stone_classic" and String(nw.list[2]["map"]) == "lake_morning", "locked missions from an old save are rebuilt")
+	_ok(Missions.template(nw.list[1])["slot"] == "throwable" and Missions.template(nw.list[2])["slot"] == "map", "rebuilt in the same slot")
+
 	print("missions_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)

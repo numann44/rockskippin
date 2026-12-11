@@ -1874,13 +1874,14 @@ func _today() -> String:
 
 ## What the missions may ask for: owned throwables and maps, mechanics the player has done once
 func _mission_ctx() -> Dictionary:
+	# Only what the player really unlocked (never the "everything open" of demo/autoplay runs)
 	var thrs := []
 	for t in Throwables.all():
-		if is_owned(t):
+		if int(t.get("price", 0)) <= 0 or owned.has(String(t["id"])):
 			thrs.append(t["id"])
 	var maps := []
 	for t in Themes.all():
-		if is_map_owned(t):
+		if int(t.get("price", 0)) <= 0 or owned_maps.has(String(t["id"])):
 			maps.append(t["id"])
 	var tot: Dictionary = progress.totals
 	var mastery := {}

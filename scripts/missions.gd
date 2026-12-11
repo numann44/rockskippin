@@ -126,6 +126,7 @@ static func today() -> String:
 ## it refreshed. ctx: {"throwables": [owned ids], "maps": [owned ids], "met": {"fly": bool, "rush": bool}}
 func ensure_day(date: String, ctx: Dictionary) -> bool:
 	if day == date and list.size() == SLOTS.size():
+		_drop_locked(ctx)
 		return false
 	if salt == 0:
 		var r := RandomNumberGenerator.new()
@@ -148,6 +149,25 @@ func ensure_day(date: String, ctx: Dictionary) -> bool:
 	for slot in SLOTS:
 		list.append(_make(slot, ctx, _used_stats()))
 	return true
+
+
+## A mission still open that asks for a throwable or a map the player does not own (an old save,
+## or a test run that had everything open) is quietly rebuilt for that slot, free of charge.
+func _drop_locked(ctx: Dictionary) -> void:
+	var thrs: Array = ctx.get("throwables", ["stone_classic"])
+	var maps: Array = ctx.get("maps", ["lake_morning"])
+	for i in list.size():
+		var m: Dictionary = list[i]
+		if bool(m["done"]):
+			continue
+		var bad := (String(m["thr"]) != "" and not (String(m["thr"]) in thrs)) \
+			or (String(m["map"]) != "" and not (String(m["map"]) in maps))
+		if bad:
+			var others := []
+			for j in list.size():
+				if j != i:
+					others.append(String(template(list[j])["stat"]))
+			list[i] = _make(String(template(m)["slot"]), ctx, others)
 
 
 func _used_stats() -> Array:
