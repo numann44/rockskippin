@@ -195,9 +195,9 @@ func _fill_card(i: int) -> void:
 		card_tex = Art.tex("missions_card")
 	var done_tex := Art.tex("missions_card_done") if done else null
 	if done_tex:
-		holder.add_child(_tex_rect(done_tex, Rect2(Vector2.ZERO, holder.size)))
+		holder.add_child(_card_rect(done_tex, holder.size))
 	elif card_tex:
-		holder.add_child(_tex_rect(card_tex, Rect2(Vector2.ZERO, holder.size)))
+		holder.add_child(_card_rect(card_tex, holder.size))
 	else:
 		holder.add_child(_panel(Rect2(Vector2.ZERO, holder.size), Color(CREAM, 0.96), INK, 7, 44))
 	if done and not done_tex:
@@ -255,21 +255,22 @@ func _fill_card(i: int) -> void:
 
 	# Gold: coin and +30, top right
 	var coin: Control = main._coin_icon(64)
-	coin.position = Vector2(770, 36)
+	coin.position = Vector2(764, 34)
 	coin.size = Vector2(64, 64)
 	holder.add_child(coin)
 	var g: Label = main._label(48, GOLD_TEXT, false)
 	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	g.text = "+%d" % Missions.gold_of(m)
-	g.position = Vector2(840, 30)
-	g.size = Vector2(110, 76)
+	g.position = Vector2(834, 28)
+	g.size = Vector2(92, 76)
 	holder.add_child(g)
+	_shrink_to_fit(g, 92.0)
 
 	if done and ms.can_collect(i):
 		# Finished, gold not taken yet: COLLECT where SWAP was
 		_swaps[i] = null
-		var cb := _pill_button("COLLECT", Vector2(180, 110), "missions_button_collect")
-		cb.position = Vector2(760, 150)
+		var cb := _pill_button("COLLECT", Vector2(170, 104), "missions_button_collect")
+		cb.position = Vector2(752, 146)
 		holder.add_child(cb)
 		_collects[i] = cb
 		return
@@ -278,7 +279,7 @@ func _fill_card(i: int) -> void:
 		_swaps[i] = null
 		var check := Art.tex("missions_check")
 		if check:
-			holder.add_child(_tex_rect(check, Rect2(790, 130, 130, 130)))
+			holder.add_child(_tex_rect(check, Rect2(808, 134, 114, 114)))
 		else:
 			var d: Label = main._label(50, GREEN, true)
 			d.text = "DONE"
@@ -291,8 +292,8 @@ func _fill_card(i: int) -> void:
 	var price: int = ms.swap_price()
 	var sw := Control.new()
 	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sw.position = Vector2(780, 150)
-	sw.size = Vector2(160, 110)
+	sw.position = Vector2(774, 146)
+	sw.size = Vector2(148, 104)
 	sw.pivot_offset = sw.size / 2.0
 	holder.add_child(sw)
 	var sw_tex := Art.tex("missions_button_swap")
@@ -304,21 +305,51 @@ func _fill_card(i: int) -> void:
 		sw.add_child(p)
 	var sl: Label = main._label(34, Color.WHITE)
 	sl.text = "SWAP"
-	sl.position = Vector2(0, 8)
+	sl.position = Vector2(0, 6)
 	sl.size = Vector2(sw.size.x, 50)
 	sw.add_child(sl)
 	var pl: Label = main._label(30, GOLD if price > 0 else Color.WHITE)
 	pl.text = "FREE" if price == 0 else str(price)
-	pl.position = Vector2(0, 52)
+	pl.position = Vector2(0, 48)
 	pl.size = Vector2(sw.size.x, 44)
 	if price > 0:
 		var c2: Control = main._coin_icon(36)
-		c2.position = Vector2(30, 56)
+		c2.position = Vector2(24, 52)
 		c2.size = Vector2(36, 36)
 		sw.add_child(c2)
 		pl.position.x = 26
 	sw.add_child(pl)
 	_swaps[i] = sw
+
+
+## The card art drawn as a nine-patch from a smaller copy, so its rim stays thin (about 19 px at
+## the shown size, the art's own rim would be 26-31 px) and the buttons and numbers on the right
+## keep clear of it
+const CARD_ART_SCALE := 0.36
+const CARD_ART_MARGIN := 30
+var _card_cache := {}
+func _card_rect(tex: Texture2D, sz: Vector2) -> Control:
+	var small: Texture2D = _card_cache.get(tex)
+	if small == null:
+		var img := tex.get_image()
+		if img == null:
+			return _tex_rect(tex, Rect2(Vector2.ZERO, sz))
+		img = img.duplicate()
+		if img.is_compressed():
+			img.decompress()
+		img.resize(int(img.get_width() * CARD_ART_SCALE), int(img.get_height() * CARD_ART_SCALE), Image.INTERPOLATE_LANCZOS)
+		small = ImageTexture.create_from_image(img)
+		_card_cache[tex] = small
+	var n := NinePatchRect.new()
+	n.texture = small
+	n.patch_margin_left = CARD_ART_MARGIN
+	n.patch_margin_right = CARD_ART_MARGIN
+	n.patch_margin_top = CARD_ART_MARGIN
+	n.patch_margin_bottom = CARD_ART_MARGIN
+	n.position = Vector2.ZERO
+	n.size = sz
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return n
 
 
 ## A small button with one word on it (missions_button_collect: green, a coin on its top-right

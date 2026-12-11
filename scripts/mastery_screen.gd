@@ -31,18 +31,18 @@ const NEXT_TINT := Color(0.42, 0.36, 0.5, 1.0)
 const LOCK_TINT := Color(0.17, 0.13, 0.22, 0.92)
 ## Path of steps (in _stops coordinates): where each step's top face centre is, base first,
 ## MASTER last. The look stands on that point.
-const STEP_AT := [Vector2(140, 400), Vector2(400, 480), Vector2(670, 400), Vector2(935, 480),
-		Vector2(700, 690), Vector2(330, 770)]
-const STEP_W := 210.0
-const MASTER_W := 380.0
+const STEP_AT := [Vector2(150, 110), Vector2(420, 240), Vector2(700, 150), Vector2(930, 330),
+		Vector2(690, 500), Vector2(340, 640)]
+const STEP_W := 220.0
+const MASTER_W := 400.0
 ## Point on each art canvas that is the top face centre (canvas pixels)
 const STEP_FACE := Vector2(210, 108)
 const MASTER_FACE := Vector2(380, 196)
 const RING_FACE := Vector2(240, 136)
-const LOOK := 160.0
+const LOOK := 170.0
 ## Top of the big look (it bobs around this)
 const BIG_Y := 150.0
-const LOOK_MASTER := 230.0
+const LOOK_MASTER := 250.0
 ## Hops on the progress trail under the name
 const TRAIL_HOPS := 10
 
@@ -62,6 +62,10 @@ var _armed := false
 var _prev: Control
 var _next: Control
 var _clock := 0.0
+## Taller screens than 1920: everything under the title moves down by _dy and the path of steps
+## stretches by _spread, so the screen stays balanced (no empty band at the bottom)
+var _dy := 0.0
+var _spread := 1.0
 
 
 func build() -> void:
@@ -108,7 +112,7 @@ func build() -> void:
 	# The stepping stones
 	_stops = Control.new()
 	_stops.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stops.position = Vector2(0, 870)
+	_stops.position = Vector2(0, 780)
 	_stops.size = Vector2(1080, 900)
 	_box.add_child(_stops)
 
@@ -133,6 +137,7 @@ func build() -> void:
 
 func open(thr_index: int) -> void:
 	index = thr_index
+	_layout()
 	refresh()
 	_armed = false
 
@@ -159,6 +164,24 @@ func refresh() -> void:
 	_fill_stops(tid, lv, own)
 
 
+func _layout() -> void:
+	var extra := maxf(0.0, get_viewport_rect().size.y - 1920.0) * 0.5
+	_dy = extra * 0.35
+	_spread = 1.0 + extra / 900.0
+	_name.position.y = 520 + _dy
+	_trail.position.y = 612 + _dy
+	_bar_text.position.y = 690 + _dy
+	_stops.position.y = 780 + _dy
+	_prev.position.y = BIG_Y + 135 + _dy
+	_next.position.y = BIG_Y + 135 + _dy
+
+
+## Where step n's top face centre is (in _stops coordinates)
+func _at(n: int) -> Vector2:
+	var p: Vector2 = STEP_AT[n]
+	return Vector2(p.x, p.y * _spread)
+
+
 ## Step n: 0 is the base look, 1-4 the levels, 5 MASTER: the rect its art is drawn in
 func _step_rect(n: int) -> Rect2:
 	var master := n >= Mastery.MAX
@@ -168,13 +191,13 @@ func _step_rect(n: int) -> Rect2:
 		canvas = Vector2(tex.get_width(), tex.get_height())
 	var sc := (MASTER_W if master else STEP_W) / canvas.x
 	var face: Vector2 = MASTER_FACE if master else STEP_FACE
-	return Rect2(STEP_AT[n] - face * sc, canvas * sc)
+	return Rect2(_at(n) - face * sc, canvas * sc)
 
 
 ## Where a tap picks step n (in _stops coordinates): the step and the look standing on it
 func _step_hit(n: int) -> Rect2:
 	var w := (MASTER_W if n >= Mastery.MAX else STEP_W) + 20.0
-	var p: Vector2 = STEP_AT[n]
+	var p: Vector2 = _at(n)
 	return Rect2(p.x - w / 2.0, p.y - 170.0, w, 250.0)
 
 
@@ -185,11 +208,11 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 	var picked: int = main.progress.look_level(tid) if own else -1
 	# Hop trails first, so the steps sit on top of their ends
 	for i in range(Mastery.MAX):
-		_hop_link(STEP_AT[i], STEP_AT[i + 1], own and i + 1 <= lv, i + 1 == Mastery.MAX)
+		_hop_link(_at(i), _at(i + 1), own and i + 1 <= lv, i + 1 == Mastery.MAX)
 	for n in range(0, Mastery.MAX + 1):
 		var master := n >= Mastery.MAX
 		var reached := own and n <= lv
-		var p: Vector2 = STEP_AT[n]
+		var p: Vector2 = _at(n)
 		var r := _step_rect(n)
 		if n == picked:
 			var ring := Art.tex("ui_mastery_step_picked")
@@ -353,7 +376,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_clock += delta
-	_big.position.y = BIG_Y + sin(_clock * 2.2) * 8.0
+	_big.position.y = BIG_Y + _dy + sin(_clock * 2.2) * 8.0
 	_big.rotation = sin(_clock * 1.3) * 0.04
 
 
