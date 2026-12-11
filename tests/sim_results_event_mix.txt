@@ -1,86 +1,96 @@
-== new player (first 3 runs) (3000 runs, the 3rd onboarding run)
-  run distance in meters: median 579 | 90% 964
-  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 12.9  31-60 12.2  61-90 12.2  91-120 11.1  121-180 -
-  run length in skips: median 56 | 25% 34 | 75% 79 | 90% 100   (score median 476, 90% 1224)
+== new player (first 3 runs) (2000 runs, the 3rd onboarding run)
+  quiet skips (nothing running): 46% of all skips | longest quiet stretch per run: median 5, 90% 6
+  run distance in meters: median 579 | 90% 949
+  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 13.6  31-60 14.4  61-90 14.0  91-120 12.0  121-180 -
+  run length in skips: median 56 | 25% 35 | 75% 77 | 90% 99   (score median 492, 90% 1187)
   event        per run   per 100   share  first (med)
-  wind            1.53       2.6     14%           24
-  LONG            1.97       3.4     18%           12
-  QUICK           1.68       2.9     15%           12
-  LONG+QUICK      0.82       1.4      7%           43
-  RUSH            1.23       2.1     11%           34
-  SPEED UP        4.00       6.9     36%           11
-  all events     11.23      19.3
-  runs with NO RUSH, by run length:  <30 skips 97% (of 21%)  30-59 skips 28% (of 33%)  60-99 skips 2% (of 35%)  100+ skips 0% (of 10%)
-  RUSH picked by the director 1.35 per run, actually started 1.23 (the rest cancelled by a FLY launch or a heavy stone)
-  free skips where RUSH distance+spacing allow it: 9.2 per run, budget too low on 35% of them
-== casual player (3000 runs)
-  run distance in meters: median 504 | 90% 847
-  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 13.7  31-60 13.1  61-90 12.5  91-120 10.6  121-180 -
-  run length in skips: median 51 | 25% 30 | 75% 69 | 90% 90   (score median 448, 90% 1095)
+  wind            1.69       2.9     14%           15
+  LONG            2.09       3.6     17%           11
+  QUICK           1.57       2.7     13%           11
+  LONG+QUICK      1.14       2.0      9%           32
+  RUSH            1.50       2.6     12%           24
+  GOLD (try)      0.00       0.0      0%            -
+  SPEED UP        4.30       7.4     35%           11
+  all events     12.30      21.3
+  runs with NO RUSH, by run length:  <30 skips 78% (of 22%)  30-59 skips 13% (of 34%)  60-99 skips 2% (of 35%)  100+ skips 0% (of 9%)
+  RUSH picked by the director 1.65 per run, actually started 1.50 (the rest cancelled by a FLY launch or a heavy stone)
+  free skips where RUSH distance+spacing allow it: 5.9 per run, budget too low on 31% of them
+== casual player (2000 runs)
+  quiet skips (nothing running): 44% of all skips | longest quiet stretch per run: median 5, 90% 5
+  run distance in meters: median 497 | 90% 830
+  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 14.5  31-60 14.6  61-90 13.9  91-120 -  121-180 -
+  run length in skips: median 50 | 25% 31 | 75% 69 | 90% 88   (score median 441, 90% 1074)
   event        per run   per 100   share  first (med)
-  wind            1.57       3.0     15%           15
-  LONG            1.79       3.4     17%            5
-  QUICK           1.65       3.2     16%            5
-  LONG+QUICK      0.55       1.1      5%           43
-  RUSH            1.34       2.6     13%           26
-  SPEED UP        3.49       6.7     34%           11
-  all events     10.38      20.0
-  runs with NO RUSH, by run length:  <30 skips 89% (of 25%)  30-59 skips 12% (of 38%)  60-99 skips 1% (of 32%)  100+ skips 0% (of 6%)
-  RUSH picked by the director 1.46 per run, actually started 1.34 (the rest cancelled by a FLY launch or a heavy stone)
-  free skips where RUSH distance+spacing allow it: 6.2 per run, budget too low on 10% of them
-== average player (3000 runs)
-  run distance in meters: median 782 | 90% 1339
-  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 13.7  31-60 13.1  61-90 12.9  91-120 10.4  121-180 12.5
-  run length in skips: median 80 | 25% 54 | 75% 113 | 90% 151   (score median 1147, 90% 2953)
+  wind            1.71       3.3     16%           15
+  LONG            1.85       3.6     17%            6
+  QUICK           1.70       3.3     16%            5
+  LONG+QUICK      0.68       1.3      6%           39
+  RUSH            1.50       2.9     14%           25
+  GOLD (try)      0.00       0.0      0%            -
+  SPEED UP        3.37       6.5     31%           11
+  all events     10.81      20.9
+  runs with NO RUSH, by run length:  <30 skips 85% (of 24%)  30-59 skips 9% (of 40%)  60-99 skips 0% (of 31%)  100+ skips 0% (of 5%)
+  RUSH picked by the director 1.64 per run, actually started 1.50 (the rest cancelled by a FLY launch or a heavy stone)
+  free skips where RUSH distance+spacing allow it: 3.6 per run, budget too low on 4% of them
+== average player (2000 runs)
+  quiet skips (nothing running): 39% of all skips | longest quiet stretch per run: median 5, 90% 5
+  run distance in meters: median 762 | 90% 1324
+  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 14.5  31-60 14.5  61-90 14.1  91-120 12.5  121-180 13.2
+  run length in skips: median 78 | 25% 54 | 75% 110 | 90% 149   (score median 1106, 90% 2784)
   event        per run   per 100   share  first (med)
-  wind            2.65       3.0     16%           15
-  LONG            2.75       3.1     17%            5
-  QUICK           2.04       2.3     12%            5
-  LONG+QUICK      1.29       1.5      8%           47
-  RUSH            2.68       3.0     16%           26
-  SPEED UP        5.11       5.8     31%           11
-  all events     16.53      18.6
-  runs with NO RUSH, by run length:  <30 skips 88% (of 9%)  30-59 skips 11% (of 21%)  60-99 skips 0% (of 37%)  100+ skips 0% (of 34%)
-  RUSH picked by the director 2.89 per run, actually started 2.68 (the rest cancelled by a FLY launch or a heavy stone)
-  free skips where RUSH distance+spacing allow it: 11.7 per run, budget too low on 6% of them
-== good player (3000 runs)
-  run distance in meters: median 1436 | 90% 3383
-  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 13.7  31-60 12.9  61-90 12.9  91-120 10.8  121-180 12.4
-  run length in skips: median 163 | 25% 94 | 75% 276 | 90% 412   (score median 4292, 90% 13550)
+  wind            2.79       3.2     16%           16
+  LONG            2.87       3.3     17%           11
+  QUICK           2.08       2.4     12%            5
+  LONG+QUICK      1.55       1.8      9%           43
+  RUSH            2.97       3.4     18%           25
+  GOLD (try)      0.00       0.0      0%            -
+  SPEED UP        4.69       5.4     28%           11
+  all events     16.94      19.5
+  runs with NO RUSH, by run length:  <30 skips 83% (of 8%)  30-59 skips 8% (of 22%)  60-99 skips 0% (of 39%)  100+ skips 0% (of 32%)
+  RUSH picked by the director 3.17 per run, actually started 2.97 (the rest cancelled by a FLY launch or a heavy stone)
+  free skips where RUSH distance+spacing allow it: 7.2 per run, budget too low on 2% of them
+== good player (2000 runs)
+  quiet skips (nothing running): 34% of all skips | longest quiet stretch per run: median 5, 90% 5
+  run distance in meters: median 1370 | 90% 3379
+  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 14.5  31-60 14.2  61-90 14.3  91-120 12.8  121-180 13.4
+  run length in skips: median 155 | 25% 91 | 75% 254 | 90% 409   (score median 3943, 90% 13102)
   event        per run   per 100   share  first (med)
-  wind            6.11       2.9     19%           15
-  LONG            5.78       2.8     18%           11
-  QUICK           2.19       1.1      7%            5
-  LONG+QUICK      4.19       2.0     13%           50
-  RUSH            7.30       3.5     23%           26
-  SPEED UP        6.24       3.0     20%           11
-  all events     31.82      15.4
-  runs with NO RUSH, by run length:  <30 skips 88% (of 3%)  30-59 skips 9% (of 7%)  60-99 skips 0% (of 17%)  100+ skips 0% (of 73%)
-  RUSH picked by the director 7.83 per run, actually started 7.30 (the rest cancelled by a FLY launch or a heavy stone)
-  free skips where RUSH distance+spacing allow it: 28.6 per run, budget too low on 2% of them
-== expert player (3000 runs)
-  run distance in meters: median 4122 | 90% 13287
-  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 13.8  31-60 12.8  61-90 12.7  91-120 11.3  121-180 12.5
-  run length in skips: median 501 | 25% 220 | 75% 993 | 90% 1659   (score median 26511, 90% 93734)
+  wind            6.18       3.1     19%           16
+  LONG            6.18       3.1     19%           11
+  QUICK           2.26       1.1      7%            5
+  LONG+QUICK      4.70       2.4     14%           44
+  RUSH            7.59       3.8     23%           25
+  GOLD (try)      0.00       0.0      0%            -
+  SPEED UP        5.66       2.9     17%           11
+  all events     32.58      16.5
+  runs with NO RUSH, by run length:  <30 skips 90% (of 3%)  30-59 skips 5% (of 8%)  60-99 skips 0% (of 19%)  100+ skips 0% (of 71%)
+  RUSH picked by the director 8.14 per run, actually started 7.59 (the rest cancelled by a FLY launch or a heavy stone)
+  free skips where RUSH distance+spacing allow it: 18.5 per run, budget too low on 1% of them
+== expert player (2000 runs)
+  quiet skips (nothing running): 27% of all skips | longest quiet stretch per run: median 5, 90% 5
+  run distance in meters: median 4332 | 90% 13515
+  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:  1-30 14.5  31-60 14.2  61-90 14.0  91-120 13.1  121-180 13.5
+  run length in skips: median 524 | 25% 223 | 75% 1007 | 90% 1685   (score median 27989, 90% 94062)
   event        per run   per 100   share  first (med)
-  wind           20.28       2.8     22%           16
-  LONG           19.56       2.7     21%           11
-  QUICK           2.18       0.3      2%            5
-  LONG+QUICK     17.99       2.5     19%           47
-  RUSH           27.86       3.9     30%           33
-  SPEED UP        6.46       0.9      7%           11
-  all events     94.33      13.0
-  runs with NO RUSH, by run length:  <30 skips 96% (of 3%)  30-59 skips 24% (of 3%)  60-99 skips 1% (of 5%)  100+ skips 0% (of 90%)
-  RUSH picked by the director 30.19 per run, actually started 27.86 (the rest cancelled by a FLY launch or a heavy stone)
-  free skips where RUSH distance+spacing allow it: 88.2 per run, budget too low on 1% of them
+  wind           22.89       3.1     22%           16
+  LONG           22.83       3.1     22%           11
+  QUICK           2.34       0.3      2%            5
+  LONG+QUICK     21.22       2.9     20%           42
+  RUSH           30.20       4.1     29%           29
+  GOLD (try)      0.00       0.0      0%            -
+  SPEED UP        6.20       0.8      6%           11
+  all events    105.67      14.3
+  runs with NO RUSH, by run length:  <30 skips 93% (of 3%)  30-59 skips 18% (of 3%)  60-99 skips 1% (of 5%)  100+ skips 0% (of 89%)
+  RUSH picked by the director 32.77 per run, actually started 30.20 (the rest cancelled by a FLY launch or a heavy stone)
+  free skips where RUSH distance+spacing allow it: 67.5 per run, budget too low on 0% of them
 == difficulty levers by skip (no record pressure)
    skip    hop s PERFECT ms EARLY/LATE   budget   level  RUSH gap
-      1    0.820      31-40        120     1.72       1        18
-     10    0.747      31-40        120     1.89       2        18
-     20    0.674      31-40        120     2.08       3        18
-     30    0.608      31-40        120     2.27       4        18
-     45    0.524      31-40        120     2.55       5        18
-     60    0.457      31-40        120     2.84       7        18
+      1    0.820      31-40        120     1.92       1        18
+     10    0.747      31-40        120     2.09       2        18
+     20    0.674      31-40        120     2.28       3        18
+     30    0.608      31-40        120     2.47       4        18
+     45    0.524      31-40        120     2.75       5        18
+     60    0.457      31-40        120     3.04       7        18
      75    0.407      31-40        120     3.04       8        18
      90    0.375      31-40        120     3.04      10        16
     110    0.360      31-40        120     3.04      12        16
@@ -88,10 +98,10 @@
     200    0.360      31-40        120     3.04      15        16
 == survival: chance to last the next 100 skips, for runs that got there
   casual player     50-150: 1%  100-200: 0%  150-250: -  200-300: -  300-400: -
-    score when the run passes skip  90: median 1020 (25% 922, 75% 1195, mean 1078)  120: median 1623 (25% 1476, 75% 1764, mean 1658)  180: -
-  average player    50-150: 14%  100-200: 10%  150-250: 10%  200-300: 7%  300-400: -
-    score when the run passes skip  90: median 1313 (25% 1127, 75% 1549, mean 1357)  120: median 1995 (25% 1758, 75% 2237, mean 2027)  180: median 3655 (25% 3418, 75% 3954, mean 3699)
-  good player       50-150: 59%  100-200: 55%  150-250: 54%  200-300: 53%  300-400: 53%
-    score when the run passes skip  90: median 1955 (25% 1683, 75% 2240, mean 1985)  120: median 2834 (25% 2513, 75% 3161, mean 2859)  180: median 4926 (25% 4486, 75% 5401, mean 4984)
-  expert player     50-150: 88%  100-200: 87%  150-250: 87%  200-300: 86%  300-400: 87%
-    score when the run passes skip  90: median 3182 (25% 2826, 75% 3591, mean 3224)  120: median 4567 (25% 4127, 75% 5088, mean 4623)  180: median 7935 (25% 7294, 75% 8671, mean 8000)
+    score when the run passes skip  90: median 999 (25% 932, 75% 1194, mean 1069)  110: median 1419 (25% 1352, 75% 1526, mean 1464)  180: -
+  average player    50-150: 12%  100-200: 8%  150-250: 10%  200-300: 2%  300-400: -
+    score when the run passes skip  90: median 1288 (25% 1118, 75% 1511, mean 1337)  110: median 1700 (25% 1523, 75% 1937, mean 1757)  180: median 3511 (25% 3316, 75% 3777, mean 3570)
+  good player       50-150: 59%  100-200: 54%  150-250: 55%  200-300: 54%  300-400: 55%
+    score when the run passes skip  90: median 1937 (25% 1671, 75% 2230, mean 1972)  110: median 2508 (25% 2202, 75% 2857, mean 2548)  180: median 4903 (25% 4493, 75% 5380, mean 4973)
+  expert player     50-150: 88%  100-200: 88%  150-250: 87%  200-300: 87%  300-400: 88%
+    score when the run passes skip  90: median 3165 (25% 2785, 75% 3536, mean 3192)  110: median 4048 (25% 3635, 75% 4525, mean 4096)  180: median 7869 (25% 7234, 75% 8590, mean 7940)
