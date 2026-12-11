@@ -12,9 +12,11 @@ extends RefCounted
 ## throwable or map the player does not own, never for a mechanic they have not met yet, never for
 ## the same template as the day before, and never for something that hurts a record run.
 ##
-## Finishing a mission pays its gold at the end of that run (game over card), finishing all 3 in a
-## day pays a bonus, and every MISSIONS_PER_RANK finished missions raise the rank by 1 (with gold).
-## Unfinished missions are replaced at the next day's refresh. The first swap of the day is free,
+## A finished mission's gold waits on the missions screen until the player taps COLLECT (the menu's
+## MISSIONS button shows a red mark meanwhile); finishing all 3 in a day adds a bonus, collected the
+## same way. The rank counts collected missions: every MISSIONS_PER_RANK raise it by 1, and the rank
+## gold comes with the COLLECT tap that reaches it. Rewards left uncollected at the next day's refresh
+## are paid then (auto_granted), so nothing is lost. Unfinished missions are replaced at the refresh. The first swap of the day is free,
 ## later ones cost SWAP_PRICES.
 ##
 ## Every tuning number lives at the top of this file. Shared by the game (main.gd), the missions
@@ -52,13 +54,25 @@ const HISTORY := 30
 const MIN_HISTORY := 5
 ## A "day" mission asks for about this many average runs' worth
 const DAY_RUNS := 4.0
+## HARD missions: about one day in HARD_EVERY one of the throwable/map missions is HARD (never the
+## general one, so an easy mission is there every day). Only "run" missions can be HARD (a skill
+## test in one run; day totals only take more playing): it asks for the HARD_PCT percentile of
+## recent runs, and at least HARD_MIN x the normal number. Gold x HARD_GOLD.
+const HARD_EVERY := 3
+const HARD_PCT := 0.92
+const HARD_MIN := 1.25
+const HARD_GOLD := 2
+## The run numbers kept in the history (main.gd _mission_stats gives them)
+const STATS := ["meters", "score", "perfects", "streak", "flights", "rush_clears", "skips", "x5_skips",
+	"clean_start", "creatures"]
 
 ## Mission templates.
 ## slot: general / throwable / map. stat: what counts (meters, score, perfects, streak, flights,
 ## rush_clears). scope: "run" = reached in one run, "day" = summed over the day's runs.
 ## start: the number for a new player; lo / hi: limits; step: rounding; pct: the percentile of the
 ## player's recent runs a "run" mission asks for. needs: a mechanic the player must have done once
-## ("fly", "rush"). Text: {n} number, {thr} throwable name, {map} map name.
+## ("fly", "rush"), or "seen" = the stat was above 0 in at least 3 recent runs. fixed: always this
+## number (never HARD). Text: {n} number, {thr} throwable name, {map} map name.
 const TEMPLATES := [
 	# general
 	{"id": "g_meters", "slot": "general", "stat": "meters", "scope": "run", "text": "Reach {n} m", "start": 150, "lo": 150, "hi": 3000, "step": 50, "pct": 0.75},
@@ -69,18 +83,26 @@ const TEMPLATES := [
 	{"id": "g_rush", "slot": "general", "stat": "rush_clears", "scope": "run", "text": "Clear {n} RUSH in one run", "start": 1, "lo": 1, "hi": 4, "step": 1, "pct": 0.75, "needs": "rush"},
 	{"id": "g_day_perfects", "slot": "general", "stat": "perfects", "scope": "day", "text": "{n} PERFECT today", "start": 40, "lo": 40, "hi": 600, "step": 10},
 	{"id": "g_day_meters", "slot": "general", "stat": "meters", "scope": "day", "text": "Skip {n} m today", "start": 400, "lo": 400, "hi": 8000, "step": 100},
+	{"id": "g_skips", "slot": "general", "stat": "skips", "scope": "run", "text": "{n} skips in one run", "start": 25, "lo": 25, "hi": 400, "step": 5, "pct": 0.75},
+	{"id": "g_x5", "slot": "general", "stat": "x5_skips", "scope": "run", "text": "Stay at x5 for {n} skips", "start": 3, "lo": 3, "hi": 150, "step": 1, "pct": 0.75, "needs": "seen"},
+	{"id": "g_clean", "slot": "general", "stat": "clean_start", "scope": "run", "text": "First {n} skips all PERFECT", "start": 4, "lo": 4, "hi": 40, "step": 1, "pct": 0.75},
+	{"id": "g_day_creatures", "slot": "general", "stat": "creatures", "scope": "day", "text": "Pass {n} creatures today", "start": 8, "lo": 8, "hi": 300, "step": 1, "needs": "seen"},
 	# throwable
 	{"id": "t_meters", "slot": "throwable", "stat": "meters", "scope": "run", "text": "Reach {n} m with {thr}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.65},
 	{"id": "t_score", "slot": "throwable", "stat": "score", "scope": "run", "text": "Score {n} with {thr}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.65},
 	{"id": "t_perfects", "slot": "throwable", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run with {thr}", "start": 12, "lo": 10, "hi": 200, "step": 5, "pct": 0.65},
 	{"id": "t_day_perfects", "slot": "throwable", "stat": "perfects", "scope": "day", "text": "{n} PERFECT with {thr} today", "start": 30, "lo": 30, "hi": 500, "step": 10},
 	{"id": "t_day_fly", "slot": "throwable", "stat": "flights", "scope": "day", "text": "FLY {n} times with {thr} today", "start": 2, "lo": 2, "hi": 12, "step": 1, "needs": "fly"},
+	{"id": "t_streak", "slot": "throwable", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row with {thr}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.65},
+	{"id": "t_day_runs", "slot": "throwable", "stat": "runs", "scope": "day", "text": "Play {n} runs with {thr} today", "start": 3, "lo": 3, "hi": 3, "step": 1, "fixed": 3},
 	# map
 	{"id": "m_meters", "slot": "map", "stat": "meters", "scope": "run", "text": "Reach {n} m at {map}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.65},
 	{"id": "m_score", "slot": "map", "stat": "score", "scope": "run", "text": "Score {n} at {map}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.65},
 	{"id": "m_streak", "slot": "map", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row at {map}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.65},
 	{"id": "m_day_perfects", "slot": "map", "stat": "perfects", "scope": "day", "text": "{n} PERFECT at {map} today", "start": 30, "lo": 30, "hi": 500, "step": 10},
 	{"id": "m_day_meters", "slot": "map", "stat": "meters", "scope": "day", "text": "Skip {n} m at {map} today", "start": 300, "lo": 300, "hi": 7000, "step": 100},
+	{"id": "m_day_skips", "slot": "map", "stat": "skips", "scope": "day", "text": "Skip {n} times at {map} today", "start": 60, "lo": 60, "hi": 2000, "step": 10},
+	{"id": "m_creatures", "slot": "map", "stat": "creatures", "scope": "run", "text": "Pass {n} creatures at {map}", "start": 3, "lo": 3, "hi": 100, "step": 1, "pct": 0.65, "needs": "seen"},
 	{"id": "m_day_rush", "slot": "map", "stat": "rush_clears", "scope": "day", "text": "Clear {n} RUSH at {map} today", "start": 1, "lo": 1, "hi": 6, "step": 1, "needs": "rush"},
 ]
 
@@ -101,8 +123,10 @@ var history := []
 var auto_opened := ""
 ## Per-save salt, so two players do not get the same missions on the same day
 var salt := 0
-## Whether all 3 of today's missions were done (bonus paid once)
+## Whether today's all-3 bonus was collected
 var all_paid := false
+## Gold of rewards that were still waiting when the day refreshed (the game adds it, then zeroes it)
+var auto_granted := 0
 
 ## Live run: map, throwable, and the missions this run finished (indices into list)
 var run_map := ""
@@ -122,11 +146,18 @@ static func today() -> String:
 ## it refreshed. ctx: {"throwables": [owned ids], "maps": [owned ids], "met": {"fly": bool, "rush": bool}}
 func ensure_day(date: String, ctx: Dictionary) -> bool:
 	if day == date and list.size() == SLOTS.size():
+		_drop_locked(ctx)
 		return false
 	if salt == 0:
 		var r := RandomNumberGenerator.new()
 		r.randomize()
 		salt = r.randi_range(1, 1 << 30)
+	# Rewards still waiting from the old day are paid now, nothing is lost
+	for i in list.size():
+		if can_collect(i):
+			auto_granted += int(collect(i)["gold"])
+	if can_collect_bonus():
+		auto_granted += collect_bonus()
 	prev_ids = []
 	for m in list:
 		prev_ids.append(String(m["tpl"]))
@@ -135,9 +166,41 @@ func ensure_day(date: String, ctx: Dictionary) -> bool:
 	all_paid = false
 	rng.seed = hash("%s/%d" % [date, salt])
 	list = []
-	for slot in SLOTS:
-		list.append(_make(slot, ctx, _used_stats()))
+	var hard_slot := -1
+	if rng.randi_range(1, HARD_EVERY) == 1:
+		hard_slot = rng.randi_range(1, SLOTS.size() - 1)
+	# The HARD one is picked first (it has the fewest templates to choose from), the others avoid its stat
+	var made := {}
+	if hard_slot >= 0:
+		made[hard_slot] = _make(SLOTS[hard_slot], ctx, [], [], true)
+	for i in SLOTS.size():
+		if not made.has(i):
+			var used := []
+			for k in made:
+				used.append(String(template(made[k])["stat"]))
+			made[i] = _make(SLOTS[i], ctx, used)
+	for i in SLOTS.size():
+		list.append(made[i])
 	return true
+
+
+## A mission still open that asks for a throwable or a map the player does not own (an old save,
+## or a test run that had everything open) is quietly rebuilt for that slot, free of charge.
+func _drop_locked(ctx: Dictionary) -> void:
+	var thrs: Array = ctx.get("throwables", ["stone_classic"])
+	var maps: Array = ctx.get("maps", ["lake_morning"])
+	for i in list.size():
+		var m: Dictionary = list[i]
+		if bool(m["done"]):
+			continue
+		var bad := (String(m["thr"]) != "" and not (String(m["thr"]) in thrs)) \
+			or (String(m["map"]) != "" and not (String(m["map"]) in maps))
+		if bad:
+			var others := []
+			for j in list.size():
+				if j != i:
+					others.append(String(template(list[j])["stat"]))
+			list[i] = _make(String(template(m)["slot"]), ctx, others, [], bool(m.get("hard", false)))
 
 
 func _used_stats() -> Array:
@@ -148,7 +211,7 @@ func _used_stats() -> Array:
 
 
 ## Builds one mission for a slot; avoids the stats already used today and yesterday's templates
-func _make(slot: String, ctx: Dictionary, avoid_stats: Array, avoid_ids: Array = []) -> Dictionary:
+func _make(slot: String, ctx: Dictionary, avoid_stats: Array, avoid_ids: Array = [], hard := false) -> Dictionary:
 	var met: Dictionary = ctx.get("met", {})
 	var pool := []
 	# Rules loosen only when nothing fits: first a repeat from yesterday, then a stat used twice
@@ -157,7 +220,12 @@ func _make(slot: String, ctx: Dictionary, avoid_stats: Array, avoid_ids: Array =
 			if t["slot"] != slot:
 				continue
 			var need := String(t.get("needs", ""))
-			if need != "" and not bool(met.get(need, false)):
+			if need == "seen":
+				if not _seen(String(t["stat"])):
+					continue
+			elif need != "" and not bool(met.get(need, false)):
+				continue
+			if hard and String(t["scope"]) != "run":
 				continue
 			if String(t["id"]) in avoid_ids:
 				continue
@@ -169,7 +237,9 @@ func _make(slot: String, ctx: Dictionary, avoid_stats: Array, avoid_ids: Array =
 		if not pool.is_empty():
 			break
 	var t: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
-	var m := {"tpl": t["id"], "target": target_for(t), "thr": "", "map": "", "have": 0, "done": false, "paid": false}
+	var m := {"tpl": t["id"], "target": target_for(t, hard), "thr": "", "map": "", "have": 0, "done": false, "paid": false}
+	if hard:
+		m["hard"] = true
 	if slot == "throwable":
 		m["thr"] = _pick_thr(ctx.get("throwables", ["stone_classic"]), ctx.get("mastery", {}))
 	elif slot == "map":
@@ -203,9 +273,13 @@ func _pick(ids: Array) -> String:
 
 
 ## The number a template asks of this player now
-func target_for(t: Dictionary) -> int:
+func target_for(t: Dictionary, hard := false) -> int:
+	if t.has("fixed"):
+		return int(t["fixed"])
 	var stat := String(t["stat"])
 	var v := float(t["start"])
+	if hard:
+		v *= HARD_MIN + 0.25
 	if history.size() >= MIN_HISTORY:
 		var vals := []
 		for h in history:
@@ -219,9 +293,25 @@ func target_for(t: Dictionary) -> int:
 		else:
 			var i := clampi(int(round(float(t["pct"]) * (vals.size() - 1))), 0, vals.size() - 1)
 			v = vals[i]
+			if hard:
+				var j := clampi(int(round(HARD_PCT * (vals.size() - 1))), 0, vals.size() - 1)
+				v = maxf(vals[j], v * HARD_MIN)
 	var step := int(t["step"])
 	var n := int(round(v / step)) * step
-	return clampi(n, int(t["lo"]), int(t["hi"]))
+	var lo := int(t["lo"])
+	if hard:
+		# A HARD one never sits at the bottom limit the normal one may use
+		lo = int(ceil(lo * HARD_MIN / step)) * step
+	return clampi(n, lo, int(t["hi"]) if not hard else maxi(int(t["hi"]), lo))
+
+
+## True when the stat was above 0 in at least 3 of the recent runs (x5, creatures ...)
+func _seen(stat: String) -> bool:
+	var n := 0
+	for h in history:
+		if int(h.get(stat, 0)) > 0:
+			n += 1
+	return n >= 3
 
 
 static func template(m: Dictionary) -> Dictionary:
@@ -276,7 +366,8 @@ static func _map_name(id: String) -> String:
 
 
 static func gold_of(m: Dictionary) -> int:
-	return int(GOLD.get(String(template(m).get("slot", "general")), 0))
+	var g := int(GOLD.get(String(template(m).get("slot", "general")), 0))
+	return g * HARD_GOLD if bool(m.get("hard", false)) else g
 
 
 # ------------------------------------------------------------------ rank
@@ -328,7 +419,7 @@ func swap(i: int, ctx: Dictionary) -> bool:
 	for j in list.size():
 		if j != i:
 			avoid.append(String(template(list[j])["stat"]))
-	var m := _make(slot, ctx, avoid, [String(old["tpl"])])
+	var m := _make(slot, ctx, avoid, [String(old["tpl"])], bool(old.get("hard", false)))
 	# One template per slot can come back with a different throwable or map
 	if String(m["tpl"]) == String(old["tpl"]) and m["thr"] == old["thr"] and m["map"] == old["map"]:
 		return false
@@ -384,24 +475,21 @@ func end_run(stats: Dictionary, keep: bool) -> Array:
 	if not keep or run_map == "":
 		run_map = ""
 		return out
-	var old_rank := rank()
+	# A finished run counts as one run ("Play 3 runs with ...")
+	var run_stats := stats.duplicate()
+	run_stats["runs"] = 1
 	for i in list.size():
 		var m: Dictionary = list[i]
 		if bool(m["done"]) or not _applies(m):
 			continue
-		m["have"] = _value(m, stats)
+		m["have"] = _value(m, run_stats)
 		if int(m["have"]) >= int(m["target"]):
+			# Done: its gold waits for COLLECT on the missions screen
 			m["done"] = true
-			m["paid"] = true
-			done_total += 1
-			out.append({"label": "GOAL", "count": 0, "gold": gold_of(m), "text": text(m)})
-	if not all_paid and all_done():
-		all_paid = true
-		out.append({"label": "ALL GOALS", "count": 0, "gold": ALL_DONE_BONUS})
-	for r in range(old_rank + 1, rank() + 1):
-		out.append({"label": "RANK UP", "count": 0, "gold": rank_gold(r), "text": rank_text()})
+			m["paid"] = false
+			out.append({"label": "GOAL", "count": 0, "gold": 0, "text": text(m)})
 	var h := {}
-	for k in ["meters", "score", "perfects", "streak", "flights", "rush_clears"]:
+	for k in STATS:
 		h[k] = int(stats.get(k, 0))
 	history.append(h)
 	while history.size() > HISTORY:
@@ -409,6 +497,49 @@ func end_run(stats: Dictionary, keep: bool) -> Array:
 	run_map = ""
 	run_done = []
 	return out
+
+
+# ------------------------------------------------------------------ collect
+
+func can_collect(i: int) -> bool:
+	return i >= 0 and i < list.size() and bool(list[i]["done"]) and not bool(list[i].get("paid", false))
+
+
+## Collects mission i: its gold, plus the rank gold if this raises the rank.
+## Returns {"gold": total, "rank_up": new rank or 0}.
+func collect(i: int) -> Dictionary:
+	if not can_collect(i):
+		return {"gold": 0, "rank_up": 0}
+	var m: Dictionary = list[i]
+	m["paid"] = true
+	var old_rank := rank()
+	done_total += 1
+	var g := gold_of(m)
+	var up := 0
+	for r in range(old_rank + 1, rank() + 1):
+		g += rank_gold(r)
+		up = r
+	return {"gold": g, "rank_up": up}
+
+
+func can_collect_bonus() -> bool:
+	return all_done() and not all_paid
+
+
+func collect_bonus() -> int:
+	if not can_collect_bonus():
+		return 0
+	all_paid = true
+	return ALL_DONE_BONUS
+
+
+## Rewards waiting for COLLECT (missions and the all-3 bonus)
+func to_collect() -> int:
+	var n := 0
+	for i in list.size():
+		if can_collect(i):
+			n += 1
+	return n + (1 if can_collect_bonus() else 0)
 
 
 func all_done() -> bool:

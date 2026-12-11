@@ -36,6 +36,7 @@ const AlbumScreen := preload("res://scripts/album_screen.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
+const LandmarksScript := preload("res://scripts/landmarks.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -250,6 +251,12 @@ var thr_sfx: Dictionary = {}
 var music: Node
 var state: State = State.READY
 var paused := false
+## Resume countdown (3, 2, 1) on top of a paused run: the run stays frozen until it ends
+var counting := false
+var countdown_node: Control
+var countdown_tween: Tween
+## Seconds each digit of the resume countdown stays on screen
+const COUNT_STEP := 0.7
 var autoplay := false
 ## Test helpers: autoplay taps a little early or a little late on every skip
 var autoplay_early := false
@@ -282,6 +289,10 @@ var cur_event := ""
 
 var skips := 0
 var combo := 0
+## Missions: skips landed at x5, PERFECTs in a row from the first skip, creatures passed this run
+var x5_skips := 0
+var clean_start := 0
+var creatures_run := 0
 var best_combo_run := 0
 var perfects := 0
 ## RUSHes cleared this run (3 PERFECTs in a row inside one), paid out in gold at the end
@@ -345,6 +356,13 @@ var btn_album: Control
 ## Daily missions and rank (scripts/missions.gd) and their screen (scripts/missions_screen.gd)
 var missions = MissionsScript.new()
 var missions_root: Control
+## First-time hints, each shown once ever (saved): the teaching line under an in-run callout, a
+## screen's one line on its first open, and the gentle pulse of a menu button never opened yet
+var guide_seen := {}
+## True for the player's very first run ever (started from TAP TO START): its result leads to the menu
+var first_run := false
+## The skip the last TAP! cue of the new-player assist was shown for
+var first_game_cue := -1
 ## Stone mastery (scripts/mastery.gd): the screen, and on the menu card the 5 pips, the bar to the
 ## next level and the MASTER badge
 var mastery_root: Control
@@ -506,6 +524,7 @@ var stone_name: Label
 var btn_maps: Control
 # Map cards screen
 var maps_root: Control
+var maps_title: Label
 var maps_strip: Control
 var map_cards: Array[Control] = []
 var map_dots: Array[Control] = []
@@ -598,6 +617,9 @@ func _ready() -> void:
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
 	_load_save()
+	# TAP TO START is only for a brand-new player: every later launch opens on the menu
+	if screen == "title" and first_game_done and not _has_arg("--screen="):
+		screen = "menu"
 	theme_cfg = themes[theme_index]
 	map_selected = theme_index
 	_apply_map_records()
@@ -702,9 +724,17 @@ func _make_sky() -> Control:
 
 
 ## Makes a horizontally repeating art layer whose bottom edge sits on the water line
-## (null when the theme has no art for it).
+## (null when the theme has no art for it). When the map has landmark art for the layer, the
+## neutral base strip tiles instead and the landmarks pass by on their own (see landmarks.gd):
+## the returned layer then carries them as meta "marks", to be added right above it.
 func _make_layer(layer: String, scroll: float) -> Parallax2D:
-	var tex := Art.tex(_tid(layer))
+	var marks := LandmarksScript.textures(String(theme_cfg["id"]), layer)
+	var tex: Texture2D = null
+	if not marks.is_empty():
+		tex = Art.tex(_tid(layer + "_base"))
+	if tex == null:
+		marks.clear()
+		tex = Art.tex(_tid(layer))
 	if tex == null:
 		return null
 	var s := VIEW_W / float(tex.get_width())
@@ -718,7 +748,30 @@ func _make_layer(layer: String, scroll: float) -> Parallax2D:
 	p.repeat_size = Vector2(VIEW_W, 0.0)
 	p.repeat_times = 4
 	p.add_child(spr)
+	if not marks.is_empty():
+		var m := LandmarksScript.new()
+		# Own seed, so the landmarks never shift the run's random sequence (events, creatures)
+		m.setup(layer, scroll, marks, VIEW_W / 1080.0, WATER_Y + 2.0, Time.get_ticks_usec() + hash(layer))
+		p.set_meta("marks", m)
+		# Some landmarks rise from behind the strip (space: planets behind the hills)
+		p.set_meta("marks_behind", layer in Biomes.profile(theme_cfg["id"]).get("marks_behind", []))
 	return p
+
+
+## Adds a scenery layer to the world, with its landmarks (if any) right above it
+func _add_layer(p: Parallax2D, at := -1) -> void:
+	world.add_child(p)
+	if at >= 0:
+		world.move_child(p, at)
+	if p.has_meta("marks"):
+		var m: Node = p.get_meta("marks")
+		world.add_child(m)
+		world.move_child(m, p.get_index() + (0 if p.get_meta("marks_behind", false) else 1))
+
+
+## The node drawn last for a scenery layer: its landmarks, or the layer itself
+func _layer_top(p: Node) -> Node:
+	return p.get_meta("marks") if p.has_meta("marks") and not p.get_meta("marks_behind", false) else p
 
 
 const LAYERS := [["far", 0.2], ["mid", 0.45]]
@@ -793,7 +846,7 @@ func _build_world() -> void:
 	for l in LAYERS:
 		var p := _make_layer(l[0], l[1])
 		if p:
-			world.add_child(p)
+			_add_layer(p)
 			theme_layers.append(p)
 
 	biome = _make_biome()
@@ -1435,11 +1488,11 @@ func _build_title() -> void:
 	_anchor(tap_label, Vector4(0, 1, 1, 1), Vector4(0, -470, 0, -360))
 	tap_label.pivot_offset = Vector2(540, 55)
 	title_root.add_child(tap_label)
-	if best_score > 0:
-		var tb := _label(42, GOLD)
-		tb.text = "BEST %d" % best_score
-		_anchor(tb, Vector4(0, 1, 1, 1), Vector4(0, -350, 0, -290))
-		title_root.add_child(tb)
+	# A brand-new player starts right away: the one thing to know comes with TAP TO START
+	var tip := _label(42, Color.WHITE)
+	tip.text = "then tap again when it touches the water"
+	_anchor(tip, Vector4(0, 1, 1, 1), Vector4(0, -350, 0, -290))
+	title_root.add_child(tip)
 	var ver := _label(26, Color(1, 1, 1, 0.7))
 	ver.text = "v0.5"
 	_anchor(ver, Vector4(0, 1, 1, 1), Vector4(0, -90, 0, -50))
@@ -1595,6 +1648,8 @@ const MAP_PIC := Vector2(640, 760)
 const MAP_CROP_TOP := 380.0
 const MAP_LOCKED_TINT := Color(0.36, 0.32, 0.44)
 const MAP_SWIPE := 110.0
+## The skips bar under a map card's stars
+const MAP_STAR_BAR := Vector2(420, 40)
 
 
 ## The map screen: one big card per map in a row the player swipes through. A card shows the map's
@@ -1609,10 +1664,10 @@ func _build_maps() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
 	maps_root.add_child(box)
-	var title := _label(84, Color.WHITE)
-	title.text = "WORLDS"
-	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 170))
-	box.add_child(title)
+	maps_title = _label(84, Color.WHITE)
+	maps_title.text = "WORLDS"
+	_anchor(maps_title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 170))
+	box.add_child(maps_title)
 
 	maps_strip = Control.new()
 	maps_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1686,6 +1741,7 @@ func _build_album() -> void:
 	ready_root.add_child(album_root)
 	album_root.build()
 	album_root.closed.connect(func() -> void:
+		_refresh_menu_marks()
 		_play("click")
 		_show_screen("menu"))
 
@@ -1822,13 +1878,14 @@ func _today() -> String:
 
 ## What the missions may ask for: owned throwables and maps, mechanics the player has done once
 func _mission_ctx() -> Dictionary:
+	# Only what the player really unlocked (never the "everything open" of demo/autoplay runs)
 	var thrs := []
 	for t in Throwables.all():
-		if is_owned(t):
+		if int(t.get("price", 0)) <= 0 or owned.has(String(t["id"])):
 			thrs.append(t["id"])
 	var maps := []
 	for t in Themes.all():
-		if is_map_owned(t):
+		if int(t.get("price", 0)) <= 0 or owned_maps.has(String(t["id"])):
 			maps.append(t["id"])
 	var tot: Dictionary = progress.totals
 	var mastery := {}
@@ -1840,6 +1897,11 @@ func _mission_ctx() -> Dictionary:
 
 func _refresh_missions_day() -> void:
 	if missions.ensure_day(_today(), _mission_ctx()):
+		# Rewards the player left uncollected yesterday are paid now
+		if missions.auto_granted > 0:
+			gold += missions.auto_granted
+			missions.auto_granted = 0
+			_count_gold(0.8)
 		_save()
 	_refresh_menu_marks()
 
@@ -1848,6 +1910,91 @@ func _open_missions() -> void:
 	_refresh_missions_day()
 	missions_root.open()
 	_show_screen("missions")
+
+
+## First-time teaching lines: the first time a callout shows, this short line sits under its word
+const TEACH_LINES := {
+	"LONG!": "wait for it",
+	"QUICK!": "tap sooner",
+	"RUSH": "double points",
+	"FLY": "PERFECTs fill it",
+}
+
+
+## Menu buttons that pulse gently until their screen is first opened: screen -> its button
+func _unopened_buttons() -> Dictionary:
+	return {"maps": btn_maps, "missions": btn_missions, "album": btn_album, "mastery": mastery_row}
+
+
+## A gentle beat on each menu button whose screen the player has not opened yet (no words)
+func _pulse_unopened() -> void:
+	if screen != "menu" or state != State.READY or not first_game_done or demo or autoplay:
+		return
+	var buttons := _unopened_buttons()
+	for which in buttons:
+		if guide_seen.has("opened_" + which):
+			continue
+		var c: Control = buttons[which]
+		if c == mastery_row and not mastery_row.is_visible_in_tree():
+			continue
+		if c.pivot_offset == Vector2.ZERO:
+			c.pivot_offset = c.size / 2.0
+		# A short swell every 1.6 s, resting in between
+		var k := fmod(ui_time, 1.6) / 1.6
+		c.scale = Vector2.ONE * (1.0 + 0.09 * maxf(0.0, sin(k * TAU * 2.0)) * float(k < 0.25))
+
+
+## The one line a screen shows on its first open, in place of its title, then the title comes back
+const SCREEN_HINTS := {
+	"maps": "skip here to earn stars",
+	"mastery": "PERFECTs evolve your stone",
+}
+
+
+func _maybe_screen_hint(which: String) -> void:
+	var key := "hint_" + which
+	if demo or autoplay or not SCREEN_HINTS.has(which) or guide_seen.has(key):
+		return
+	var head: Label = maps_title if which == "maps" else mastery_root.get("head_label")
+	if head == null:
+		return
+	guide_seen[key] = true
+	_save()
+	var hint := _label(50, GOLD)
+	hint.text = String(SCREEN_HINTS[which])
+	hint.anchor_left = head.anchor_left
+	hint.anchor_right = head.anchor_right
+	hint.anchor_top = head.anchor_top
+	hint.anchor_bottom = head.anchor_bottom
+	hint.offset_left = head.offset_left + 20
+	hint.offset_right = head.offset_right - 20
+	hint.offset_top = head.offset_top
+	hint.offset_bottom = head.offset_bottom
+	hint.modulate.a = 0.0
+	head.get_parent().add_child(hint)
+	var tw := create_tween()
+	tw.tween_interval(0.4)
+	tw.tween_property(head, "modulate:a", 0.0, 0.25)
+	tw.tween_property(hint, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(3.2)
+	tw.tween_property(hint, "modulate:a", 0.0, 0.3)
+	tw.tween_property(head, "modulate:a", 1.0, 0.3)
+	tw.tween_callback(hint.queue_free)
+
+
+## The teaching line for a callout the first time it shows ("" after that, and in test runs)
+func _teach_line(key: String) -> String:
+	if demo or autoplay or not TEACH_LINES.has(key) or guide_seen.has(key):
+		return ""
+	guide_seen[key] = true
+	return String(TEACH_LINES[key])
+
+
+## A first-time line alone (wind, RUSH and the FLY gauge have their own tags for the word)
+func _teach_chip(key: String) -> void:
+	var t := _teach_line(key)
+	if t != "":
+		_event("", Color.WHITE, PRIO_RHYTHM, t)
 
 
 ## The first menu visit of a day opens the missions by themselves (not before the very first run)
@@ -1881,10 +2028,15 @@ func _try_swap_mission(i: int, button: Control) -> void:
 
 
 ## During a real run: missions the run has just finished say GOAL! once (in the PERFECT style)
+## The run's numbers the missions count (see Missions.STATS)
+func _mission_stats() -> Dictionary:
+	return {"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER), "score": score,
+		"perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears,
+		"skips": skips, "x5_skips": x5_skips, "clean_start": clean_start, "creatures": creatures_run}
+
+
 func _mission_tick() -> void:
-	var stats := {"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER), "score": score,
-		"perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}
-	if missions.on_stats(stats) > 0:
+	if missions.on_stats(_mission_stats()) > 0:
 		if is_instance_valid(event_chip) and ui_time - event_born < 0.6:
 			# Another word is showing: GOAL! follows it instead of cutting it off
 			get_tree().create_timer(0.7).timeout.connect(func() -> void:
@@ -1896,34 +2048,38 @@ func _mission_tick() -> void:
 			_play("perfect", 2.0, -4.0)
 
 
-## The game over line of the missions: everything they paid this run in ONE line, so the card stays
-## tidy. "GOAL +30", "GOAL x2 +55", with the all-3 bonus folded into the gold and "RANK UP" added to
-## the label when the rank went up ("GOAL x3  RANK UP +131"). A rank up alone reads "RANK UP".
+## The game over line of the missions: ONE line saying how many finished in this run ("GOAL",
+## "GOAL x2"), with no gold: their gold waits for COLLECT on the missions screen.
 func _mission_lines(lines: Array) -> Array:
-	if lines.is_empty():
-		return []
 	var goal_n := 0
-	var rank_up := false
-	var total := 0
 	for l in lines:
-		total += int(l["gold"])
 		if l["label"] == "GOAL":
 			goal_n += 1
-		elif l["label"] == "RANK UP":
-			rank_up = true
-	var label := ""
-	if goal_n > 0:
-		label = "GOAL" + ("  x%d" % goal_n if goal_n > 1 else "")
-	if rank_up:
-		label += ("  " if label != "" else "") + "RANK UP"
-	return [{"label": label, "count": 0, "gold": total}]
+	if goal_n == 0:
+		return []
+	return [{"label": "GOAL" + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
+
+
+## COLLECT on a finished mission (i >= 0) or on the all-3 bonus (i = -1): the gold flies from the
+## button into the counter, which counts up; a rank reached on this tap pays its gold with it
+func _collect_mission(i: int, button: Control) -> void:
+	var g := 0
+	if i < 0:
+		g = missions.collect_bonus()
+	else:
+		g = int(missions.collect(i)["gold"])
+	if g <= 0:
+		return
+	gold += g
+	_save()
+	_play("perfect", 1.5, -4.0)
+	_fly_coins(g, 0.5, button.get_global_rect().get_center())
+	get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	missions_root.refresh()
+	_refresh_menu_marks()
 
 
 func _open_album() -> void:
-	if album.unseen:
-		album.unseen = false
-		_save()
-	_refresh_menu_marks()
 	album_root.open(String(theme_cfg["id"]))
 	_show_screen("album")
 
@@ -1937,6 +2093,7 @@ func _album_passes() -> void:
 		o.set_meta("album_counted", true)
 		if AlbumScript.entry(o.id).is_empty():
 			continue
+		creatures_run += 1
 		if album.passed(o.id, score):
 			_album_new_word(o)
 
@@ -2051,40 +2208,63 @@ func _map_card(t: Dictionary) -> Control:
 	name_l.position = Vector2(10, 800)
 	name_l.size = Vector2(MAP_CARD_W - 20, 90)
 	card.add_child(name_l)
-	# The map's record and its three stars on one line, the next star's goal under it
+	# The map's three stars, and under them a bar of the skips made here toward the next star
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = Vector2(10, 872)
+	row.position = Vector2(10, 866)
 	row.size = Vector2(MAP_CARD_W - 20, 60)
 	card.add_child(row)
-	var best_l := _label(40, Color(TEXT_PANEL, 0.75), false)
-	best_l.custom_minimum_size = Vector2(0, 60)
-	row.add_child(best_l)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(18, 0)
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(gap)
 	var star_icons := []
 	for i in 3:
 		var st := _image(Art.tex("ui_star_empty"))
-		st.custom_minimum_size = Vector2(54, 54)
+		st.custom_minimum_size = Vector2(58, 58)
 		row.add_child(st)
 		star_icons.append(st)
-	var next_l := _label(32, Color(TEXT_PANEL, 0.6), false)
-	next_l.position = Vector2(10, 932)
-	next_l.size = Vector2(MAP_CARD_W - 20, 44)
-	card.add_child(next_l)
+	var bar := Control.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.position = Vector2((MAP_CARD_W - MAP_STAR_BAR.x) / 2.0, 934)
+	bar.size = MAP_STAR_BAR
+	card.add_child(bar)
+	bar.add_child(_bar_piece("missions_bar_back", MAP_STAR_BAR.x))
+	var fill := _bar_piece("missions_bar_fill_gold", MAP_STAR_BAR.x)
+	bar.add_child(fill)
+	var count_l := _label(26, Color.WHITE)
+	count_l.size = MAP_STAR_BAR
+	bar.add_child(count_l)
 	card.set_meta("pic", pic)
 	card.set_meta("lock", lock)
-	card.set_meta("best", best_l)
 	card.set_meta("stars_row", row)
 	card.set_meta("stars", star_icons)
-	card.set_meta("next", next_l)
-	card.set_meta("gap", gap)
+	card.set_meta("bar", bar)
+	card.set_meta("bar_fill", fill)
+	card.set_meta("bar_count", count_l)
 	card.set_meta("name", name_l)
 	return card
+
+
+## One piece of the skips bar, in the missions bar art (art pack 28, 720x80, shown at half size):
+## its 40 px round ends stay as drawn and the middle stretches to the width asked for
+func _bar_piece(id: String, w: float) -> NinePatchRect:
+	var n := NinePatchRect.new()
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.texture = Art.tex(id)
+	n.patch_margin_left = 40
+	n.patch_margin_right = 40
+	n.size = Vector2(w * 2.0, MAP_STAR_BAR.y * 2.0)
+	n.scale = Vector2(0.5, 0.5)
+	return n
+
+
+## 12345 -> "12,345"
+func _thousands(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
 
 
 ## Fills a card's picture from the map's background layers, laid out as in the game (art/backgrounds/
@@ -2162,25 +2342,28 @@ func _refresh_maps() -> void:
 		var own := is_map_owned(maps[i])
 		var pic: Control = card.get_meta("pic")
 		var lock: Control = card.get_meta("lock")
-		var best_l: Label = card.get_meta("best")
 		pic.modulate = Color.WHITE if own else MAP_LOCKED_TINT
 		lock.visible = not own
 		lock.scale = Vector2.ONE
 		lock.modulate.a = 1.0
 		var mid := String(maps[i]["id"])
-		var b := int(map_best.get(mid, 0))
-		best_l.text = "BEST %d" % b if own and b > 0 else ""
-		best_l.visible = best_l.text != ""
-		(card.get_meta("gap") as Control).visible = best_l.visible
-		# Stars and the next goal only on maps the player has (a locked card shows its padlock)
+		# Stars and the skips bar only on maps the player has (a locked card shows its padlock)
 		(card.get_meta("stars_row") as Control).visible = own
 		var have: int = progress.stars_on(mid)
 		var icons: Array = card.get_meta("stars")
 		for k in icons.size():
 			(icons[k] as TextureRect).texture = Art.tex("ui_star_full" if k < have else "ui_star_empty")
 		var goal: int = progress.next_goal(mid)
-		var next_l: Label = card.get_meta("next")
-		next_l.text = "NEXT %d" % goal if own and goal > 0 else ""
+		var done: int = progress.skips_on(mid)
+		var bar: Control = card.get_meta("bar")
+		bar.visible = own and goal > 0
+		if bar.visible:
+			var frac := clampf(float(done) / float(goal), 0.0, 1.0)
+			var fill: Control = card.get_meta("bar_fill")
+			fill.visible = frac > 0.0
+			# The bar art is shown at half size: its width is set in art pixels (round ends need 52)
+			fill.size.x = 2.0 * maxf(52.0, MAP_STAR_BAR.x * frac)
+			(card.get_meta("bar_count") as Label).text = "%s / %s" % [_thousands(done), _thousands(goal)]
 		# Without the stars line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
@@ -2471,6 +2654,12 @@ func _show_screen(which: String) -> void:
 		_refresh_mastery_card()
 		_refresh_missions_day()
 		_maybe_auto_open_missions.call_deferred()
+	elif _unopened_buttons().has(which):
+		if not guide_seen.has("opened_" + which):
+			guide_seen["opened_" + which] = true
+			(_unopened_buttons()[which] as Control).scale = Vector2.ONE
+			_save()
+		_maybe_screen_hint(which)
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -2727,14 +2916,17 @@ func _set_mark(m: Control, text) -> void:
 	m.queue_redraw()
 
 
-## The menu's marks: open missions today (count) and unseen new creatures in the album
+## The menu's marks: rewards waiting for COLLECT (count) or else today's open missions (count),
+## and unseen new creatures in the album
 func _refresh_menu_marks() -> void:
+	var waiting: int = missions.to_collect()
 	var open := 0
 	for mi in missions.list:
 		if not bool(mi["done"]):
 			open += 1
-	_set_mark(missions_mark, open if open > 0 else null)
-	if album.unseen:
+	var n := waiting if waiting > 0 else open
+	_set_mark(missions_mark, n if n > 0 else null)
+	if album.has_fresh():
 		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
 	else:
 		_set_mark(album_mark, null)
@@ -2768,6 +2960,11 @@ func _prefetch_neighbors() -> void:
 		var tid: String = themes[posmod(theme_index + d, themes.size())]["id"]
 		for layer in ["sky", "far", "mid", "liquid"]:
 			ids.append("bg_%s_%s" % [tid, layer])
+		for layer in ["far", "mid"]:
+			var marks := LandmarksScript.art_ids(tid, layer)
+			if not marks.is_empty():
+				ids.append("bg_%s_%s_base" % [tid, layer])
+				ids.append_array(marks)
 		if screen == "maps":
 			ids.append_array(BiomeFxScript.art_ids(tid))
 		var sid: String = _look(String(things[posmod(throwable_index + d, things.size())]["id"]))
@@ -2797,6 +2994,8 @@ func _load_save() -> void:
 				var mid := String(t["id"])
 				map_best[mid] = int(cf.get_value("maps", "best_" + mid, 0))
 				map_meters[mid] = int(cf.get_value("maps", "meters_" + mid, 0))
+				# The shared record is at least every map's own old record
+				overall_best = maxi(overall_best, int(map_best[mid]))
 		else:
 			map_best["lake_morning"] = overall_best
 			map_meters["lake_morning"] = old_meters
@@ -2806,6 +3005,8 @@ func _load_save() -> void:
 		sfx_on = bool(cf.get_value("settings", "sfx", old_sound))
 		# Saves from before this flag existed already have a played game behind them
 		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
+		for k in cf.get_value("guide", "seen", []):
+			guide_seen[String(k)] = true
 		gold = maxi(0, int(cf.get_value("gold", "coins", 0)))
 		# The last map picked, if it is still open (test runs pick their own with --theme)
 		var last_map := String(cf.get_value("maps", "last", ""))
@@ -2830,13 +3031,15 @@ func _load_save() -> void:
 		cf.set_value("progress", "test_grant", TestGrant.ID)
 		cf.set_value("gold", "coins", gold)
 		cf.save(SAVE_PATH)
+	# A run cut off in the background (app closed or killed): pay its gold once, then drop it
+	if cf.has_section("run_bank"):
+		_pay_run_bank(cf)
+		cf.set_value("gold", "coins", gold)
+		cf.save(SAVE_PATH)
 	shown_gold = gold
 	album.rng.randomize()
 	album.load_from(cf)
 	progress.load_from(cf)
-	# Stars follow the current score goals: a star the map's record no longer reaches is empty again
-	for mid in progress.stars.keys():
-		progress.stars[mid] = mini(int(progress.stars[mid]), Stars.earned(String(mid), int(map_best.get(mid, 0))))
 	missions.load_from(cf)
 	latency.load_from(cf)
 	if adaptive == null:
@@ -2849,6 +3052,10 @@ func _load_save() -> void:
 			rates[k[0]] = adaptive.event_rate(k[1])
 		# Saves from before the skill profile: players with a few runs count as already onboarded
 		skill.load_from(cf, int(adaptive.d["total_runs"]), rates)
+	# Saves from before the guide with a few runs behind them have nothing left to learn
+	if not cf.has_section("guide") and first_game_done and int(progress.totals.get("runs", 0)) >= 3:
+		for k in TEACH_LINES.keys() + ["hint_maps", "hint_mastery", "opened_maps", "opened_missions", "opened_album", "opened_mastery"]:
+			guide_seen[k] = true
 
 
 func _has_arg(prefix: String) -> bool:
@@ -2868,11 +3075,13 @@ func is_map_owned(t: Dictionary) -> bool:
 	return int(t.get("price", 0)) <= 0 or owned_maps.has(String(t["id"])) or demo or autoplay
 
 
-## The records shown and chased in a run are the map's own: best score, distance and the ghost.
+## One record for the whole game: the best score (and distance) over all maps, chased on every map.
+## Changing the map never changes it.
 func _apply_map_records() -> void:
-	var mid := String(theme_cfg["id"])
-	best_score = int(map_best.get(mid, 0))
-	best_meters = int(map_meters.get(mid, 0))
+	best_score = overall_best
+	best_meters = 0
+	for mid in map_meters:
+		best_meters = maxi(best_meters, int(map_meters[mid]))
 
 
 func _save_best(cf: ConfigFile, old_section: String) -> int:
@@ -2912,6 +3121,7 @@ func _save() -> void:
 	if cf.has_section_key("settings", "sound"):
 		cf.erase_section_key("settings", "sound")
 	cf.set_value("progress", "first_game_done", first_game_done)
+	cf.set_value("guide", "seen", guide_seen.keys())
 	cf.set_value("gold", "coins", gold)
 	cf.set_value("gold", "owned", owned.keys())
 	if is_owned(thr):
@@ -2923,6 +3133,8 @@ func _save() -> void:
 		progress.save_to(cf)
 		missions.save_to(cf)
 	latency.save_to(cf)
+	if cf.has_section("run_bank"):
+		cf.erase_section("run_bank")
 	cf.save(SAVE_PATH)
 
 
@@ -2946,9 +3158,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pos := t.position
 	if paused:
-		if _hit(btn_resume, pos):
+		if counting:
+			# During the countdown only the pause button works (back to the pause screen)
+			if _hit(pause_btn, pos):
+				_press(pause_btn)
+				_set_paused(true)
+		elif _hit(btn_resume, pos):
 			_press(btn_resume)
-			_set_paused(false)
+			_resume_run()
 		elif _hit(btn_pause_home, pos):
 			_go_home()
 		return
@@ -2958,8 +3175,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_play("click")
 				howto_root.visible = false
 			elif screen == "title":
-				_play("click")
-				_show_screen("menu")
+				# The very first run starts at once, with the selected (default) stone and map
+				first_run = true
+				_throw()
 			elif screen == "maps":
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
@@ -3017,7 +3235,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not result_settled:
 				_finish_result()
 				return
-			if _hit(btn_home, pos):
+			if _hit(btn_home, pos) or not btn_retry.visible:
 				if adaptive_on:
 					adaptive.on_quit()
 				_go_home()
@@ -3029,6 +3247,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			# Home button, app switcher, a call...: a run in progress waits on the pause screen
+			_pause_if_running()
+			if what == NOTIFICATION_APPLICATION_PAUSED:
+				_bank_run_gold()
+		NOTIFICATION_APPLICATION_RESUMED:
+			# Back in the same process: the run goes on and pays at its game over as usual
+			_clear_run_bank()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_on_back()
 	# Quitting: let the profile go so nothing leaks at exit
 	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
@@ -3077,14 +3306,21 @@ func _change_theme(step: int) -> void:
 		if p == null:
 			continue
 		p.modulate.a = 0.0
-		world.add_child(p)
 		var above: Node = old_layers[i] if i < old_layers.size() else null
-		world.move_child(p, above.get_index() + 1 if above else theme_layers.size())
+		_add_layer(p, _layer_top(above).get_index() + 1 if above else theme_layers.size())
 		theme_layers.append(p)
 		theme_tween.tween_property(p, "modulate:a", 1.0, THEME_FADE)
+		if p.has_meta("marks"):
+			var m: CanvasItem = p.get_meta("marks")
+			m.modulate.a = 0.0
+			theme_tween.tween_property(m, "modulate:a", 1.0, THEME_FADE)
 	for o in old_layers:
 		theme_tween.tween_property(o, "modulate:a", 0.0, THEME_FADE)
 		theme_trash.append(o)
+		if o.has_meta("marks"):
+			var om: CanvasItem = o.get_meta("marks")
+			theme_tween.tween_property(om, "modulate:a", 0.0, THEME_FADE)
+			theme_trash.append(om)
 
 	var old_water := water
 	var old_biome := biome
@@ -3135,9 +3371,140 @@ func _go_home() -> void:
 
 
 func _set_paused(on: bool) -> void:
+	_cancel_countdown()
 	paused = on
 	pause_root.visible = on
 	world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+
+
+## The app was hidden (or back was pressed) during a run: show the pause screen. A run already
+## counting down goes back to the pause screen too, so the player never comes back mid-countdown.
+func _pause_if_running() -> void:
+	if autoplay or demo or state != State.FLYING:
+		return
+	if not paused or counting:
+		_set_paused(true)
+
+
+## Android back gesture/button (quit_on_go_back is off, so the game decides): a run pauses
+## (never quits by accident), a screen goes back to the menu, and on the menu it closes the game
+## as before. A closed game always starts fresh on the menu.
+func _on_back() -> void:
+	if autoplay or demo:
+		return
+	match state:
+		State.FLYING:
+			_pause_if_running()
+		State.RESULT:
+			if result_settled:
+				_go_home()
+		State.READY:
+			if howto_root.visible:
+				howto_root.visible = false
+				return
+			match screen:
+				"menu", "title":
+					get_tree().quit()
+				"maps":
+					_close_maps()
+				"album":
+					album_root.call("_leave_page")
+					album_root.call("release")
+					album_root.closed.emit()
+				"missions":
+					missions_root.closed.emit()
+				"mastery":
+					mastery_root.closed.emit()
+				"play":
+					_show_screen("menu")
+
+
+## PLAY on the pause screen: the pause screen goes away and a 3, 2, 1 countdown runs over the
+## frozen run, which continues once it ends
+func _resume_run() -> void:
+	pause_root.visible = false
+	_countdown(func() -> void: _set_paused(false))
+
+
+## Counts 3, 2, 1 in big free lettering (same style as the PERFECT word), then calls done.
+## The caller keeps the game frozen meanwhile; reusable for anything that restarts play.
+func _countdown(done: Callable, from := 3) -> void:
+	_cancel_countdown()
+	counting = true
+	var screen_size := get_viewport().get_visible_rect().size
+	var w := 600.0
+	var h := 360.0
+	var l := _label(260, Color.WHITE, true)
+	l.size = Vector2(w, h)
+	l.pivot_offset = l.size / 2.0
+	# Upper middle of the screen: well above the stone and the water where it lands
+	l.position = Vector2((screen_size.x - w) / 2.0, screen_size.y * 0.30 - h / 2.0)
+	hud_root.add_child(l)
+	countdown_node = l
+	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
+	countdown_tween = tw
+	for i in range(from, 0, -1):
+		tw.tween_callback(func() -> void:
+			l.text = str(i)
+			l.scale = Vector2(1.6, 1.6)
+			l.modulate.a = 1.0
+			_play("click", 1.0 + (from - i) * 0.12))
+		tw.tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(COUNT_STEP - 0.22 - 0.16)
+		tw.tween_property(l, "modulate:a", 0.0, 0.16)
+	tw.tween_callback(func() -> void:
+		_cancel_countdown()
+		done.call())
+
+
+func _cancel_countdown() -> void:
+	counting = false
+	if countdown_tween:
+		countdown_tween.kill()
+		countdown_tween = null
+	if is_instance_valid(countdown_node):
+		countdown_node.queue_free()
+	countdown_node = null
+
+
+## The app is going to the background, where the OS may close it (or the player swipes it away).
+## The run's gold so far is set aside in the save; it is paid at the next fresh start only, so a
+## run that comes back and ends normally never pays twice. Album finds and missions are not banked:
+## they only count at game over. Everything outside a run is saved as it changes; save once more.
+func _bank_run_gold() -> void:
+	if save_disabled or autoplay or demo:
+		return
+	if state == State.READY:
+		_save()
+		return
+	if state != State.FLYING:
+		return
+	var earned := Gold.total(Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears,
+		"flights": flights, "new_best": false}))
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	cf.set_value("run_bank", "gold", earned)
+	cf.save(SAVE_PATH)
+
+
+func _clear_run_bank() -> void:
+	if save_disabled:
+		return
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) != OK or not cf.has_section("run_bank"):
+		return
+	cf.erase_section("run_bank")
+	cf.save(SAVE_PATH)
+
+
+## Fresh start: a run cut off in the background pays the gold it had earned
+func _pay_run_bank(cf: ConfigFile) -> void:
+	if not cf.has_section("run_bank"):
+		return
+	if not (autoplay or demo):
+		gold += int(cf.get_value("run_bank", "gold", 0))
+	cf.erase_section("run_bank")
 
 
 # ================================================================= the skip mechanic
@@ -3484,6 +3851,11 @@ func _skip(grade: Grade, leftover: float) -> void:
 			energy = 0
 	mult = _mult_for(combo)
 	top_mult_run = maxi(top_mult_run, mult)
+	# Missions: skips landed at the top multiplier, and the all-PERFECT opening stretch
+	if mult == MULT_STEPS.size() + 1:
+		x5_skips += 1
+	if perfect and clean_start == skips - 1:
+		clean_start = skips
 	var launch := perfect and energy >= ENERGY_FULL
 	speed_level = mini(MAX_LEVEL, 1 + skips / LEVEL_EVERY)
 	# Points grow with the speed level (level 1 is PERFECT 3 / EARLY or LATE 1), and a
@@ -3641,8 +4013,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
-	# A map star's score goal passed for the first time: one free word, like PERFECT
-	if progress.on_score(score) > 0:
+	# This run's skips push the map's total past a star's goal: one free word, like PERFECT
+	if progress.on_skips(skips) > 0:
 		_event("STAR!", GOLD, PRIO_BEST)
 		_play("perfect", 1.8, -4.0)
 	_mission_tick()
@@ -3725,6 +4097,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			_play("throw", 1.6, -4.0)
 			rush_tag.left = rush.hops_left()
 			rush_tag.visible = true
+			_teach_chip("RUSH")
 			rush_tag.modulate.a = 1.0
 			rush_tag.scale = Vector2(0.4, 0.4)
 			var tw := create_tween()
@@ -4018,6 +4391,7 @@ func _update_energy(_real_dt: float) -> void:
 	if want and not energy_shown:
 		energy_shown = true
 		fly_meter.visible = true
+		_teach_chip("FLY")
 		fly_meter.modulate.a = 1.0
 		fly_meter.rotation = 0.0
 		fly_meter.scale = Vector2(0.3, 0.3)
@@ -4076,10 +4450,8 @@ func _sink(msg: String) -> void:
 	trail_tw.tween_property(trail, "modulate:a", 0.0, 0.1)
 	trail_tw.tween_callback(trail.clear_points)
 	var at := Vector2(stone.position.x, WATER_Y)
-	_splash(at, 1.4 * float(feel["splash"]) * float(feel["sink_splash"]), 0.0, float(feel["drops"]))
-	_ripple(at, 1.3 * float(feel["ripple"]), int(feel["rings"]) + 1, bool(feel["thin"]))
-	if not biome.sink(at, Biomes.material_of(stone.id)):
-		_bubbles(at)
+	_sink_splash(at, float(feel["splash"]) * float(feel["sink_splash"]))
+	_ripple(at, float(feel["ripple"]), 2, bool(feel["thin"]))
 	_shake(0.55 * clampf(float(feel["shake"]), 0.7, 1.3))
 	_start_slowmo(0.6, 0.35)
 	_play_thr("sink")
@@ -4128,6 +4500,7 @@ func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.001)
 	ui_time += real_dt
 	_update_time_scale(real_dt)
+	_pulse_unopened()
 	if paused:
 		return
 	music.set_heavy(state == State.FLYING and near_streak >= 2)
@@ -4368,7 +4741,8 @@ func _hitstop(duration: float) -> void:
 
 func _update_time_scale(real_dt: float) -> void:
 	var ts := 1.0
-	if slowmo_left > 0.0:
+	# Paused: the slow motion and hit stop wait too, so the run goes on exactly as it stopped
+	if slowmo_left > 0.0 and not paused:
 		slowmo_left -= real_dt
 		var k := 1.0 - slowmo_left / slowmo_total
 		ts = lerpf(slowmo_scale, 1.0, clampf((k - 0.3) / 0.7, 0.0, 1.0))
@@ -4377,7 +4751,11 @@ func _update_time_scale(real_dt: float) -> void:
 		var t := _time_to_touchdown()
 		if t > -NEAR_WINDOW and t < 0.35:
 			ts = minf(ts, 0.55)
-	if hitstop_left > 0.0:
+			# The very first run says when: TAP! as each slowed landing comes
+			if first_game_cue != skips:
+				first_game_cue = skips
+				_event("TAP!", GOLD, PRIO_RHYTHM)
+	if hitstop_left > 0.0 and not paused:
 		hitstop_left -= real_dt
 		ts = 0.05
 	if paused:
@@ -4515,6 +4893,104 @@ func _squirt(at: Vector2, side: float, both: bool) -> void:
 		bits.color_ramp = ramp
 		bits.z_index = 3
 		_emit(bits)
+
+
+## The throwable goes under: only the map's own liquid answers, quietly. A low crown of a few
+## drops to both sides, one small plop in the middle on water, then two or three bubbles that
+## surface and pop where it went down. Thick liquids (lava, chocolate, syrup, bog) rise lower and
+## move slower in fatter blobs; weightless goo drifts up. weight: the throwable's splash size.
+func _sink_splash(at: Vector2, weight: float) -> void:
+	var d := [1.0, 1.0, 1400.0, 0.5]
+	var up := false
+	if biome and biome.active:
+		d = biome.prof.get("drops", d)
+		up = bool(biome.prof.get("float_up", false))
+	var col: Color = Color(theme_cfg["splash"]).lightened(0.15)
+	if biome and biome.active and biome.prof.has("squirt_col"):
+		col = biome.prof["squirt_col"]
+	if blob_tex == null:
+		blob_tex = _make_blob_tex()
+	var w := clampf(weight, 0.5, 1.5)
+	var thick := float(d[0]) < 0.8
+	# Thick liquids: lower and slower (a weaker pull and a shorter rise give a lazy arc)
+	var g := float(d[2]) * (0.5 if thick else 1.0)
+	var rise := (40.0 if thick else 64.0) * lerpf(0.75, 1.2, w - 0.5)
+	var v := sqrt(2.0 * g * rise)
+	var fat := 1.3 if thick else 1.0
+	if up:
+		# Weightless goo: the drops drift up, slow down and fade, nothing falls back
+		g = -25.0
+		v = 150.0
+	var per_side := (4 if thick else 6) + (1 if w > 1.2 else 0)
+	for sd in [-1.0, 1.0]:
+		for i in per_side:
+			var ang := deg_to_rad(fx_rng.randf_range(22.0, 48.0))
+			var sp := v * fx_rng.randf_range(0.55, 1.0)
+			var vel := Vector2(sd * sin(ang), -cos(ang)) * sp
+			_arc_blob(at + Vector2(sd * fx_rng.randf_range(6.0, 14.0), -2.0), vel, g,
+					fx_rng.randf_range(0.34, 0.56) * fat, col, up, fx_rng.randf_range(0.0, 0.05))
+	if not thick and not up:
+		# Water closes over it and throws one small plop straight up
+		for i in 2:
+			_arc_blob(at + Vector2(fx_rng.randf_range(-3.0, 3.0), -2.0),
+					Vector2(fx_rng.randf_range(-15.0, 15.0), -v * fx_rng.randf_range(0.95, 1.15)), g,
+					fx_rng.randf_range(0.42, 0.5), col, false, 0.07 + 0.05 * i)
+	# Air coming back up: a few small bubbles swell on the surface and pop (one slow fat glug on
+	# thick liquids)
+	var pops := [[0.35, -8.0, 0.5], [0.7, 12.0, 0.36]] if not thick else [[0.55, 4.0, 0.62]]
+	if w > 1.2:
+		pops.append([1.0, -16.0, 0.32])
+	for b in pops:
+		_sink_bubble(at + Vector2(float(b[1]) + sink_vel.x * float(b[0]) * 0.5, -2.0), float(b[0]), float(b[2]) * fat,
+				col.lightened(0.25), thick)
+
+
+## One drop of the sink crown: flies its own arc and slips back into the liquid where it lands
+## (never drawn below the surface). Weightless drops drift up and fade instead.
+func _arc_blob(at: Vector2, vel: Vector2, g: float, size: float, col: Color, up: bool, delay: float) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = blob_tex
+	spr.position = at
+	spr.scale = Vector2(size, size)
+	spr.modulate = Color(col, 0.0)
+	spr.z_index = 3
+	world.add_child(spr)
+	var t_end := 0.75 if up else maxf(0.12, 2.0 * -vel.y / g)
+	var fly := func(t: float) -> void:
+		var damp := exp(-t * 2.5) if up else 1.0
+		spr.position = at + vel * t * damp + Vector2(0, 0.5 * g * t * t)
+		# A drop stretches a little along its fall
+		var s := 1.0 + clampf(absf(vel.y + g * t) / 900.0, 0.0, 0.25)
+		spr.scale = Vector2(size / s, size * s)
+		if up:
+			spr.modulate.a = 1.0 - pow(t / t_end, 2.0)
+	var tw := spr.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(spr, "modulate:a", 1.0, 0.03)
+	tw.parallel().tween_method(fly, 0.0, t_end, t_end)
+	if not up:
+		# Back in the liquid: it flattens into the surface
+		tw.tween_property(spr, "scale", Vector2(size * 1.3, size * 0.25), 0.07)
+		tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.07)
+	tw.tween_callback(spr.queue_free)
+
+
+func _sink_bubble(at: Vector2, delay: float, size: float, col: Color, slow: bool) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = blob_tex
+	spr.position = at
+	spr.scale = Vector2(size, size) * 0.2
+	spr.modulate = Color(col, 0.0)
+	spr.z_index = 2
+	world.add_child(spr)
+	var grow := 0.45 if slow else 0.22
+	var tw := spr.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(spr, "modulate:a", 0.85, 0.05)
+	tw.parallel().tween_property(spr, "scale", Vector2(size, size * 0.8), grow).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "scale", Vector2(size * 1.3, size * 0.5), 0.08)
+	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.08)
+	tw.tween_callback(spr.queue_free)
 
 
 ## A liquid blob for the skip squirt: a white fill (tinted by the liquid color) with a darker rim and
@@ -4791,12 +5267,19 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 	if is_instance_valid(event_chip) and event_prio > prio and ui_time - event_born < 0.6:
 		return
 	_clear_event()
+	var teach := _teach_line(text)
+	if teach != "" and points == "":
+		points = teach
 	var chip := VBoxContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_theme_constant_override("separation", -12)
-	var l := _label(60, color, true, rim)
-	l.text = text
-	chip.add_child(l)
+	if text != "":
+		var l := _label(60, color, true, rim)
+		l.text = text
+		chip.add_child(l)
+	if (teach != "" and points == teach) or text == "":
+		# A teaching line stays a little longer than a callout
+		chip.set_meta("teach", true)
 	if points != "":
 		var pl := _label(40, Color.WHITE)
 		pl.text = points
@@ -4810,7 +5293,7 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 	var tw := chip.create_tween()
 	tw.tween_property(chip, "modulate:a", 1.0, 0.08)
 	tw.parallel().tween_property(chip, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.75)
+	tw.tween_interval(1.6 if chip.has_meta("teach") else 0.75)
 	tw.tween_property(chip, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(chip.queue_free)
 
@@ -4883,7 +5366,7 @@ func _show_result() -> void:
 	pause_btn.visible = false
 	result_ready_at = _now() + 0.6
 	var old_best := best_score
-	# NEW BEST is this map's own record
+	# NEW BEST is the one shared record (the best over all maps)
 	var new_best := score > best_score
 	var mid := String(theme_cfg["id"])
 	if new_best:
@@ -4891,8 +5374,9 @@ func _show_result() -> void:
 	best_skips = maxi(best_skips, skips)
 	if not (demo or autoplay):
 		best_meters = maxi(best_meters, int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER))
-		map_best[mid] = best_score
-		map_meters[mid] = best_meters
+		# Per-map records are still kept in the save, but nothing shows them any more
+		map_best[mid] = maxi(int(map_best.get(mid, 0)), score)
+		map_meters[mid] = maxi(int(map_meters.get(mid, 0)), best_meters)
 		overall_best = maxi(overall_best, best_score)
 	best_combo = maxi(best_combo, best_combo_run)
 	# Test runs (demo, autoplay) never touch the player's real record or ghost
@@ -4909,6 +5393,12 @@ func _show_result() -> void:
 			print(skill.debug_line())
 		if adaptive_debug:
 			print("[adaptive] run ended: score %d skips %d %s" % [score, skips, fail_msg])
+	# The first run ever has no RETRY: its result leads to the menu. The missions do not open by
+	# themselves on that first day (the menu's pulsing button points at them instead).
+	btn_retry.visible = not first_run
+	if first_run and not test_run:
+		missions.mark_auto_opened(_today())
+	first_run = false
 	if not test_run:
 		latency.end_run()
 		first_game_done = true
@@ -4922,8 +5412,7 @@ func _show_result() -> void:
 	# Creatures found this run and any map set completed
 	lines.append_array(album.reward_lines())
 	# Daily missions finished by this run, the all-3 bonus and rank ups (kept only by real runs)
-	lines.append_array(_mission_lines(missions.end_run({"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER),
-		"score": score, "perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}, not test_run)))
+	lines.append_array(_mission_lines(missions.end_run(_mission_stats(), not test_run)))
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false
@@ -5066,7 +5555,7 @@ func _fill_result_lines(lines: Array) -> void:
 			row.add_child(name_l)
 		var gold_l := _label(font, GOLD_TEXT, false)
 		gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		gold_l.text = "+%d" % int(l["gold"])
+		gold_l.text = "" if l.get("no_gold", false) else "+%d" % int(l["gold"])
 		row.add_child(gold_l)
 		row.modulate.a = 0.0
 		result_lines.add_child(row)
@@ -5075,9 +5564,9 @@ func _fill_result_lines(lines: Array) -> void:
 
 
 ## A few coins fly from the total on the card up into the gold counter.
-func _fly_coins(amount: int, duration := 0.45) -> void:
+func _fly_coins(amount: int, duration := 0.45, from_at = null) -> void:
 	var n := clampi(2 + amount / 15, 3, 8)
-	var from := result_coin.get_global_rect().get_center()
+	var from: Vector2 = from_at if from_at != null else result_coin.get_global_rect().get_center()
 	var to := gold_coin.get_global_rect().get_center()
 	var face_tex := Art.tex("ui_coin")
 	var side_tex := Art.tex("ui_coin_side")
@@ -5109,13 +5598,18 @@ func _reset() -> void:
 		result_tween.kill()
 		result_tween = null
 	music.menu()
+	_cancel_countdown()
 	paused = false
 	Engine.time_scale = 1.0
 	slowmo_left = 0.0
 	hitstop_left = 0.0
 	skips = 0
+	first_game_cue = -1
 	combo = 0
 	best_combo_run = 0
+	x5_skips = 0
+	clean_start = 0
+	creatures_run = 0
 	score = 0
 	shown_score = 0.0
 	mult = 1

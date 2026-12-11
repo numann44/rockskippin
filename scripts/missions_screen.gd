@@ -10,7 +10,9 @@ extends Control
 ## Art (all optional, plain placeholders until it arrives):
 ##   missions_card (960x290 card), missions_rank_<title> (8 badges: pebble, ripple, skipper, splasher,
 ##   wave_rider, tide_master, storm_skipper, legend), missions_icon_general,
-##   missions_button_swap (wide pill), missions_check (done mark), ui_button_missions (menu)
+##   missions_button_swap (wide pill), missions_check (done mark), ui_button_missions (menu),
+##   pack 28: missions_button_collect, missions_bar_back / _fill_gold / _fill_green (nine-patch,
+##   40 px ends), missions_icon_frame, missions_icon_plate, missions_card_done
 
 signal closed
 
@@ -42,6 +44,9 @@ var _rank_dots: Array = []
 var _rank_hint: Label
 var _cards: Array = []
 var _swaps: Array = []
+## COLLECT buttons: one per card (null when there is nothing to collect) and the all-3 bonus's
+var _collects: Array = []
+var _bonus_collect: Control
 var _bonus: Label
 var _refresh_l: Label
 var _back: Control
@@ -102,10 +107,15 @@ func build() -> void:
 		_box.add_child(holder)
 		_cards.append(holder)
 		_swaps.append(null)
+		_collects.append(null)
 
 	_bonus = main._label(44, Color.WHITE)
 	main._anchor(_bonus, Vector4(0, 0, 1, 0), Vector4(0, 1450, 0, 1520))
 	_box.add_child(_bonus)
+	# The all-3 bonus's COLLECT sits right of its line once all 3 are done
+	_bonus_collect = _pill_button("COLLECT", Vector2(180, 110), "missions_button_collect")
+	_bonus_collect.position = Vector2(838, 1430)
+	_box.add_child(_bonus_collect)
 	_refresh_l = main._label(34, Color(1, 1, 1, 0.75))
 	main._anchor(_refresh_l, Vector4(0, 0, 1, 0), Vector4(0, 1525, 0, 1580))
 	_box.add_child(_refresh_l)
@@ -145,6 +155,9 @@ func refresh() -> void:
 		_fill_card(i)
 	_bonus.text = "ALL 3 DONE  +%d" % Missions.ALL_DONE_BONUS
 	_bonus.add_theme_color_override("font_color", GOLD if ms.all_done() else Color.WHITE)
+	_bonus_collect.visible = ms.can_collect_bonus()
+	# With its button showing, the line moves left so the two sit side by side
+	_bonus.offset_right = -260.0 if _bonus_collect.visible else 0.0
 	_update_clock()
 
 
@@ -176,11 +189,14 @@ func _fill_card(i: int) -> void:
 	var t := Missions.template(m)
 	var done := bool(m["done"])
 	var card_tex := Art.tex("missions_card")
-	if card_tex:
+	var done_tex := Art.tex("missions_card_done") if done else null
+	if done_tex:
+		holder.add_child(_tex_rect(done_tex, Rect2(Vector2.ZERO, holder.size)))
+	elif card_tex:
 		holder.add_child(_tex_rect(card_tex, Rect2(Vector2.ZERO, holder.size)))
 	else:
 		holder.add_child(_panel(Rect2(Vector2.ZERO, holder.size), Color(CREAM, 0.96), INK, 7, 44))
-	if done:
+	if done and not done_tex:
 		holder.add_child(_panel(Rect2(Vector2.ZERO, holder.size), Color(GREEN, 0.22), Color(0, 0, 0, 0), 0, 44))
 
 	# Icon: the throwable, the map, or the general flag
@@ -190,6 +206,10 @@ func _fill_card(i: int) -> void:
 	var cap: Label = main._label(30, Color(PANEL_TEXT, 0.65), false)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	cap.text = SLOT_CAPTION.get(String(t.get("slot", "")), "")
+	if bool(m.get("hard", false)):
+		# HARD missions (double gold): the caption says so until the card's HARD tag art arrives
+		cap.text = "HARD  " + cap.text
+		cap.add_theme_color_override("font_color", Color("#e76f51"))
 	cap.position = Vector2(250, 26)
 	cap.size = Vector2(440, 40)
 	holder.add_child(cap)
@@ -208,9 +228,17 @@ func _fill_card(i: int) -> void:
 	if done:
 		frac = 1.0
 	var bar := Rect2(250, 208, 360, 40)
-	holder.add_child(_panel(bar, Color(INK, 0.18), INK, 4, 20))
-	if frac > 0.0:
-		holder.add_child(_panel(Rect2(bar.position, Vector2(maxf(40.0, bar.size.x * frac), bar.size.y)), GREEN if done else GOLD, INK, 4, 20))
+	var back_tex := Art.tex("missions_bar_back")
+	var fill_tex := Art.tex("missions_bar_fill_green" if done else "missions_bar_fill_gold")
+	if back_tex and fill_tex:
+		holder.add_child(_bar_piece(back_tex, bar.position, bar.size.x))
+		if frac > 0.0:
+			# The fill art sits 6 px (at shown size) inside the groove on every side
+			holder.add_child(_bar_piece(fill_tex, bar.position, maxf(52.0, bar.size.x * frac)))
+	else:
+		holder.add_child(_panel(bar, Color(INK, 0.18), INK, 4, 20))
+		if frac > 0.0:
+			holder.add_child(_panel(Rect2(bar.position, Vector2(maxf(40.0, bar.size.x * frac), bar.size.y)), GREEN if done else GOLD, INK, 4, 20))
 	var prog: Label = main._label(34, PANEL_TEXT, false)
 	prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	prog.text = Missions.progress_text(m)
@@ -218,6 +246,8 @@ func _fill_card(i: int) -> void:
 	prog.size = Vector2(150, 48)
 	holder.add_child(prog)
 	_shrink_to_fit(prog, 150.0)
+	# A finished card's full bar says it all: no numbers next to COLLECT or the tick
+	prog.visible = not done
 
 	# Gold: coin and +30, top right
 	var coin: Control = main._coin_icon(64)
@@ -231,6 +261,15 @@ func _fill_card(i: int) -> void:
 	g.size = Vector2(110, 76)
 	holder.add_child(g)
 
+	if done and ms.can_collect(i):
+		# Finished, gold not taken yet: COLLECT where SWAP was
+		_swaps[i] = null
+		var cb := _pill_button("COLLECT", Vector2(180, 110), "missions_button_collect")
+		cb.position = Vector2(760, 150)
+		holder.add_child(cb)
+		_collects[i] = cb
+		return
+	_collects[i] = null
 	if done:
 		_swaps[i] = null
 		var check := Art.tex("missions_check")
@@ -278,6 +317,49 @@ func _fill_card(i: int) -> void:
 	_swaps[i] = sw
 
 
+## A small button with one word on it (missions_button_collect: green, a coin on its top-right
+## corner; falls back to the SWAP button's art)
+func _pill_button(word: String, sz: Vector2, art_id := "missions_button_swap") -> Control:
+	var b := Control.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.size = sz
+	b.pivot_offset = sz / 2.0
+	var tex := Art.tex(art_id)
+	if tex == null:
+		tex = Art.tex("missions_button_swap")
+	if tex:
+		b.add_child(_tex_rect(tex, Rect2(Vector2.ZERO, sz)))
+	else:
+		var p := _panel(Rect2(Vector2.ZERO, sz), TEAL, INK, 6, 30)
+		(p.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = 12
+		b.add_child(p)
+	var l: Label = main._label(34, Color.WHITE)
+	l.text = word
+	l.position = Vector2(0, -4)
+	l.size = sz
+	b.add_child(l)
+	_shrink_to_fit(l, sz.x - 26.0)
+	if art_id == "missions_button_collect" and Art.tex(art_id):
+		# The button's body sits a little lower (the coin rides on its top-right corner)
+		l.position = Vector2(-4, 6)
+		_shrink_to_fit(l, sz.x - 34.0)
+	return b
+
+
+## One piece of the progress bar (720x80 art, shown at half size): its 40 px round ends stay
+## as drawn and the middle stretches to the width asked for
+func _bar_piece(tex: Texture2D, pos: Vector2, w: float) -> NinePatchRect:
+	var n := NinePatchRect.new()
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.texture = tex
+	n.patch_margin_left = 40
+	n.patch_margin_right = 40
+	n.position = pos
+	n.size = Vector2(w * 2.0, 80.0)
+	n.scale = Vector2(0.5, 0.5)
+	return n
+
+
 func _icon(m: Dictionary, r: Rect2) -> Control:
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -297,12 +379,17 @@ func _icon(m: Dictionary, r: Rect2) -> Control:
 		for t in Themes.all():
 			if t["id"] == m["map"]:
 				main._fill_map_picture(pic, t)
-		holder.add_child(_panel(Rect2(Vector2.ZERO, r.size), Color(0, 0, 0, 0), INK, 6, 34))
+		_icon_frame(holder, r.size)
 	elif String(m["thr"]) != "":
-		holder.add_child(_panel(Rect2(Vector2.ZERO, r.size), Color(TEAL, 0.35), INK, 6, 34))
+		var plate := Art.tex("missions_icon_plate")
+		if plate:
+			holder.add_child(_tex_rect(plate, Rect2(Vector2.ZERO, r.size)))
+		else:
+			holder.add_child(_panel(Rect2(Vector2.ZERO, r.size), Color(TEAL, 0.35), INK, 0, 34))
 		var tex: Texture2D = Art.tex(String(m["thr"]))
 		if tex:
-			holder.add_child(_tex_rect_fit(tex, Rect2(r.size * 0.1, r.size * 0.8)))
+			holder.add_child(_tex_rect_fit(tex, Rect2(r.size * 0.14, r.size * 0.72)))
+		_icon_frame(holder, r.size)
 	else:
 		var tex := Art.tex("missions_icon_general")
 		if tex:
@@ -320,6 +407,15 @@ func _icon(m: Dictionary, r: Rect2) -> Control:
 				d.draw_colored_polygon(PackedVector2Array([o + Vector2(-18, -52), o + Vector2(44, -32), o + Vector2(-18, -10)]), CREAM))
 			holder.add_child(d)
 	return holder
+
+
+## The frame over a mission icon (missions_icon_frame: transparent window, teal trim)
+func _icon_frame(holder: Control, sz: Vector2) -> void:
+	var f := Art.tex("missions_icon_frame")
+	if f:
+		holder.add_child(_tex_rect(f, Rect2(Vector2.ZERO, sz)))
+	else:
+		holder.add_child(_panel(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0), INK, 6, 34))
 
 
 ## The rank badge: one picture per title (missions_rank_<title>, e.g. missions_rank_wave_rider),
@@ -394,6 +490,15 @@ func _input(event: InputEvent) -> void:
 	if _hit(_back, pos):
 		main._press(_back)
 		closed.emit()
+		return
+	for i in _collects.size():
+		if _hit(_collects[i], pos):
+			main._press(_collects[i])
+			main._collect_mission(i, _collects[i])
+			return
+	if _hit(_bonus_collect, pos):
+		main._press(_bonus_collect)
+		main._collect_mission(-1, _bonus_collect)
 		return
 	for i in _swaps.size():
 		if _hit(_swaps[i], pos):

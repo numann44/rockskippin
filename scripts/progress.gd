@@ -12,8 +12,10 @@ const Mastery := preload("res://scripts/mastery.gd")
 
 const SECTION := "progress"
 
-## map id -> stars earned there (0-3)
+## map id -> stars earned there (0-3), from the skips made there (scripts/stars.gd)
 var stars := {}
+## map id -> skips made on that map over all real runs (what its stars are earned by)
+var map_skips := {}
 ## Lifetime counters over real runs: runs, skips, perfects, flights, rush_clears
 var totals := {}
 ## map id -> runs played on that map
@@ -28,7 +30,7 @@ var mastery_paid := {}
 ## means the newest unlocked look; reaching a new level clears the pick so the new look shows.
 var mastery_look := {}
 
-## The run in progress: its map, stars it started with, stars its score has reached so far
+## The run in progress: its map, stars it started with, stars its skips have reached so far
 var run_map := ""
 var run_had := 0
 var run_reached := 0
@@ -38,9 +40,14 @@ func stars_on(map_id: String) -> int:
 	return int(stars.get(map_id, 0))
 
 
-## The next score goal on a map, or -1 once all three stars are earned
+## The skip total for a map's next star, or -1 once all three stars are earned
 func next_goal(map_id: String) -> int:
 	return Stars.next_goal(map_id, stars_on(map_id))
+
+
+## Skips made on a map so far (real runs)
+func skips_on(map_id: String) -> int:
+	return int(map_skips.get(map_id, 0))
 
 
 ## Mastery level of a throwable (0-5)
@@ -70,12 +77,12 @@ func start_run(map_id: String) -> void:
 	run_reached = run_had
 
 
-## Called with the score after it changes. Returns the star just reached (1-3), or 0. Each star is
-## announced once, the first time a run passes its goal.
-func on_score(score: int) -> int:
+## Called with the run's skips after each landing. Returns the star just reached (1-3), or 0: the
+## moment the map's skips so far plus this run's pass a goal. Each star is announced once.
+func on_skips(run_skips: int) -> int:
 	if run_map == "":
 		return 0
-	var n := Stars.earned(run_map, score)
+	var n := Stars.earned(run_map, skips_on(run_map) + run_skips)
 	if n > run_reached:
 		run_reached = n
 		return n
@@ -92,7 +99,7 @@ func run_new_stars() -> int:
 func end_run(summary: Dictionary, keep: bool) -> Array:
 	var out := []
 	var mid := String(summary.get("map", run_map))
-	var reached := Stars.earned(mid, int(summary.get("score", 0)))
+	var reached := Stars.earned(mid, skips_on(mid) + int(summary.get("skips", 0)))
 	if mid == run_map:
 		reached = maxi(reached, run_reached)
 	var had := stars_on(mid)
@@ -119,6 +126,7 @@ func end_run(summary: Dictionary, keep: bool) -> Array:
 		for k in ["skips", "perfects", "flights", "rush_clears"]:
 			_add(totals, k, int(summary.get(k, 0)))
 		_add(map_runs, mid, 1)
+		_add(map_skips, mid, int(summary.get("skips", 0)))
 		var thr := String(summary.get("throwable", ""))
 		if thr != "":
 			_add(throwable_perfects, thr, int(summary.get("perfects", 0)))
@@ -134,6 +142,10 @@ func _add(d: Dictionary, key: String, v: int) -> void:
 
 func load_from(cf: ConfigFile) -> void:
 	stars = cf.get_value(SECTION, "stars", {})
+	map_skips = cf.get_value(SECTION, "map_skips", {})
+	# Stars follow the skips made on each map (stars from the old score goals do not carry over)
+	for mid in stars.keys():
+		stars[mid] = mini(int(stars[mid]), Stars.earned(String(mid), skips_on(String(mid))))
 	totals = cf.get_value(SECTION, "totals", {})
 	map_runs = cf.get_value(SECTION, "map_runs", {})
 	throwable_perfects = cf.get_value(SECTION, "throwable_perfects", {})
@@ -143,6 +155,7 @@ func load_from(cf: ConfigFile) -> void:
 
 func save_to(cf: ConfigFile) -> void:
 	cf.set_value(SECTION, "stars", stars)
+	cf.set_value(SECTION, "map_skips", map_skips)
 	cf.set_value(SECTION, "totals", totals)
 	cf.set_value(SECTION, "map_runs", map_runs)
 	cf.set_value(SECTION, "throwable_perfects", throwable_perfects)
