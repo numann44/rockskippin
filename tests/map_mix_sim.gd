@@ -4,12 +4,15 @@ extends SceneTree
 ## small gold speciality. Plays seeded runs through the real director rules (tests/map_director.gd =
 ## scripts/director.gd with per-map knobs), RUSH, rhythm, window, FLY and sink rules, with the same
 ## player model as tests/event_mix_sim.gd, and compares every map with Lake (today's game).
+## Uses the game's own profiles (scripts/map_mix.gd) and director. With --check it fails (exit 1) when
+## a map's mean score is more than LIMIT percent away from the lake for any player type.
 ## Player model: tap error ~ normal(0, sd), sd grows at fast tempo (SPEED_SENS) and on event hops
 ## (WEAK, scaled by how strong the map makes that event); rare attention lapse = miss.
-## Run: godot --headless --path . -s tests/map_mix_sim.gd -- [--runs=3000] [--only=beach]
+## Run: godot --headless --path . -s tests/map_mix_sim.gd -- [--runs=3000] [--only=space] [--check]
 
 const Main := preload("res://scripts/main.gd")
-const MapDirector := preload("res://tests/map_director.gd")
+const Director := preload("res://scripts/director.gd")
+const MapMix := preload("res://scripts/map_mix.gd")
 const RushScript := preload("res://scripts/rush.gd")
 const Gold := preload("res://scripts/gold.gd")
 
@@ -23,35 +26,9 @@ const PLAYERS := [
 const WEAK := {"long": 1.25, "quick": 1.35, "gust": 1.2, "rush": 1.2}
 const KINDS := ["gust", "long", "quick", "pattern", "rush", "speed_up", "fly"]
 
-const BASE := {
-	"rotation": ["long", "quick", "gust", "pattern", "rush"], "fav": "",
-	"w": {}, "rush_from": 20, "rush_gap": 18, "rush_gap_late": 16, "rush_cost": 2.0,
-	"budget": 1.0, "share_cap": 0.4, "pattern_level": 3,
-	"gust_hops": 5, "gust_amp": 1.0, "long_f": 1.6, "quick_scale": 1.0, "qshare": 1.0,
-	"rush_power": 1.0, "rush_mult": 2, "escape_bonus": 8,
-	"energy_full": 12, "energy_show": 6, "flight_bonus": 50, "breather": 3,
-	"mult_steps": [3, 6, 10, 15], "tempo": 1.0, "gold": "",
-}
-
-## Per-map knobs (only what differs from BASE)
-var MAPS := {
-	"lake": {},
-	"beach": {"rotation": ["gust", "long", "gust", "quick", "gust", "rush"], "fav": "gust", "share_cap": 0.6,
-		"gust_hops": 6, "gust_amp": 0.72, "w": {"gust": 3.0, "pattern": 0.3}, "gold": "wind"},
-	"swamp": {"rotation": ["quick", "long", "quick", "gust", "quick", "pattern", "rush"], "fav": "quick", "share_cap": 0.6,
-		"qshare": 1.7, "quick_scale": 0.95, "w": {"quick": 2.0, "gust": 0.5}, "budget": 1.15, "gold": "quick"},
-	"frozen": {"rotation": ["long", "long", "gust", "long", "quick", "rush"], "fav": "long", "share_cap": 0.6,
-		"long_f": 1.8, "w": {"long": 2.0, "quick": 0.5}, "budget": 1.18, "gold": "long"},
-	"candy": {"rotation": ["pattern", "quick", "pattern", "long", "gust", "rush"], "fav": "pattern", "share_cap": 0.55,
-		"w": {"pattern": 3.0}, "quick_scale": 1.0, "budget": 1.4, "pattern_level": 1, "gold": "pattern"},
-	"chocolate": {"energy_full": 10, "energy_show": 5, "flight_bonus": 30, "budget": 1.3, "gold": "fly"},
-	"lava": {"rotation": ["rush", "long", "rush", "quick", "gust", "rush"], "fav": "rush", "share_cap": 0.6,
-		"rush_from": 10, "rush_gap": 9, "rush_gap_late": 8, "rush_cost": 1.5, "rush_power": 0.9, "budget": 0.95,
-		"w": {"rush": 2.0}, "gold": "rush"},
-	"space": {"long_f": 1.9, "quick_scale": 1.15, "rush_power": 1.1, "breather": 4, "w": {"long": 1.6, "gust": 0.0},
-		"rotation": ["long", "quick", "long", "pattern", "rush"], "fav": "long", "share_cap": 0.5,
-		"budget": 1.3, "gold": "fly_space"},
-}
+## Lake (default) vs each map: the mean score of every player type must stay within LIMIT (percent)
+const LIMIT := 8.0
+const MAPS := ["lake_morning", "tropical_beach", "swamp", "frozen_lake", "candy_land", "chocolate_factory", "lava_volcano", "space"]
 
 var rng := RandomNumberGenerator.new()
 var cfg := {}
@@ -60,42 +37,41 @@ var cfg := {}
 func _init() -> void:
 	var runs := 3000
 	var only := ""
+	var check := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--runs="):
 			runs = int(a.get_slice("=", 1))
 		elif a.begins_with("--only="):
 			only = a.get_slice("=", 1)
-		elif a.begins_with("--set="):
-			# --set=map:key=value (numbers only), for quick tuning
-			var spec := a.substr(6)
-			var m := spec.get_slice(":", 0)
-			var kv := spec.get_slice(":", 1)
-			MAPS[m][kv.get_slice("=", 0)] = float(kv.get_slice("=", 1))
+		elif a == "--check":
+			check = true
+	var bad := []
 	for p in PLAYERS:
 		print("\n== %s player (sd %d ms, %d runs per map)" % [p["name"], p["sd"], runs])
-		cfg = _cfg("lake")
+		cfg = MapMix.profile("lake_morning")
 		var base := _batch(p, runs)
-		_line("lake", base, base)
+		_line("lake_morning", base, base)
 		for m in MAPS:
-			if m == "lake" or (only != "" and m != only):
+			if m == "lake_morning" or (only != "" and m != only):
 				continue
-			cfg = _cfg(m)
-			_line(m, _batch(p, runs), base)
-	quit(0)
-
-
-func _cfg(m: String) -> Dictionary:
-	var c := BASE.duplicate(true)
-	for k in MAPS[m]:
-		c[k] = MAPS[m][k]
-	return c
+			cfg = MapMix.profile(m)
+			var r := _batch(p, runs)
+			_line(m, r, base)
+			if absf(_pct(r["mean"], base["mean"])) > LIMIT:
+				bad.append("%s %s %+.1f%%" % [m, p["name"], _pct(r["mean"], base["mean"])])
+	if check:
+		if bad.is_empty():
+			print("\nPASS: every map's mean score within +-%.0f%% of the lake" % LIMIT)
+		else:
+			print("\nFAIL: " + ", ".join(bad))
+	quit(1 if check and not bad.is_empty() else 0)
 
 
 func _line(m: String, r: Dictionary, b: Dictionary) -> void:
 	var per := ""
 	for k in KINDS:
 		per += " %s %.1f" % [k, 100.0 * float(r["count"][k]) / maxf(1.0, r["skips"])]
-	print("  %-9s score %6d (%+5.1f%%) med %6d (%+5.1f%%) | skips %5.1f (%+5.1f%%) | gold %5.1f + spec %4.1f = %+5.1f%% | /100 skips:%s | quiet %.0f%%" % [
+	print("  %-18s score %6d (%+5.1f%%) med %6d (%+5.1f%%) | skips %5.1f (%+5.1f%%) | gold %5.1f + spec %4.1f = %+5.1f%% | /100 skips:%s | quiet %.0f%%" % [
 		m, r["mean"], _pct(r["mean"], b["mean"]), r["med"], _pct(r["med"], b["med"]), r["skips"], _pct(r["skips"], b["skips"]),
 		r["gold"], r["spec"], _pct(r["gold"] + r["spec"], b["gold"]), per, 100.0 * r["quiet"]])
 
@@ -148,30 +124,21 @@ func _weak(kind: String) -> float:
 
 
 func _run(p: Dictionary) -> Dictionary:
-	var d = MapDirector.new()
+	var d = Director.new()
 	d.rng.seed = rng.randi()
-	d.rotation = cfg["rotation"].duplicate()
-	d.fav = cfg["fav"]
-	for k in cfg["w"]:
-		d.w_mult[k] = float(cfg["w"][k])
-	d.rush_from = int(cfg["rush_from"])
-	d.rush_gap = int(cfg["rush_gap"])
-	d.rush_gap_late = int(cfg["rush_gap_late"])
-	d.rush_cost = float(cfg["rush_cost"])
-	d.budget_mult = float(cfg["budget"])
-	d.share_cap = float(cfg["share_cap"])
-	d.pattern_level = int(cfg["pattern_level"])
+	d.apply(cfg)
 	d.reset()
 	var rush = RushScript.new()
 	rush.rng.seed = rng.randi()
+	rush.power_scale = float(cfg["rush_power"])
 	rush.reset()
 	var count := {}
 	for k in KINDS:
 		count[k] = 0
 	var ef := int(cfg["energy_full"])
 	var es := int(cfg["energy_show"])
-	var steps: Array = cfg["mult_steps"]
-	var tempo := float(cfg["tempo"])
+	var steps: Array = Main.MULT_STEPS
+	var tempo := 1.0
 	var skips := 0
 	var score := 0
 	var combo := 0
@@ -253,7 +220,7 @@ func _run(p: Dictionary) -> Dictionary:
 		var pb := Main.POINTS_PERFECT + level - 1
 		var pts := (pb + roundi(pb * maxf(0.0, (Main.PERFECT_WINDOW - win_tap) * 1000.0) * Main.TIGHT_BONUS_PER_MS)) * mult if perfect else Main.POINTS_NEAR + level - 1
 		if rush.active:
-			pts *= int(cfg["rush_mult"])
+			pts *= RushScript.SCORE_MULT
 		if clutch:
 			pts += Main.CLUTCH_BONUS * mult
 		score += pts
@@ -286,14 +253,12 @@ func _run(p: Dictionary) -> Dictionary:
 		var calm := breather == 0 and near < 2
 		var rr: Dictionary = rush.step(perfect, near < 2, gust > 0 or breather > 0, skips, 0.0)
 		if rr["event"] == "escaped":
-			score += int(cfg["escape_bonus"]) * mult
+			score += RushScript.ESCAPE_BONUS * mult
 			if cfg["gold"] == "rush":
 				spec += 2.0
 		elif rr["event"] == "start":
 			count["rush"] += 1
 		var rf := float(rr["factor"])
-		if rf < 1.0:
-			rf = 1.0 - (1.0 - rf) * float(cfg["rush_power"])
 		hop *= rf
 		var running := false
 		if pending != 0:
@@ -353,17 +318,14 @@ func _run(p: Dictionary) -> Dictionary:
 			hop *= Main.BREATHER_SLOW if breather == int(cfg["breather"]) else 1.1
 			breather -= 1
 		if event == "quick":
-			var qh := Main.quick_hop_time(hop, base)
-			hop = hop - (hop - qh) * float(cfg["quick_scale"])
+			hop = MapMix.quick_time(hop, Main.quick_hop_time(hop, base), float(cfg["quick_scale"]), Main.QUICK_FLOOR)
 		elif event == "long":
 			hop *= float(cfg["long_f"])
 		elif event == "gust":
 			hop *= 1.0 + (gust_kind - 1.0) * float(cfg["gust_amp"])
 		elif event == "" and not busy and d.resting():
-			hop *= MapDirector.REST_SLOW
+			hop *= Director.REST_SLOW
 		meters += minf(Main.MAX_SPEED, Main.BASE_SPEED * (1.0 + 0.012 * skips)) * float(Main.DRAG[near]) * hop / Main.PX_PER_METER
-	if cfg["gold"] == "combo":
-		spec += 2.0 * top_mult_hits
-	if cfg["gold"] == "fly_space":
-		spec += floorf(meters / 250.0)
+	if cfg["gold"] == "distance":
+		spec += floorf(meters / float(MapMix.DISTANCE_STEP))
 	return {"skips": skips, "score": score, "gold": Gold.for_score(score), "spec": spec, "count": count, "quiet": quiet}

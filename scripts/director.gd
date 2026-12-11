@@ -141,6 +141,21 @@ var avoid_first := ""
 ## In-run tension 0..1 (set by the game every skip)
 var tension := 0.0
 
+## Per-map mix (scripts/map_mix.gd, set with apply() before reset()): rotation, favourite type (may
+## come once more per wave), extra pick weights, share cap, pattern level, RUSH distance/spacing/cost,
+## no wind at all, a first event that may be wind
+var rotation: Array = ROTATION.duplicate()
+var fav := ""
+var w_mult := {}
+var share_cap := SHARE_CAP
+var pattern_level := PATTERN_LEVEL
+var rush_from := RUSH_FROM
+var rush_gap := RUSH_GAP
+var rush_gap_late := RUSH_GAP_LATE
+var rush_cost: float = COST["rush"]
+var no_wind := false
+var first_wind := false
+
 var wave_pos := 0
 var wave_len := WAVE_SLOW
 var first_wave := true
@@ -172,6 +187,25 @@ var wave_started := false
 var shown_level := 1
 ## Events since the throw or the last long flight's landing
 var fly_events := 0
+
+
+## Takes a map's mix (scripts/map_mix.gd profile()); call before reset()
+func apply(p: Dictionary) -> void:
+	rotation = Array(p["rotation"]).duplicate()
+	fav = String(p["fav"])
+	w_mult = Dictionary(p["w"]).duplicate()
+	share_cap = float(p["share_cap"])
+	pattern_level = int(p["pattern_level"])
+	rush_from = int(p["rush_from"])
+	rush_gap = int(p["rush_gap"])
+	rush_gap_late = int(p["rush_gap_late"])
+	rush_cost = float(p["rush_cost"])
+	no_wind = bool(p["no_wind"])
+	first_wind = bool(p["first_wind"])
+
+
+func _wm(kind: String) -> float:
+	return float(w_mult.get(kind, 1.0))
 
 
 func reset() -> void:
@@ -332,16 +366,19 @@ func _ready_to_teach(m: String, level: int) -> bool:
 ## are left out so the cycle never waits on them.
 func _refill_bag(quick_share: float, level: int) -> void:
 	var reach := []
-	for k in ROTATION:
+	for k in rotation:
 		match k:
 			"quick":
 				if quick_share < 0.05:
 					continue
 			"pattern":
-				if level < PATTERN_LEVEL and not teach:
+				if level < pattern_level and not teach:
+					continue
+			"gust":
+				if no_wind:
 					continue
 			"rush":
-				if skips + 1 < RUSH_FROM:
+				if skips + 1 < rush_from:
 					continue
 		if teach and k in unseen:
 			continue
@@ -354,7 +391,7 @@ func _refill_bag(quick_share: float, level: int) -> void:
 
 
 func _commit(pick: String) -> String:
-	budget = maxf(0.0, budget - float(COST[pick]))
+	budget = maxf(0.0, budget - (rush_cost if pick == "rush" else float(COST[pick])))
 	last_type = pick
 	last_busy = skips
 	last_at[pick] = skips
@@ -431,16 +468,16 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 	if budget >= 1.0 or dead or test or push:
 		var wl := float(w.get("break_long", 1.0))
 		var wq := float(w.get("break_quick", 1.0))
-		opts["long"] = BREAK_WEIGHT * (1.0 - quick_share) * wl * _w("long")
-		opts["quick"] = BREAK_WEIGHT * quick_share * wq * _w("quick")
+		opts["long"] = BREAK_WEIGHT * (1.0 - quick_share) * wl * _w("long") * _wm("long")
+		opts["quick"] = BREAK_WEIGHT * quick_share * wq * _w("quick") * _wm("quick")
 		# Wind fills in for QUICK once the tempo is too fast for it, so the mix stays varied
-		opts["gust"] = GUST_WEIGHT * (1.0 + 2.0 * (0.5 - quick_share)) * _w("gust")
-	if (budget >= 2.0 or test) and (level >= PATTERN_LEVEL or teach):
-		opts["pattern"] = (PATTERN_WEIGHT + PATTERN_PRESSED * p) * _w("pattern")
-	var rgap := RUSH_GAP_LATE if level >= RUSH_LATE_LEVEL else RUSH_GAP
+		opts["gust"] = GUST_WEIGHT * (1.0 + 2.0 * (0.5 - quick_share)) * _w("gust") * _wm("gust")
+	if (budget >= 2.0 or test) and (level >= pattern_level or teach):
+		opts["pattern"] = (PATTERN_WEIGHT + PATTERN_PRESSED * p) * _w("pattern") * _wm("pattern")
+	var rgap := rush_gap_late if level >= RUSH_LATE_LEVEL else rush_gap
 	rgap = roundi(rgap * (1.0 - RUSH_GAP_CUT * p))
-	if (budget >= float(COST["rush"]) or test) and skips + 1 >= RUSH_FROM and skips - last_rush >= rgap:
-		opts["rush"] = (RUSH_WEIGHT + RUSH_PRESSED * p) * _w("rush")
+	if (budget >= rush_cost or test) and skips + 1 >= rush_from and skips - last_rush >= rgap:
+		opts["rush"] = (RUSH_WEIGHT + RUSH_PRESSED * p) * _w("rush") * _wm("rush")
 	if teach:
 		# Onboarding: only mechanics this player has already met
 		for k in opts.keys():
@@ -453,10 +490,14 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 	# The same type at most once per wave (twice in a big wave)
 	var cap := 2 if wave_budget_now >= WIDE_WAVE else 1
 	for k in opts.keys():
-		if int(wave_count.get(k, 0)) >= cap:
+		if int(wave_count.get(k, 0)) >= cap + (1 if k == fav and not teach else 0):
 			opts.erase(k)
+	if no_wind:
+		opts.erase("gust")
 	if events == 0 and not teach:
 		for k in ["gust", "pattern", "rush"]:
+			if k == "gust" and first_wind:
+				continue
 			opts.erase(k)
 	elif dead:
 		opts.erase("pattern")
@@ -469,7 +510,7 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 	# No type above SHARE_CAP of this run's events
 	for k in opts.keys():
 		var c := int(run_count.get(k, 0))
-		if c >= SHARE_FROM and float(c + 1) > SHARE_CAP * float(events + 1) and opts.size() > 1:
+		if c >= SHARE_FROM and float(c + 1) > share_cap * float(events + 1) and opts.size() > 1:
 			opts.erase(k)
 	# Rotation: types still due in this cycle come first, whatever their weights
 	_refill_bag(quick_share, level)
@@ -489,7 +530,10 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 	if total <= 0.0:
 		if not dead:
 			return ""
-		opts = {"gust": 1.0} if last_type == "long" else {"long": 1.0}
+		if no_wind:
+			opts = {"quick": 1.0} if last_type == "long" else {"long": 1.0}
+		else:
+			opts = {"gust": 1.0} if last_type == "long" else {"long": 1.0}
 		total = 1.0
 	var chance := START_PEAK if in_peak else START_BUILD
 	chance = minf(1.0, chance + TENSION_START * (0.0 if relaxing() else clampf(tension, 0.0, 1.0)))
