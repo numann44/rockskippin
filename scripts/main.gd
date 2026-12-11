@@ -187,8 +187,9 @@ const FLIGHT_TIME := 2.6
 const FLIGHT_HEIGHT := 430.0
 const FLIGHT_SPEED := 1.5
 const FLIGHT_ZOOM := 1.1
-## Flight bonus points, times the multiplier. They are not paid at liftoff: they tick in while the
-## stone is in the air, FLY_TICKS times (run gold comes from the score, so ticks show points only).
+## Flight bonus points, times the multiplier (see flight_bonus()). The whole bonus is shown once, next
+## to LIFTOFF; the points then tick into the score while the stone is in the air, FLY_TICKS times
+## (no numbers of their own).
 const FLIGHT_BONUS := 50
 const FLY_TICKS := 5
 ## Where in the flight (0 = liftoff, 1 = touchdown) the first and the last tick come
@@ -303,7 +304,8 @@ var rush_clears := 0
 ## Long flights this run and the flight's ticks still to pay
 var flights := 0
 var fly_ticks_left := 0
-var fly_tick_points := 0
+## Flight bonus points still to tick into the score
+var fly_bonus_left := 0
 ## The player's gold and the throwables they own (id -> true). Saved in the profile.
 var gold := 0
 var owned := {}
@@ -4343,14 +4345,15 @@ func _start_flight(gained: int) -> void:
 	stone.flying_long = true
 	flights += 1
 	fly_ticks_left = FLY_TICKS
-	fly_tick_points = FLIGHT_BONUS / FLY_TICKS * mult
+	fly_bonus_left = flight_bonus(speed_level, mult)
 	energy = 0
 	breather_left = BREATHER_HOPS
 	flight_fx_t = 0.0
 	stone.spin_speed = 45.0
 	stone.on_liftoff()
 	trail.width = 26.0
-	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % gained, GOLD, 100)
+	# One number for the whole takeoff: this skip's points plus the flight bonus to come
+	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % (gained + fly_bonus_left), GOLD, 100)
 	_pop(mult_badge, 1.5)
 	_burst(ENERGY_COLOR)
 	_start_slowmo(0.8, 0.3)
@@ -5140,43 +5143,28 @@ func _pop(c: Control, amount: float) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## One payout of a long flight: its points go on the score at once and a small "+N" floats off
-## behind the stone (never on it, so the landing ring stays clear).
-func _fly_tick(at: Vector2) -> void:
+## One payout of a long flight: its share of the bonus goes on the score (the score pops and clicks;
+## the total was already shown next to LIFTOFF, so no number of its own)
+func _fly_tick(_at: Vector2) -> void:
+	var pay := fly_bonus_left / maxi(1, fly_ticks_left)
 	fly_ticks_left -= 1
-	score += fly_tick_points
+	fly_bonus_left -= pay
+	score += pay
 	_pop(score_label, 1.12)
 	var done := FLY_TICKS - fly_ticks_left
 	_play("click", 1.5 + 0.12 * done, -6.0)
-	var sp := get_viewport().get_canvas_transform() * at
-	# Points: a plain number in the score's lettering, above and behind the stone, drifting up
-	var l := _label(68, Color.WHITE)
-	l.text = "+%d" % fly_tick_points
-	_fly_float(l, sp + Vector2(-210.0, -120.0), Vector2(-90.0, -170.0))
 
 
-## A flight payout lettering: pops in centered on `center` (kept on screen), moves by `drift`, fades.
-func _fly_float(node: Control, center: Vector2, drift: Vector2) -> void:
-	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_root.add_child(node)
-	var sz := node.get_combined_minimum_size()
-	node.size = sz
-	node.pivot_offset = sz / 2.0
-	var screen := get_viewport().get_visible_rect().size
-	var pos := center - sz / 2.0
-	node.position = Vector2(clampf(pos.x, 20.0, screen.x - sz.x - 20.0), clampf(pos.y, 640.0, screen.y - 300.0))
-	node.scale = Vector2(0.5, 0.5)
-	var tw := node.create_tween()
-	tw.tween_property(node, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(node, "position", node.position + drift, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(node, "modulate:a", 0.0, 0.25).set_delay(0.28)
-	tw.tween_callback(node.queue_free)
+## Flight bonus for a liftoff at this speed level and multiplier (the level does not change it)
+static func flight_bonus(_level: int, m: int) -> int:
+	return FLIGHT_BONUS * m
 
 
 ## Pays the ticks a flight has left at once (it ended before they all came), so the score always
 ## holds the whole flight bonus
 func _fly_flush() -> void:
-	score += fly_ticks_left * fly_tick_points
+	score += fly_bonus_left
+	fly_bonus_left = 0
 	fly_ticks_left = 0
 
 
@@ -5660,6 +5648,7 @@ func _reset() -> void:
 	rush_clears = 0
 	flights = 0
 	fly_ticks_left = 0
+	fly_bonus_left = 0
 	in_contact = false
 	pending = Grade.NONE
 	stone.position = START_POS
