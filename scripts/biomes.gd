@@ -11,6 +11,8 @@ extends RefCounted
 ##   _sink_bits, _react_rock/gem/food/toy, coat_<map>. The background and creatures keep their
 ##   usual folders (art/backgrounds, art/obstacles).
 
+const Art := preload("res://scripts/art.gd")
+
 ## Every throwable belongs to one material class; each map's liquid treats each class differently
 const MATERIAL := {
 	"stone_classic": "rock", "stone_pebble_small": "rock", "stone_heavy": "rock",
@@ -355,6 +357,112 @@ const PROFILES := {
 		},
 	},
 }
+
+
+## Pack 31: the map's liquid on the throwable (presentation only, the same for every throwable
+## and every mastery look; the art is masked to the silhouette in shaders/underwater.gdshader).
+## Art in art/biomes/<map>/: wet_<map>_rim (512x96 strip), wet_<map>_drip (4 frames of 256x256),
+## sink_<map>_cover (512x512 tile). Until the art arrives a plain placeholder in "col" is used.
+##   col          the liquid's color (placeholder art and nothing else)
+##   rim          how strongly the wet rim shows right after a touch (it dries to dry_to in the air)
+##   drip         chance that a touch leaves a drip hanging; float_up = the loose drop rises (space)
+##   sink         the takeover while it sinks:
+##     mode       up (from below), edges (inward from the outline), sweep (left to right), haze (all over)
+##     time       seconds to spread fully; max = how much of the texture shows at the end
+##     still      0..1: the throwable stiffens (stops turning and swaying), for ice
+##     shake      px of a small hot tremble (lava); drift = px/s it floats forward instead of down
+##     depth      multiplies how deep it goes; hold = seconds it is held at the surface first
+##     string     a syrup string stretches from the surface to it and snaps (candy)
+const WET := {
+	"lake_morning": {"col": Color("#9fd3d6"), "rim": 0.75, "dry_to": 0.45, "drip": 0.6,
+		"sink": {"mode": "up", "time": 1.3, "max": 0.5}},
+	"tropical_beach": {"col": Color("#f2fbf6"), "rim": 0.85, "dry_to": 0.5, "drip": 0.6,
+		"sink": {"mode": "sweep", "time": 0.8, "max": 0.75}},
+	"swamp": {"col": Color("#8fa97a"), "rim": 0.85, "dry_to": 0.55, "drip": 0.7,
+		"sink": {"mode": "up", "time": 1.7, "max": 0.85, "depth": 0.85}},
+	"frozen_lake": {"col": Color("#e3f4ff"), "rim": 0.85, "dry_to": 0.6, "drip": 0.5,
+		"sink": {"mode": "edges", "time": 1.0, "max": 0.85, "still": 1.0}},
+	"candy_land": {"col": Color("#f48fb1"), "rim": 0.85, "dry_to": 0.55, "drip": 0.7,
+		"sink": {"mode": "up", "time": 1.5, "max": 0.8, "hold": 0.45, "string": true}},
+	"chocolate_factory": {"col": Color("#8e594e"), "rim": 0.8, "dry_to": 0.5, "drip": 0.6,
+		"sink": {"mode": "up", "time": 2.0, "max": 0.9, "depth": 0.8}},
+	"lava_volcano": {"col": Color("#ff8a3d"), "rim": 0.85, "dry_to": 0.5, "drip": 0.6,
+		"sink": {"mode": "up", "time": 1.1, "max": 0.85, "shake": 1.6}},
+	"space": {"col": Color("#7d63a0"), "rim": 0.8, "dry_to": 0.5, "drip": 0.6, "float_up": true,
+		"sink": {"mode": "haze", "time": 1.5, "max": 0.7, "drift": 38.0, "depth": 0.5}},
+}
+
+const COVER_MODES := {"up": 0, "edges": 1, "sweep": 2, "haze": 3}
+
+
+static func wet(theme_id: String) -> Dictionary:
+	return WET.get(theme_id, {})
+
+
+static var _placeholders: Dictionary = {}
+
+## The map's pack 31 art, or a plain placeholder in its color until that art arrives:
+## {"rim": Texture2D, "drip": Texture2D, "cover": Texture2D}
+static func wet_art(theme_id: String) -> Dictionary:
+	var cfg := wet(theme_id)
+	if cfg.is_empty():
+		return {}
+	var out := {
+		"rim": Art.tex("wet_%s_rim" % theme_id),
+		"drip": Art.tex("wet_%s_drip" % theme_id),
+		"cover": Art.tex("sink_%s_cover" % theme_id),
+	}
+	var col: Color = cfg["col"]
+	if out["rim"] == null:
+		out["rim"] = _placeholder("rim", theme_id, col)
+	if out["drip"] == null:
+		out["drip"] = _placeholder("drip", theme_id, col)
+	if out["cover"] == null:
+		# The old faint coat pattern in the liquid's color stands in for the takeover
+		out["cover"] = Art.tex("coat_" + theme_id)
+	return out
+
+
+## Plain shapes in one color, only while a map's pack 31 art is missing
+static func _placeholder(kind: String, theme_id: String, col: Color) -> Texture2D:
+	var key := kind + theme_id
+	if _placeholders.has(key):
+		return _placeholders[key]
+	var img: Image
+	var edge := col.darkened(0.3)
+	var hi := col.lightened(0.4)
+	if kind == "rim":
+		img = Image.create(512, 96, false, Image.FORMAT_RGBA8)
+		for x in 512:
+			var top := 96 - int(28.0 + 5.0 * sin(x * 0.045) + 3.0 * sin(x * 0.11))
+			for y in range(maxi(0, top - 3), 96):
+				var c := col
+				if y < top:
+					c = edge
+				elif y < top + 4:
+					c = hi
+				img.set_pixel(x, y, c)
+	else:
+		img = Image.create(1024, 256, false, Image.FORMAT_RGBA8)
+		# Bead, swell, neck, loose drop: [centre y, radius] per frame; frames 1-3 hang from the top
+		var shapes := [[10.0, 13.0], [26.0, 17.0], [52.0, 18.0], [128.0, 16.0]]
+		for f in 4:
+			var cy: float = shapes[f][0]
+			var r: float = shapes[f][1]
+			for x in range(128 - 24, 128 + 24):
+				for y in range(0, 100 if f < 3 else 160):
+					var d := Vector2(x - 128, y - cy).length()
+					var neck := f < 3 and y < cy and absf(x - 128) < r * (0.35 + 0.65 * y / maxf(cy, 1.0))
+					if d <= r or neck:
+						var c := col
+						if d > r - 3.0 and not neck:
+							c = edge
+						elif Vector2(x - 128 + r * 0.35, y - cy + r * 0.35).length() < r * 0.3:
+							c = hi
+						img.set_pixel(f * 256 + x, y, c)
+	var t := ImageTexture.create_from_image(img)
+	_placeholders[key] = t
+	return t
 
 
 static func profile(theme_id: String) -> Dictionary:

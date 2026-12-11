@@ -46,6 +46,8 @@ static func art_ids(id: String) -> Array:
 		if not n in UNUSED:
 			ids.append("fx_%s_%s" % [id, n])
 	ids.append_array(["coat_" + id, "liq_%s_surface" % id, "liq_%s_floaters" % id])
+	# Pack 31: the liquid on the throwable
+	ids.append_array(["wet_%s_rim" % id, "wet_%s_drip" % id, "sink_%s_cover" % id])
 	for i in range(1, 5):
 		ids.append("amb_%s_%d" % [id, i])
 	return ids
