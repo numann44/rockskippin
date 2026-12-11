@@ -2244,7 +2244,7 @@ func _map_card(t: Dictionary) -> Control:
 	name_l.size = Vector2(MAP_CARD_W - 20, 90)
 	card.add_child(name_l)
 	# The map's level: a badge with the level, a bar of the best run's skips toward the next
-	# checkpoint ("147 / 150") and a small flag at the bar's end (art pack 29, placeholders until then)
+	# checkpoint ("147 / 150") and a small flag at the bar's end (art pack 33, placeholders until then)
 	var lv_row := Control.new()
 	lv_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lv_row.position = Vector2((MAP_CARD_W - MAP_LEVEL_ROW_W) / 2.0, 880)
