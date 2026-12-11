@@ -1,8 +1,8 @@
 extends SceneTree
-## Screenshots of the map stars: the menu with the shared BEST, map cards (some stars, none yet,
-## all three, locked) with the skips bar, the in-run STAR! word and the game over board with the
-## STAR line. Needs a window. Never writes the real save.
-##   godot --path . --resolution 1080x2340 --script res://tests/capture_stars.gd -- --out=/tmp/stars
+## Screenshots of the map levels: the menu, map cards (a level in progress, level 0, a high level,
+## locked) with the level badge and skips bar, the in-run LEVEL n! word and the game over board with
+## the LEVEL line. Needs a window. Never writes the real save.
+##   godot --path . --resolution 1080x2340 --script res://tests/capture_levels.gd -- --out=/tmp/levels
 
 var out_dir := "user://shots"
 var main: Node
@@ -42,8 +42,7 @@ func _process(_delta: float) -> bool:
 			main.set("map_best", {"lake_morning": 412, "tropical_beach": 0, "space": 3610})
 			main.set("overall_best", 3610)
 			main.call("_apply_map_records")
-			main.get("progress").stars = {"lake_morning": 2, "space": 3}
-			main.get("progress").map_skips = {"lake_morning": 8420, "tropical_beach": 640, "space": 21350}
+			main.get("progress").map_best_skips = {"lake_morning": 147, "tropical_beach": 6, "space": 412}
 			main.call("_refresh_menu_best")
 			wait = 30
 			phase = 100
@@ -55,11 +54,11 @@ func _process(_delta: float) -> bool:
 			phase = 1
 			return false
 		1:
-			_snap("1_lake_two_stars")
+			_snap("1_lake_level_14")
 			main.call("_map_go", 1)
 			wait = 40
 		2:
-			_snap("2_beach_no_record")
+			_snap("2_beach_level_0")
 			main.call("_map_go", 2)
 			wait = 40
 		3:
@@ -67,7 +66,7 @@ func _process(_delta: float) -> bool:
 			main.call("_map_go", 7)
 			wait = 40
 		4:
-			_snap("4_space_all_stars")
+			_snap("4_space_level_34")
 			# Back to the menu on Space: the BEST line is the same shared record as on Morning Lake
 			main.call("_close_maps")
 			wait = 30
@@ -82,19 +81,18 @@ func _process(_delta: float) -> bool:
 			return false
 		5:
 			main.call("_close_maps")
-			main.get("progress").stars = {}
-			main.get("progress").map_skips = {"lake_morning": 992}
+			main.get("progress").map_best_skips = {"lake_morning": 31}
 			main.set("autoplay", true)
 			main.set("screen", "play")
 			main.call("_show_screen", "play")
 			main.call("_throw")
 			wait = 5
 		6:
-			if main.get("progress").run_new_stars() < 1:
+			if main.get("progress").run_new_levels() < 1:
 				return false
 			wait = 10
 		7:
-			_snap("5_in_run_star")
+			_snap("5_in_run_level")
 			wait = 200
 		8:
 			main.call("_show_result")
