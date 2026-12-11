@@ -165,5 +165,54 @@ func _init() -> void:
 	_ok(String(nw.list[1]["thr"]) == "stone_classic" and String(nw.list[2]["map"]) == "lake_morning", "locked missions from an old save are rebuilt")
 	_ok(Missions.template(nw.list[1])["slot"] == "throwable" and Missions.template(nw.list[2])["slot"] == "map", "rebuilt in the same slot")
 
+	# HARD missions: about one day in 3, never the general one, run missions only, double gold,
+	# a bigger number than the same mission normally asks
+	var hm = Missions.new()
+	hm.salt = 11
+	for k in 20:
+		hm.history.append({"meters": 100 + k * 30, "score": 200 + k * 50, "perfects": 10 + k, "streak": 4 + k / 2,
+			"flights": k % 3, "rush_clears": k % 2, "skips": 30 + k * 3, "x5_skips": k, "clean_start": k % 7, "creatures": 2 + k / 3})
+	var all_ctx := {"throwables": ["stone_classic", "obj_pancake"], "maps": ["lake_morning", "swamp"], "met": {"fly": true, "rush": true}}
+	var hard_days := 0
+	var seen_tpl := {}
+	var prev_hard := []
+	for d in 300:
+		hm.ensure_day("2029-%03d" % (d + 1), all_ctx)
+		var hard_here := 0
+		var ids_here := []
+		for i in hm.list.size():
+			var m: Dictionary = hm.list[i]
+			var tp := Missions.template(m)
+			seen_tpl[m["tpl"]] = true
+			ids_here.append(m["tpl"])
+			_ok(not (m["tpl"] in prev_hard), "no repeat from yesterday (full pool): " + String(m["tpl"]))
+			if bool(m.get("hard", false)):
+				hard_here += 1
+				_ok(i > 0, "general mission never HARD")
+				_ok(String(tp["scope"]) == "run", "HARD only on run missions: " + String(m["tpl"]))
+				_ok(Missions.gold_of(m) == 2 * int(Missions.GOLD[tp["slot"]]), "HARD pays double")
+				_ok(int(m["target"]) > hm.target_for(tp), "HARD asks more than normal: %s %d vs %d" % [m["tpl"], m["target"], hm.target_for(tp)])
+		_ok(hard_here <= 1, "at most one HARD a day")
+		hard_days += hard_here
+		prev_hard = ids_here
+	_ok(hard_days > 60 and hard_days < 140, "HARD about one day in 3 (%d of 300)" % hard_days)
+	for id in ["g_skips", "g_x5", "g_clean", "g_day_creatures", "t_streak", "t_day_runs", "m_day_skips", "m_creatures"]:
+		_ok(seen_tpl.has(id), "new mission shows up: " + id)
+	# "Play 3 runs with X today" counts finished runs only
+	var pr = Missions.new()
+	pr.list = [{"tpl": "t_day_runs", "target": 3, "thr": "obj_pancake", "map": "", "have": 0, "done": false, "paid": false}]
+	for k in 3:
+		pr.start_run("lake_morning", "obj_pancake")
+		_ok(pr.on_stats({"meters": 10}) == 0, "no GOAL mid-run for play-runs")
+		pr.end_run({"meters": 10}, true)
+	_ok(bool(pr.list[0]["done"]), "3 runs with the throwable finish it")
+	# x5 / creature missions wait until the player has done them a few times
+	var nb = Missions.new()
+	nb.salt = 5
+	for d in 100:
+		nb.ensure_day("2030-%03d" % (d + 1), all_ctx)
+		for m in nb.list:
+			_ok(not (String(m["tpl"]) in ["g_x5", "g_day_creatures", "m_creatures"]), "no x5/creature mission before seen")
+
 	print("missions_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)

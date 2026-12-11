@@ -206,6 +206,10 @@ func _fill_card(i: int) -> void:
 	var cap: Label = main._label(30, Color(PANEL_TEXT, 0.65), false)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	cap.text = SLOT_CAPTION.get(String(t.get("slot", "")), "")
+	if bool(m.get("hard", false)):
+		# HARD missions (double gold): the caption says so until the card's HARD tag art arrives
+		cap.text = "HARD  " + cap.text
+		cap.add_theme_color_override("font_color", Color("#e76f51"))
 	cap.position = Vector2(250, 26)
 	cap.size = Vector2(440, 40)
 	holder.add_child(cap)

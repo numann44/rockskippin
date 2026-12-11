@@ -289,6 +289,10 @@ var cur_event := ""
 
 var skips := 0
 var combo := 0
+## Missions: skips landed at x5, PERFECTs in a row from the first skip, creatures passed this run
+var x5_skips := 0
+var clean_start := 0
+var creatures_run := 0
 var best_combo_run := 0
 var perfects := 0
 ## RUSHes cleared this run (3 PERFECTs in a row inside one), paid out in gold at the end
@@ -2024,10 +2028,15 @@ func _try_swap_mission(i: int, button: Control) -> void:
 
 
 ## During a real run: missions the run has just finished say GOAL! once (in the PERFECT style)
+## The run's numbers the missions count (see Missions.STATS)
+func _mission_stats() -> Dictionary:
+	return {"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER), "score": score,
+		"perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears,
+		"skips": skips, "x5_skips": x5_skips, "clean_start": clean_start, "creatures": creatures_run}
+
+
 func _mission_tick() -> void:
-	var stats := {"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER), "score": score,
-		"perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}
-	if missions.on_stats(stats) > 0:
+	if missions.on_stats(_mission_stats()) > 0:
 		if is_instance_valid(event_chip) and ui_time - event_born < 0.6:
 			# Another word is showing: GOAL! follows it instead of cutting it off
 			get_tree().create_timer(0.7).timeout.connect(func() -> void:
@@ -2084,6 +2093,7 @@ func _album_passes() -> void:
 		o.set_meta("album_counted", true)
 		if AlbumScript.entry(o.id).is_empty():
 			continue
+		creatures_run += 1
 		if album.passed(o.id, score):
 			_album_new_word(o)
 
@@ -3841,6 +3851,11 @@ func _skip(grade: Grade, leftover: float) -> void:
 			energy = 0
 	mult = _mult_for(combo)
 	top_mult_run = maxi(top_mult_run, mult)
+	# Missions: skips landed at the top multiplier, and the all-PERFECT opening stretch
+	if mult == MULT_STEPS.size() + 1:
+		x5_skips += 1
+	if perfect and clean_start == skips - 1:
+		clean_start = skips
 	var launch := perfect and energy >= ENERGY_FULL
 	speed_level = mini(MAX_LEVEL, 1 + skips / LEVEL_EVERY)
 	# Points grow with the speed level (level 1 is PERFECT 3 / EARLY or LATE 1), and a
@@ -5397,8 +5412,7 @@ func _show_result() -> void:
 	# Creatures found this run and any map set completed
 	lines.append_array(album.reward_lines())
 	# Daily missions finished by this run, the all-3 bonus and rank ups (kept only by real runs)
-	lines.append_array(_mission_lines(missions.end_run({"meters": int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER),
-		"score": score, "perfects": perfects, "streak": best_combo_run, "flights": flights, "rush_clears": rush_clears}, not test_run)))
+	lines.append_array(_mission_lines(missions.end_run(_mission_stats(), not test_run)))
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false
@@ -5593,6 +5607,9 @@ func _reset() -> void:
 	first_game_cue = -1
 	combo = 0
 	best_combo_run = 0
+	x5_skips = 0
+	clean_start = 0
+	creatures_run = 0
 	score = 0
 	shown_score = 0.0
 	mult = 1
