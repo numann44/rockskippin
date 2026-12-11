@@ -9,6 +9,7 @@ var rush_gap_late := RUSH_GAP_LATE
 var rush_cost := 2.0
 var budget_mult := 1.0
 var share_cap := SHARE_CAP
+var pattern_level := PATTERN_LEVEL
 ## Rotation cycle: a type listed twice comes twice per cycle
 ## The map's favourite type may come once more per wave
 var fav := ""
@@ -50,7 +51,7 @@ func _refill_bag(quick_share: float, level: int) -> void:
 				if quick_share < 0.05:
 					continue
 			"pattern":
-				if level < PATTERN_LEVEL and not teach:
+				if level < pattern_level and not teach:
 					continue
 			"rush":
 				if skips + 1 < rush_from:
@@ -106,7 +107,7 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		opts["quick"] = BREAK_WEIGHT * quick_share * wq * _w("quick") * float(w_mult["quick"])
 		# Wind fills in for QUICK once the tempo is too fast for it, so the mix stays varied
 		opts["gust"] = GUST_WEIGHT * (1.0 + 2.0 * (0.5 - quick_share)) * _w("gust") * float(w_mult["gust"])
-	if (budget >= 2.0 or test) and (level >= PATTERN_LEVEL or teach):
+	if (budget >= 2.0 or test) and (level >= pattern_level or teach):
 		opts["pattern"] = (PATTERN_WEIGHT + PATTERN_PRESSED * p) * _w("pattern") * float(w_mult["pattern"])
 	var rgap := rush_gap_late if level >= RUSH_LATE_LEVEL else rush_gap
 	rgap = roundi(rgap * (1.0 - RUSH_GAP_CUT * p))
