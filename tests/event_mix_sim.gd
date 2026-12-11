@@ -40,6 +40,18 @@ var coins_after := 0
 const COIN_HOPS := 5
 const COIN_SPACE := 20
 const COIN_FROM := 8
+## FLY value check (--fly): the landing tap after a long flight is LAND_K times less precise (an
+## unusual, long timing) and the slower breather hops after it AFTER_K times
+var fly_mode := false
+var land_k := 1.5
+const AFTER_K := 1.15
+## Variants: no_fly = never lift off (the gauge just empties); fly_pay "old" (50 x multiplier),
+## "level" (grows with the speed level like a PERFECT's points), "half" (half that growth);
+## land_grace = an EARLY/LATE landing keeps the combo and the landing's EARLY/LATE window is 1.5x
+var no_fly := false
+var fly_pay := "old"
+var land_grace := false
+var fs := {}
 
 
 func _init() -> void:
@@ -48,8 +60,23 @@ func _init() -> void:
 		var v := a.get_slice("=", 1)
 		if a.begins_with("--runs="):
 			runs = int(v)
+		elif a == "--fly":
+			fly_mode = true
+		elif a.begins_with("--land-k="):
+			land_k = float(v)
+		elif a == "--no-fly":
+			no_fly = true
+		elif a.begins_with("--fly-pay="):
+			fly_pay = v
+		elif a == "--land-grace":
+			land_grace = true
 		elif a.begins_with("--coins="):
 			coins_after = int(v)
+	if fly_mode:
+		for p in PLAYERS.slice(2):
+			_fly_report(p, runs)
+		quit(0)
+		return
 	for p in PLAYERS:
 		_report(p, runs)
 	_plateau(runs)
@@ -226,6 +253,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 	var quiet_n := 0
 	var quiet_max := 0
 	var coins_left := 0
+	var after_left := 0
 	var last_coins := -1000
 	var ev_at := []
 	var meters := Main.FIRST_HOP_DIST / Main.PX_PER_METER
@@ -236,7 +264,24 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 		if teach:
 			nw *= Director.TEACH_NEAR
 		var grade := 2
-		if not flying:
+		if flying:
+			# Landing a long flight: one tap after a long, unusual hang
+			var e := rng.randfn(0.0, sd0 * land_k) / 1000.0
+			if rng.randf() < LAPSE:
+				e = 0.3
+			var lnw := nw * (1.5 if land_grace else 1.0)
+			grade = 2 if absf(e) <= win else (1 if absf(e) <= lnw else 0)
+			fs["landings"] = fs.get("landings", 0) + 1
+			fs["land_" + str(grade)] = fs.get("land_" + str(grade), 0) + 1
+			if grade == 1 and combo >= 3:
+				fs["land_mult_lost"] = fs.get("land_mult_lost", 0) + 1
+			if grade == 0 or (grade == 1 and near + 1 >= Main.HEAVY_SINK):
+				fs["after_sinks"] = fs.get("after_sinks", 0) + 1
+				break
+			if grade == 1 and land_grace:
+				grade = 3  # graded EARLY/LATE but keeps the combo (handled below)
+			after_left = 4
+		else:
 			var sd := sd0 * (1.0 + SPEED_SENS * clampf((0.6 - hop) / 0.3, 0.0, 1.0))
 			if event != "":
 				sd *= float(WEAK.get(event, 1.0))
@@ -244,13 +289,25 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 			if rng.randf() < LAPSE:
 				e = 0.3
 			grade = 2 if absf(e) <= win else (1 if absf(e) <= nw else 0)
-			if grade == 0:
+			if after_left > 0:
+				sd *= AFTER_K
+				e = rng.randfn(0.0, sd) / 1000.0
+				grade = 2 if absf(e) <= win else (1 if absf(e) <= nw else 0)
+			if grade == 0 or (grade == 1 and near + 1 >= Main.HEAVY_SINK):
+				if after_left > 0:
+					fs["after_sinks"] = fs.get("after_sinks", 0) + 1
 				break
-			if grade == 1 and near + 1 >= Main.HEAVY_SINK:
-				break
+			if after_left > 0:
+				after_left -= 1
+				fs["after_skips"] = fs.get("after_skips", 0) + 1
+			else:
+				fs["normal_skips"] = fs.get("normal_skips", 0) + 1
 		var landed_flight := flying
 		flying = false
 		skips += 1
+		var keep := grade == 3
+		if keep:
+			grade = 1
 		var perfect := grade == 2
 		var win_tap := win
 		var clutch := perfect and near >= 2
@@ -262,6 +319,9 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 			if tc >= Main.PERFECT_TIGHTEN_EVERY:
 				tc = 0
 				win = maxf(Main.PERFECT_WINDOW_MIN, win - Main.PERFECT_TIGHTEN_STEP)
+		elif keep:
+			# Grace landing: graded EARLY/LATE (no PERFECT points), the combo and stone stay
+			tc = 0
 		else:
 			combo = 0
 			near += 1
@@ -297,9 +357,19 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 		if teach:
 			base *= Director.TEACH_SLOW
 		event = ""
+		if no_fly and energy >= Main.ENERGY_FULL:
+			energy = 0
+			saved = false
 		if perfect and energy >= Main.ENERGY_FULL:
-			# Long flight: everything running stops, the next landing is free, then a slower breather
-			score += Main.FLIGHT_BONUS / Main.FLY_TICKS * mult * Main.FLY_TICKS
+			# Long flight: everything running stops, the landing is one tap, then a slower breather
+			var fpay := float(Main.FLIGHT_BONUS / Main.FLY_TICKS * mult * Main.FLY_TICKS)
+			if fly_pay == "level":
+				fpay *= float(2 + level) / 3.0
+			elif fly_pay == "half":
+				fpay *= float(5 + level) / 6.0
+			score += roundi(fpay)
+			fs["fly_pts"] = fs.get("fly_pts", 0.0) + fpay
+			fs["flights"] = fs.get("flights", 0) + 1
 			gust = 0
 			rush.abort()
 			pending = 0
@@ -421,3 +491,29 @@ func _mean(a: Array) -> int:
 	for x in a:
 		t += float(x)
 	return roundi(t / maxf(1.0, a.size()))
+
+
+## FLY value report: run scores, flights, how landings go and how risky the skips right after are
+func _fly_report(p: Dictionary, runs: int) -> void:
+	fs = {}
+	var scores := []
+	var lens := []
+	for i in runs:
+		rng.seed = 5000 + i
+		var r := _run(p, false, [])
+		scores.append(r["score"])
+		lens.append(r["skips"])
+	scores.sort()
+	lens.sort()
+	var tot := 0.0
+	for x in scores:
+		tot += float(x)
+	var land := float(fs.get("landings", 0))
+	var ns := float(fs.get("normal_skips", 1))
+	var as_ := float(fs.get("after_skips", 0)) + float(fs.get("after_sinks", 0))
+	print("%-15s score mean %6d median %6d | skips median %4d | flights/run %.2f, pts per flight %4d | landing PERFECT %2.0f%% EARLY/LATE %2.0f%% (x2+ lost %2.0f%%) | sink per skip: after a flight %.2f%%, normal %.2f%%" % [
+		p["name"], roundi(tot / runs), scores[runs / 2], lens[runs / 2], float(fs.get("flights", 0)) / runs,
+		roundi(float(fs.get("fly_pts", 0.0)) / maxf(1.0, float(fs.get("flights", 0)))),
+		100.0 * float(fs.get("land_2", 0)) / maxf(1.0, land), 100.0 * float(fs.get("land_1", 0)) / maxf(1.0, land),
+		100.0 * float(fs.get("land_mult_lost", 0)) / maxf(1.0, land),
+		100.0 * float(fs.get("after_sinks", 0)) / maxf(1.0, as_ + land), 100.0 * (float(runs) - float(fs.get("after_sinks", 0))) / maxf(1.0, ns)])
