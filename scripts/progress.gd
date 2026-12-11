@@ -114,8 +114,8 @@ func end_run(summary: Dictionary, keep: bool) -> Array:
 	var lv_paid := maxi(int(level_paid.get(mid, 0)), level_on(mid))
 	if reached > lv_paid:
 		var label := "LEVEL %d > %d" % [lv_paid, reached] if lv_paid > 0 else "LEVEL %d" % reached
-		out.append({"label": label, "count": 0, "gold": MapLevels.gold_between(lv_paid, reached),
-			"icons": ["map_level_badge"]})
+		# Plain text: a blank badge next to the gold would read as another coin
+		out.append({"label": label, "count": 0, "gold": MapLevels.gold_between(lv_paid, reached)})
 	# Mastery: levels reached with this throwable (and not paid yet) pay their gold once
 	var thr_id := String(summary.get("throwable", ""))
 	if thr_id != "":

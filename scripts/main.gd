@@ -2262,8 +2262,9 @@ func _map_card(t: Dictionary) -> Control:
 	count_l.size = MAP_STAR_BAR
 	bar.add_child(count_l)
 	var flag := _image(Art.tex("map_level_flag"))
-	flag.size = Vector2(56, 70)
-	flag.position = Vector2(bar.position.x + MAP_STAR_BAR.x - 22, bar.position.y - 44)
+	flag.size = Vector2(64, 80)
+	# The pole's foot (bottom middle of the art) stands on the bar's round right end
+	flag.position = Vector2(bar.position.x + MAP_STAR_BAR.x - 20 - flag.size.x / 2.0, bar.position.y + MAP_STAR_BAR.y / 2.0 - flag.size.y + 4)
 	lv_row.add_child(flag)
 	var badge := _level_badge()
 	lv_row.add_child(badge)
@@ -2412,7 +2413,10 @@ func _refresh_maps() -> void:
 		# across the current level: from its checkpoint to the next one
 		(card.get_meta("level_row") as Control).visible = own
 		var lv: int = progress.level_on(mid)
-		((card.get_meta("level_badge") as Control).get_meta("num") as Label).text = str(lv)
+		var num: Label = (card.get_meta("level_badge") as Control).get_meta("num")
+		num.text = str(lv)
+		# Three digits get a smaller size so they stay inside the badge's face
+		num.add_theme_font_size_override("font_size", 40 if lv < 100 else 32)
 		var goal: int = progress.next_goal(mid)
 		var done: int = progress.best_skips_on(mid)
 		var bar: Control = card.get_meta("bar")
