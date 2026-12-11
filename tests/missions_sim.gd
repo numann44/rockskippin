@@ -59,6 +59,7 @@ func _init() -> void:
 			var unlock_without := []
 			var runs_per_mission := []
 			var examples := []
+			var by_tpl := {}
 			for i in players:
 				var p := _make_player(kind, i)
 				var res := _play(p, runs, seed * 100003 + i * 7919)
@@ -78,6 +79,14 @@ func _init() -> void:
 				var open_since := {}
 				for d in days:
 					var date := "2027-%03d" % d
+					# How the day before went, per template (HARD ones apart)
+					if d > 0:
+						for m in ms.list:
+							var key := String(m["tpl"]) + ("*" if bool(m.get("hard", false)) else "")
+							var e: Array = by_tpl.get(key, [0, 0])
+							e[0] += 1
+							e[1] += 1 if bool(m["done"]) else 0
+							by_tpl[key] = e
 					ms.ensure_day(date, {"throwables": owned_thr, "maps": owned_maps, "met": met})
 					for k in ms.list.size():
 						open_since[k] = d * rpd
@@ -100,7 +109,10 @@ func _init() -> void:
 								if String(m["map"]) != "":
 									map = String(m["map"])
 						var stats := {"meters": meters_for(int(r["skips"])), "score": r["score"], "perfects": r["perfects"],
-							"streak": r["streak"], "flights": r["flights"], "rush_clears": r["rush_clears"]}
+							"streak": r["streak"], "flights": r["flights"], "rush_clears": r["rush_clears"],
+							"skips": r["skips"], "x5_skips": r.get("x5_skips", 0), "clean_start": r.get("clean_start", 0),
+							# Creatures passed: an estimate (about one album creature every 5 skips)
+							"creatures": int(r["skips"]) / 5}
 						ms.start_run(map, thr)
 						ms.on_stats(stats)
 						var before := []
@@ -175,4 +187,17 @@ func _init() -> void:
 				str(uw) if uw <= days else ">%d" % days, str(uo) if uo <= days else ">%d" % days])
 			for e in examples:
 				print("    " + e)
+			var hard_n := 0
+			var hard_done := 0
+			var keys := by_tpl.keys()
+			keys.sort()
+			var row := ""
+			for k in keys:
+				var e: Array = by_tpl[k]
+				if String(k).ends_with("*"):
+					hard_n += e[0]
+					hard_done += e[1]
+				row += "  %s %d/%d" % [k, e[1], e[0]]
+			print("  HARD: %d missions, %.0f%% done" % [hard_n, 100.0 * hard_done / maxf(1.0, hard_n)])
+			print("  done/given per template (* = HARD):" + row)
 	quit()

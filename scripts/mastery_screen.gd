@@ -1,19 +1,20 @@
 extends Control
-## The mastery screen of one throwable: its name, its current look large (gently bobbing), its
-## mastery title and the bar to the next level ("312 / 500 PERFECT"), then the road of its 5 looks:
-## one stop per level with that level's look, the PERFECTs it needs and the gold it pays. Reached
-## looks show in colour, the next one half revealed, the ones after it as dark silhouettes; the
-## MASTER stop is the big one at the end. Arrows switch throwables. Opens from the menu stone card.
+## The mastery screen of one throwable: its name and its picked look large (gently bobbing) over
+## the lake, a hop trail showing the way to the next level ("612 / 1000 PERFECT"), then its looks
+## as a path of stepping stones across the water: the base look, levels 1-4, and the big carved
+## MASTER stone at the end, joined by hop trails (gold up to the current level). Reached steps show
+## their look in colour, the next one half revealed, later ones as dark silhouettes with a "?".
+## Arrows switch throwables. Opens from the menu stone card.
 ##
-## The road starts with the base look. Tapping any unlocked stop (base included) picks that look for
-## the throwable: it is saved (progress.mastery_look) and drawn everywhere the throwable is drawn.
-## The picked stop wears a check mark (missions_check). Looks only: levels and gold do not change.
+## Tapping any reached step (base included) picks that look for the throwable: it is saved
+## (progress.mastery_look) and drawn everywhere the throwable is drawn. The picked step stands in
+## a gold ring (ui_mastery_step_picked) and wears a check mark (missions_check). Looks only: levels
+## and gold do not change.
 ##
-## Art (all optional, plain placeholders until it arrives):
-##   ui_mastery_panel (920x1160 panel behind it all), ui_mastery_stop (level stop frame, square),
-##   ui_mastery_stop_master (the MASTER stop frame, square), ui_mastery_bar_frame / ui_mastery_bar_fill
-##   (progress bar, wide), ui_mastery_pip_empty / ui_mastery_pip_full, ui_mastery_master_badge
-##   (shared with the menu card, scripts/main.gd)
+## Art (mastery ui v2, all optional: plain shapes stand in until it is there):
+##   ui_mastery_step (reached step, 420x240), ui_mastery_step_locked (not reached, same canvas),
+##   ui_mastery_step_picked (gold ring on the water, 480x280), ui_mastery_master_step (760x420),
+##   ui_mastery_hop (one gold hop arc, 180x90; drawn grey for hops not done yet)
 
 signal closed
 
@@ -28,10 +29,22 @@ const GOLD_TEXT := Color("#c98a12")
 const TEAL := Color("#5bb8b0")
 const NEXT_TINT := Color(0.42, 0.36, 0.5, 1.0)
 const LOCK_TINT := Color(0.17, 0.13, 0.22, 0.92)
-## Stops: the base look and levels 1-4 on a row, MASTER big under them in the middle
-const STOP := 165.0
-const GAP := 30.0
-const STOP_MASTER := 300.0
+## Path of steps (in _stops coordinates): where each step's top face centre is, base first,
+## MASTER last. The look stands on that point.
+const STEP_AT := [Vector2(150, 110), Vector2(420, 240), Vector2(700, 150), Vector2(930, 330),
+		Vector2(690, 500), Vector2(340, 640)]
+const STEP_W := 220.0
+const MASTER_W := 400.0
+## Point on each art canvas that is the top face centre (canvas pixels)
+const STEP_FACE := Vector2(210, 108)
+const MASTER_FACE := Vector2(380, 196)
+const RING_FACE := Vector2(240, 136)
+const LOOK := 170.0
+## Top of the big look (it bobs around this)
+const BIG_Y := 150.0
+const LOOK_MASTER := 250.0
+## Hops on the progress trail under the name
+const TRAIL_HOPS := 10
 
 var main: Node
 var index := 0
@@ -40,8 +53,7 @@ var _box: Control
 var head_label: Label
 var _name: Label
 var _big: TextureRect
-var _title: Label
-var _bar: Control
+var _trail: Control
 var _bar_text: Label
 var _stops: Control
 var _back: Control
@@ -50,6 +62,10 @@ var _armed := false
 var _prev: Control
 var _next: Control
 var _clock := 0.0
+## Taller screens than 1920: everything under the title moves down by _dy and the path of steps
+## stretches by _spread, so the screen stays balanced (no empty band at the bottom)
+var _dy := 0.0
+var _spread := 1.0
 
 
 func build() -> void:
@@ -57,7 +73,8 @@ func build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.12, 0.09, 0.18, 0.72)
+	# Light: the steps stand in the map's own water behind the screen
+	shade.color = Color(0.12, 0.09, 0.18, 0.4)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	_box = Control.new()
@@ -69,47 +86,34 @@ func build() -> void:
 	main._anchor(head_label, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
 	_box.add_child(head_label)
 
-	# The panel: the name, the look, the title and the bar
-	var panel_r := Rect2(80, 190, 920, 600)
-	var ptex := Art.tex("ui_mastery_panel")
-	if ptex:
-		_box.add_child(_tex_rect(ptex, panel_r))
-	else:
-		_box.add_child(_panel(panel_r, Color(CREAM, 0.96), INK, 7, 48))
-	_name = main._label(56, PANEL_TEXT, false)
-	_name.position = Vector2(80, 228)
-	_name.size = Vector2(920, 80)
-	_box.add_child(_name)
+	# The name, the picked look large, and the hop trail to the next level (no panel behind)
 	_big = TextureRect.new()
 	_big.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_big.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_big.position = Vector2(540 - 190, 280)
-	_big.size = Vector2(380, 300)
+	_big.position = Vector2(540 - 240, BIG_Y)
+	_big.size = Vector2(480, 380)
 	_big.pivot_offset = _big.size / 2.0
 	_box.add_child(_big)
-	_title = main._label(50, PANEL_TEXT, false)
-	_title.position = Vector2(80, 585)
-	_title.size = Vector2(920, 70)
-	_box.add_child(_title)
-	_bar = Control.new()
-	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bar.position = Vector2(230, 668)
-	_bar.size = Vector2(620, 52)
-	_bar.set_meta("frac", 0.0)
-	_bar.draw.connect(_draw_bar.bind(_bar))
-	_box.add_child(_bar)
-	_bar_text = main._label(34, Color.WHITE)
-	_bar_text.position = _bar.position
-	_bar_text.size = _bar.size
+	_name = main._label(64, Color.WHITE)
+	_name.position = Vector2(80, 520)
+	_name.size = Vector2(920, 90)
+	_box.add_child(_name)
+	_trail = Control.new()
+	_trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trail.position = Vector2(170, 612)
+	_trail.size = Vector2(740, 80)
+	_box.add_child(_trail)
+	_bar_text = main._label(40, Color.WHITE)
+	_bar_text.position = Vector2(80, 690)
+	_bar_text.size = Vector2(920, 60)
 	_box.add_child(_bar_text)
 
-	# The road of looks
+	# The stepping stones
 	_stops = Control.new()
 	_stops.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stops.position = Vector2(0, 830)
-	_stops.size = Vector2(1080, 700)
-	_stops.draw.connect(_draw_road)
+	_stops.position = Vector2(0, 780)
+	_stops.size = Vector2(1080, 900)
 	_box.add_child(_stops)
 
 	var has_back := Art.tex("ui_button_back") != null
@@ -122,17 +126,18 @@ func build() -> void:
 	_prev = main._button("ui_button_next", "<", 110)
 	if _prev is TextureRect:
 		(_prev as TextureRect).flip_h = true
-	_prev.position = Vector2(20, 430)
+	_prev.position = Vector2(20, BIG_Y + 135)
 	_prev.size = Vector2(110, 110)
 	_box.add_child(_prev)
 	_next = main._button("ui_button_next", ">", 110)
-	_next.position = Vector2(950, 430)
+	_next.position = Vector2(950, BIG_Y + 135)
 	_next.size = Vector2(110, 110)
 	_box.add_child(_next)
 
 
 func open(thr_index: int) -> void:
 	index = thr_index
+	_layout()
 	refresh()
 	_armed = false
 
@@ -150,152 +155,228 @@ func refresh() -> void:
 	_name.text = String(t["name"])
 	_big.texture = Art.tex(Mastery.art_id(tid, main.progress.look_level(tid) if own else lv))
 	_big.self_modulate = Color.WHITE if own else LOCK_TINT
-	_title.text = Mastery.title(lv) if lv > 0 else "NEW"
+	var frac := 1.0 if lv >= Mastery.MAX else Mastery.frac(per)
 	if lv >= Mastery.MAX:
-		_bar.set_meta("frac", 1.0)
 		_bar_text.text = "%d PERFECT" % per
 	else:
-		_bar.set_meta("frac", Mastery.frac(per))
 		_bar_text.text = "%d / %d PERFECT" % [per, Mastery.next_at(lv)]
-	_bar.queue_redraw()
+	_fill_trail(frac if own else 0.0)
 	_fill_stops(tid, lv, own)
 
 
-## Stop n: 0 is the base look, 1-4 the levels, 5 MASTER (in _stops coordinates)
-func _stop_rect(n: int) -> Rect2:
-	if n >= Mastery.MAX:
-		return Rect2(540 - STOP_MASTER / 2.0, 370, STOP_MASTER, STOP_MASTER)
-	var w := 5 * STOP + 4 * GAP
-	return Rect2((1080 - w) / 2.0 + n * (STOP + GAP), 20, STOP, STOP)
+func _layout() -> void:
+	var extra := maxf(0.0, get_viewport_rect().size.y - 1920.0) * 0.5
+	_dy = extra * 0.35
+	_spread = 1.0 + extra / 900.0
+	_name.position.y = 520 + _dy
+	_trail.position.y = 612 + _dy
+	_bar_text.position.y = 690 + _dy
+	_stops.position.y = 780 + _dy
+	_prev.position.y = BIG_Y + 135 + _dy
+	_next.position.y = BIG_Y + 135 + _dy
+
+
+## Where step n's top face centre is (in _stops coordinates)
+func _at(n: int) -> Vector2:
+	var p: Vector2 = STEP_AT[n]
+	return Vector2(p.x, p.y * _spread)
+
+
+## Step n: 0 is the base look, 1-4 the levels, 5 MASTER: the rect its art is drawn in
+func _step_rect(n: int) -> Rect2:
+	var master := n >= Mastery.MAX
+	var tex := Art.tex("ui_mastery_master_step" if master else "ui_mastery_step")
+	var canvas := Vector2(760, 420) if master else Vector2(420, 240)
+	if tex:
+		canvas = Vector2(tex.get_width(), tex.get_height())
+	var sc := (MASTER_W if master else STEP_W) / canvas.x
+	var face: Vector2 = MASTER_FACE if master else STEP_FACE
+	return Rect2(_at(n) - face * sc, canvas * sc)
+
+
+## Where a tap picks step n (in _stops coordinates): the step and the look standing on it
+func _step_hit(n: int) -> Rect2:
+	var w := (MASTER_W if n >= Mastery.MAX else STEP_W) + 20.0
+	var p: Vector2 = _at(n)
+	return Rect2(p.x - w / 2.0, p.y - 170.0, w, 250.0)
 
 
 func _fill_stops(tid: String, lv: int, own: bool) -> void:
 	for c in _stops.get_children():
 		_stops.remove_child(c)
 		c.queue_free()
-	_stops.set_meta("lv", lv)
-	_stops.queue_redraw()
 	var picked: int = main.progress.look_level(tid) if own else -1
+	# Hop trails first, so the steps sit on top of their ends
+	for i in range(Mastery.MAX):
+		_hop_link(_at(i), _at(i + 1), own and i + 1 <= lv, i + 1 == Mastery.MAX)
 	for n in range(0, Mastery.MAX + 1):
-		var r := _stop_rect(n)
 		var master := n >= Mastery.MAX
 		var reached := own and n <= lv
-		var frame := Art.tex("ui_mastery_stop_master" if master else "ui_mastery_stop")
-		if frame:
-			_stops.add_child(_tex_rect(frame, r))
+		var p: Vector2 = _at(n)
+		var r := _step_rect(n)
+		if n == picked:
+			var ring := Art.tex("ui_mastery_step_picked")
+			if ring:
+				# Same scale as a step's art, a bit bigger round the MASTER stone
+				var sc := (STEP_W / 420.0) * (1.75 if master else 1.0)
+				var rs := Vector2(ring.get_width(), ring.get_height()) * sc
+				_stops.add_child(_tex_rect(ring, Rect2(p + Vector2(0, 14) - RING_FACE * sc, rs)))
+			else:
+				_stops.add_child(_oval(Rect2(p.x - 135, p.y - 30, 270, 90), Color("#ffd166"), 14.0))
+		var art_id := "ui_mastery_master_step" if master else ("ui_mastery_step" if reached else "ui_mastery_step_locked")
+		var tex := Art.tex(art_id)
+		if tex == null and not master:
+			tex = Art.tex("ui_mastery_step")
+		if tex:
+			var sr := _tex_rect(tex, r)
+			if master and not reached:
+				sr.self_modulate = Color(0.78, 0.8, 0.88)
+			_stops.add_child(sr)
 		else:
-			var fill := Color(CREAM, 0.96) if reached else Color(CREAM, 0.55)
-			_stops.add_child(_panel(r, fill, INK, 7 if master else 6, 46 if master else 34))
+			var w := MASTER_W if master else STEP_W
+			_stops.add_child(_oval(Rect2(p.x - w / 2.0, p.y - w * 0.14, w, w * 0.34), Color("#8d8a86") if reached else Color("#5d6878"), 0.0))
 		# The look of this level (its own art when it exists, else the closest earlier one)
-		var pic := _tex_rect_fit(Art.tex(Mastery.art_id(tid, n)), r.grow(-r.size.x * 0.1))
+		var ls := LOOK_MASTER if master else LOOK
+		var lr := Rect2(p.x - ls / 2.0, p.y - ls * 0.82, ls, ls)
+		var pic := _tex_rect_fit(Art.tex(Mastery.art_id(tid, n)), lr)
 		if not reached:
 			pic.self_modulate = NEXT_TINT if (own and n == lv + 1) else LOCK_TINT
 		_stops.add_child(pic)
 		if n == picked:
-			_stops.add_child(_check(r))
+			_stops.add_child(_check(lr))
 		if not reached and not (own and n == lv + 1):
-			var q: Label = main._label(int(r.size.x * 0.32), Color(1, 1, 1, 0.9))
+			var q: Label = main._label(int(ls * 0.42), Color(1, 1, 1, 0.9))
 			q.text = "?"
-			q.position = r.position
-			q.size = r.size
+			q.position = lr.position
+			q.size = lr.size
 			_stops.add_child(q)
-		# Level caption on the frame, the PERFECTs it needs and its gold under it
-		var cap: Label = main._label(44 if master else 34, Color.WHITE)
+		# Level caption under the step; steps not reached also say what they need and pay
+		var below := p.y + (r.end.y - p.y) * 0.62
+		var cap: Label = main._label(44 if master else 38, Color("#ffd166") if master else Color.WHITE)
 		cap.text = "MASTER" if master else ("BASE" if n == 0 else str(n))
-		cap.position = Vector2(r.position.x - 40, r.position.y - (40 if master else 30))
-		cap.size = Vector2(r.size.x + 80, 56)
+		cap.position = Vector2(p.x - 160, below)
+		cap.size = Vector2(320, 54)
 		_stops.add_child(cap)
-		if n == 0:
+		if n == 0 or reached:
 			continue
-		var need: Label = main._label(30, Color(1, 1, 1, 0.85))
-		need.text = "%d PERFECT" % int(Mastery.LEVELS[n - 1])
-		need.position = Vector2(r.position.x - 40, r.end.y + 4)
-		need.size = Vector2(r.size.x + 80, 42)
-		_stops.add_child(need)
 		var g := HBoxContainer.new()
 		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		g.alignment = BoxContainer.ALIGNMENT_CENTER
 		g.add_theme_constant_override("separation", 6)
-		g.position = Vector2(r.position.x - 40, r.end.y + 44)
-		g.size = Vector2(r.size.x + 80, 44)
-		var coin: Control = main._coin_icon(38)
-		coin.custom_minimum_size = Vector2(38, 38)
+		g.position = Vector2(p.x - 180, below + 50)
+		g.size = Vector2(360, 44)
+		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
+		need.text = "%d PERFECT " % int(Mastery.LEVELS[n - 1])
+		g.add_child(need)
+		var coin: Control = main._coin_icon(36)
+		coin.custom_minimum_size = Vector2(36, 36)
 		g.add_child(coin)
-		var gl: Label = main._label(34, Color("#ffd166") if not reached else Color(1, 1, 1, 0.6))
-		gl.text = "+%d" % int(Mastery.GOLD[n - 1]) if not reached else "DONE"
+		var gl: Label = main._label(32, Color("#ffd166"))
+		gl.text = "+%d" % int(Mastery.GOLD[n - 1])
 		g.add_child(gl)
 		_stops.add_child(g)
 
 
-## The dotted road from stop to stop, solid up to the current level
-func _draw_road() -> void:
-	var lv := int(_stops.get_meta("lv", 0))
-	var pts := []
-	for n in range(0, Mastery.MAX + 1):
-		pts.append(_stop_rect(n).get_center())
-	for i in range(pts.size() - 1):
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[i + 1]
-		var done := i + 1 <= lv
-		var col := Color("#ffd166") if done else Color(1, 1, 1, 0.45)
-		if i == pts.size() - 2:
-			# From stop 4 round the right side down to MASTER
-			var c1 := Vector2(1035, a.y)
-			var c2 := Vector2(1035, b.y)
-			_dots(a, c1, col, done)
-			_dots(c1, c2, col, done)
-			_dots(c2, b, col, done)
+## Hop arcs from one step to the next: gold when that level is reached, grey before
+func _hop_link(a: Vector2, b: Vector2, done: bool, to_master: bool) -> void:
+	var dir := (b - a).normalized()
+	# Leave each stone at its oval's edge (wide and flat: far sideways, close up and down)
+	var ea := Vector2(STEP_W * 0.5, STEP_W * 0.2)
+	var eb := Vector2(MASTER_W * 0.5, MASTER_W * 0.2) if to_master else ea
+	var start := a + dir * (_oval_reach(ea, dir) + 8.0) + Vector2(0, -6)
+	var end := b - dir * (_oval_reach(eb, dir) + 8.0) + Vector2(0, -6)
+	if start.x > end.x:
+		# Arcs always bulge upwards: lay them out left to right
+		var t := start
+		start = end
+		end = t
+	var length := start.distance_to(end)
+	var n := maxi(1, int(round(length / 85.0)))
+	var step := length / n
+	var ang := (end - start).angle()
+	for k in n:
+		var c := start.lerp(end, (k + 0.5) / n)
+		_stops.add_child(_hop(c, step, ang, done))
+
+
+## Distance from an oval's centre to its edge in direction dir (radii e)
+func _oval_reach(e: Vector2, dir: Vector2) -> float:
+	return 1.0 / sqrt(pow(dir.x / e.x, 2) + pow(dir.y / e.y, 2))
+
+
+## One hop arc centred on c, w wide, turned by ang
+func _hop(c: Vector2, w: float, ang: float, done: bool) -> Control:
+	var tex := Art.tex("ui_mastery_hop")
+	var h := w * 0.5
+	var r := Rect2(c - Vector2(w, h) / 2.0, Vector2(w, h))
+	var node: Control
+	if tex:
+		node = _tex_rect(tex, r)
+		if not done:
+			node.material = _grey_material()
+	else:
+		node = Control.new()
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		node.position = r.position
+		node.size = r.size
+		var col := Color("#ffd166") if done else Color(0.86, 0.86, 0.9, 0.7)
+		node.draw.connect(func() -> void:
+			node.draw_arc(Vector2(w / 2.0, h), w * 0.42, PI * 1.1, PI * 1.9, 12, col, 7.0, true))
+	node.pivot_offset = r.size / 2.0
+	node.rotation = ang
+	return node
+
+
+## The hop trail under the name: TRAIL_HOPS arcs, gold up to frac
+func _fill_trail(frac: float) -> void:
+	for c in _trail.get_children():
+		_trail.remove_child(c)
+		c.queue_free()
+	var w := _trail.size.x / TRAIL_HOPS
+	var gold := int(floor(frac * TRAIL_HOPS + 0.0001))
+	for k in TRAIL_HOPS:
+		_trail.add_child(_hop(Vector2(w * (k + 0.5), _trail.size.y * 0.55), w, 0.0, k < gold))
+
+
+var _grey: ShaderMaterial
+## Pale grey version of the gold hop art (hops not done yet)
+func _grey_material() -> ShaderMaterial:
+	if _grey == null:
+		var sh := Shader.new()
+		sh.code = """shader_type canvas_item;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	float l = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+	COLOR = vec4(mix(c.rgb, vec3(l), 0.9) * 1.12, c.a * 0.75);
+}"""
+		_grey = ShaderMaterial.new()
+		_grey.shader = sh
+	return _grey
+
+
+func _oval(r: Rect2, col: Color, ring: float) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.position = r.position
+	c.size = r.size
+	c.draw.connect(func() -> void:
+		var pts := PackedVector2Array()
+		for k in 33:
+			var a := TAU * k / 32.0
+			pts.append(r.size / 2.0 + Vector2(cos(a) * r.size.x / 2.0, sin(a) * r.size.y / 2.0))
+		if ring > 0.0:
+			c.draw_polyline(pts, col, ring, true)
 		else:
-			_dots(a, b, col, done)
-
-
-func _dots(a: Vector2, b: Vector2, col: Color, solid: bool) -> void:
-	if solid:
-		_stops.draw_line(a, b, INK, 16.0, true)
-		_stops.draw_line(a, b, col, 9.0, true)
-		return
-	var n := int(a.distance_to(b) / 30.0)
-	for k in range(1, n):
-		_stops.draw_circle(a.lerp(b, float(k) / n), 6.0, col)
-
-
-func _draw_bar(c: Control) -> void:
-	var r := Rect2(Vector2.ZERO, c.size)
-	var frac := float(c.get_meta("frac", 0.0))
-	# Keep the drawn textures alive past this call (freed right after drawing they render white)
-	if not c.has_meta("keep"):
-		c.set_meta("keep", [Art.tex("ui_mastery_bar_frame"), Art.tex("ui_mastery_bar_fill")])
-	var frame := Art.tex("ui_mastery_bar_frame")
-	var fill := Art.tex("ui_mastery_bar_fill")
-	if frame:
-		c.draw_texture_rect(frame, r, false)
-	else:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(INK, 0.35)
-		sb.border_color = INK
-		sb.set_border_width_all(5)
-		sb.set_corner_radius_all(int(r.size.y / 2))
-		c.draw_style_box(sb, r)
-	if frac <= 0.0:
-		return
-	var fr := Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * frac), r.size.y))
-	if fill:
-		var src := Rect2(0, 0, fill.get_width() * fr.size.x / r.size.x, fill.get_height())
-		c.draw_texture_rect_region(fill, fr, src)
-	else:
-		var sb2 := StyleBoxFlat.new()
-		sb2.bg_color = TEAL
-		sb2.border_color = INK
-		sb2.set_border_width_all(5)
-		sb2.set_corner_radius_all(int(r.size.y / 2))
-		c.draw_style_box(sb2, fr)
+			c.draw_colored_polygon(pts, col)
+			c.draw_polyline(pts, INK, 5.0, true))
+	return c
 
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_clock += delta
-	_big.position.y = 280 + sin(_clock * 2.2) * 8.0
+	_big.position.y = BIG_Y + _dy + sin(_clock * 2.2) * 8.0
 	_big.rotation = sin(_clock * 1.3) * 0.04
 
 
@@ -343,7 +424,7 @@ func _pick_at(pos: Vector2) -> void:
 	var tid := String(t["id"])
 	var lv: int = main.progress.mastery_level(tid)
 	for n in range(0, lv + 1):
-		var r := _stop_rect(n)
+		var r := _step_hit(n)
 		var g := Rect2(_stops.get_global_transform() * r.position, r.size * _stops.get_global_transform().get_scale())
 		if not g.has_point(pos):
 			continue

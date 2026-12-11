@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d3uxouffqoaqk"
-path="res://.godot/imported/ui_mastery_panel.png-0903abf942fdeb87f6cb7b3705e90249.ctex"
+uid="uid://cgu44idm2vu1l"
+path="res://.godot/imported/ui_mastery_step_locked.png-3497faff75ee2fe88254729424d7e2a0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/mastery/ui_mastery_panel.png"
-dest_files=["res://.godot/imported/ui_mastery_panel.png-0903abf942fdeb87f6cb7b3705e90249.ctex"]
+source_file="res://art/ui/mastery/ui_mastery_step_locked.png"
+dest_files=["res://.godot/imported/ui_mastery_step_locked.png-3497faff75ee2fe88254729424d7e2a0.ctex"]
 
 [params]
 

@@ -187,6 +187,8 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 	var combo := 0
 	var best_combo := 0
 	var near_streak := 0
+	var x5_skips := 0
+	var clean_start := 0
 	var energy := 0
 	var energy_risk := false
 	var energy_saved := false
@@ -239,11 +241,13 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		var grade := 2 if absf(e) <= w else (1 if absf(e) <= nw else 0)
 		ad.record_tap(e, grade, base_hop, event, score)
 		if grade == 0:
-			return {"score": score, "skips": skips, "streak": best_combo, "cause": "SPLASH!" if e < 0.0 else "SUNK!", "perfects": perfects, "rush_clears": rush_clears, "flights": flights}
+			return {"score": score, "skips": skips, "streak": best_combo, "cause": "SPLASH!" if e < 0.0 else "SUNK!", "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "x5_skips": x5_skips, "clean_start": clean_start}
 		if grade == 1 and near_streak + 1 >= Main.HEAVY_SINK:
-			return {"score": score, "skips": skips, "streak": best_combo, "cause": "TOO HEAVY!", "perfects": perfects, "rush_clears": rush_clears, "flights": flights}
+			return {"score": score, "skips": skips, "streak": best_combo, "cause": "TOO HEAVY!", "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "x5_skips": x5_skips, "clean_start": clean_start}
 		skips += 1
 		var perfect := grade == 2
+		if perfect and clean_start == skips - 1:
+			clean_start = skips
 		var clutch := false
 		if perfect:
 			perfects += 1
@@ -268,6 +272,8 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 		for st in Main.MULT_STEPS:
 			if combo >= int(st):
 				mult += 1
+		if mult == Main.MULT_STEPS.size() + 1:
+			x5_skips += 1
 		level = mini(Main.MAX_LEVEL, 1 + skips / Main.LEVEL_EVERY)
 		var gained := 0
 		var in_rush: bool = rush.active

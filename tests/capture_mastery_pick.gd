@@ -31,7 +31,7 @@ func _snap(name: String) -> void:
 func _tap_stop(n: int) -> void:
 	var ms = main.get("mastery_root")
 	var stops: Control = ms.get("_stops")
-	var r: Rect2 = ms.call("_stop_rect", n)
+	var r: Rect2 = ms.call("_step_hit", n)
 	ms.call("_pick_at", stops.get_global_transform() * r.get_center())
 
 
