@@ -45,8 +45,8 @@ const COIN_FROM := 8
 var fly_mode := false
 var land_k := 1.5
 const AFTER_K := 1.15
-## Variants: no_fly = never lift off (the gauge just empties); fly_pay "old" (50 x multiplier),
-## "level" (grows with the speed level like a PERFECT's points), "half" (half that growth);
+## Variants: no_fly = never lift off (the gauge just empties); fly_pay "old" = the game's
+## Main.flight_bonus(), "level" / "half" = that times extra growth with the speed level (try-outs);
 ## land_grace = an EARLY/LATE landing keeps the combo and the landing's EARLY/LATE window is 1.5x
 var no_fly := false
 var fly_pay := "old"
@@ -362,7 +362,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 			saved = false
 		if perfect and energy >= Main.ENERGY_FULL:
 			# Long flight: everything running stops, the landing is one tap, then a slower breather
-			var fpay := float(Main.FLIGHT_BONUS / Main.FLY_TICKS * mult * Main.FLY_TICKS)
+			var fpay := float(Main.flight_bonus(level, mult))
 			if fly_pay == "level":
 				fpay *= float(2 + level) / 3.0
 			elif fly_pay == "half":

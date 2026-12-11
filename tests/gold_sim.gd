@@ -283,7 +283,7 @@ func _run(p: Dictionary, ad, sd_run: float, enabled: bool) -> Dictionary:
 			if clutch:
 				gained += Main.CLUTCH_BONUS * mult
 			if energy >= Main.ENERGY_FULL:
-				gained += Main.FLIGHT_BONUS * mult
+				gained += Main.flight_bonus(level, mult)
 				flights += 1
 				energy = 0
 				energy_saved = false
