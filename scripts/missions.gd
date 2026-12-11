@@ -41,8 +41,9 @@ const SWAP_PRICES := [0, 20, 40, 80]
 ## Finished missions per rank
 const MISSIONS_PER_RANK := 3
 ## Gold for reaching rank r: RANK_GOLD_BASE + RANK_GOLD_PER * r, at most RANK_GOLD_MAX
+## (flat since 0.1.33: run gold now follows the score, see tests/economy_sim.gd)
 const RANK_GOLD_BASE := 25
-const RANK_GOLD_PER := 1
+const RANK_GOLD_PER := 0
 const RANK_GOLD_MAX := 100
 ## Rank titles: the title holds from its rank on
 const TITLES := [

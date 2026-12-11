@@ -185,7 +185,7 @@ const FLIGHT_HEIGHT := 430.0
 const FLIGHT_SPEED := 1.5
 const FLIGHT_ZOOM := 1.1
 ## Flight bonus points, times the multiplier. They are not paid at liftoff: they tick in while the
-## stone is in the air, FLY_TICKS times, each tick with its points and one gold coin (Gold.PER_FLIGHT).
+## stone is in the air, FLY_TICKS times (run gold comes from the score, so ticks show points only).
 const FLIGHT_BONUS := 50
 const FLY_TICKS := 5
 ## Where in the flight (0 = liftoff, 1 = touchdown) the first and the last tick come
@@ -295,9 +295,9 @@ var clean_start := 0
 var creatures_run := 0
 var best_combo_run := 0
 var perfects := 0
-## RUSHes cleared this run (3 PERFECTs in a row inside one), paid out in gold at the end
+## RUSHes cleared this run (3 PERFECTs in a row inside one)
 var rush_clears := 0
-## Long flights this run (each one pays Gold.PER_FLIGHT at the end) and the flight's ticks still to pay
+## Long flights this run and the flight's ticks still to pay
 var flights := 0
 var fly_ticks_left := 0
 var fly_tick_points := 0
@@ -2153,6 +2153,15 @@ func _buy_button() -> Array:
 ## Shows a buy button as ready (enough gold) or faded (not yet), like the throwable one.
 func _style_buy(b: Control, price_label: Label, price: int) -> void:
 	price_label.text = str(price)
+	# Five-digit prices: the whole row a little smaller, so it stays inside the button
+	var fs := 62 if price < 10000 else 54
+	var row := price_label.get_parent() as HBoxContainer
+	row.add_theme_constant_override("separation", 14 if price < 10000 else 8)
+	for c in row.get_children():
+		if c is Label:
+			(c as Label).add_theme_font_size_override("font_size", fs)
+		elif c is TextureRect:
+			c.custom_minimum_size = Vector2(66, 66) if price < 10000 else Vector2(58, 58)
 	var can := gold >= price
 	var tex := Art.tex("ui_button_buy_wide" if can else "ui_button_buy_wide_off")
 	if b is TextureRect:
@@ -3483,8 +3492,7 @@ func _bank_run_gold() -> void:
 		return
 	if state != State.FLYING:
 		return
-	var earned := Gold.total(Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears,
-		"flights": flights, "new_best": false}))
+	var earned := Gold.total(Gold.breakdown({"score": score, "new_best": false}))
 	var cf := ConfigFile.new()
 	cf.load(SAVE_PATH)
 	cf.set_value("run_bank", "gold", earned)
@@ -5131,8 +5139,8 @@ func _pop(c: Control, amount: float) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## One payout of a long flight: its points go on the score at once and a small "+N" with a coin
-## floats off behind the stone (never on it, so the landing ring stays clear).
+## One payout of a long flight: its points go on the score at once and a small "+N" floats off
+## behind the stone (never on it, so the landing ring stays clear).
 func _fly_tick(at: Vector2) -> void:
 	fly_ticks_left -= 1
 	score += fly_tick_points
@@ -5144,17 +5152,6 @@ func _fly_tick(at: Vector2) -> void:
 	var l := _label(68, Color.WHITE)
 	l.text = "+%d" % fly_tick_points
 	_fly_float(l, sp + Vector2(-210.0, -120.0), Vector2(-90.0, -170.0))
-	# Gold: one coin with a gold "+1" of its own, well below the stone, drifting down
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 2)
-	var c := _coin_icon(60)
-	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(c)
-	var g := _label(56, GOLD)
-	g.text = "+%d" % (Gold.PER_FLIGHT / FLY_TICKS)
-	row.add_child(g)
-	_fly_float(row, sp + Vector2(-150.0, 130.0), Vector2(-70.0, 110.0))
 
 
 ## A flight payout lettering: pops in centered on `center` (kept on screen), moves by `drift`, fades.
@@ -5410,7 +5407,7 @@ func _show_result() -> void:
 		assist = false
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
-	var lines := Gold.breakdown({"skips": skips, "perfects": perfects, "rush_clears": rush_clears, "flights": flights, "new_best": new_best and score > 0})
+	var lines := Gold.breakdown({"score": score, "new_best": new_best and score > 0})
 	# Map stars reached this run (kept only by real runs)
 	lines.append_array(progress.end_run({"map": mid, "throwable": String(thr["id"]), "score": score, "skips": skips,
 		"perfects": perfects, "flights": flights, "rush_clears": rush_clears}, not test_run))
@@ -5524,7 +5521,7 @@ func _finish_result() -> void:
 	result_ready_at = _now() + RESULT_CLOSE_GUARD
 
 
-## The run's gold lines on the game over card, e.g. "PERFECT x20 ... +20". Hidden until the count reaches them.
+## The run's gold lines on the game over card, e.g. "SCORE ... +27". Hidden until the count reaches them.
 func _fill_result_lines(lines: Array) -> void:
 	for c in result_lines.get_children():
 		result_lines.remove_child(c)
