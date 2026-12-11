@@ -91,10 +91,61 @@ func _initialize() -> void:
 			most = maxi(most, news)
 		dry = 0 if news > 0 or not commons_left else dry + 1
 		longest_dry = maxi(longest_dry, dry)
-	_check(most <= Album.NEW_COMMON + 1, "at most %d new per run after the first (got %d)" % [Album.NEW_COMMON + 1, most])
+	_check(most <= Album.NEW_COMMON + 2, "at most %d new per run after the first (got %d)" % [Album.NEW_COMMON + 2, most])
 	_check(longest_dry < Album.COMMON_GAP + 4, "a new Common at least every %d runs (longest wait %d)" % [Album.COMMON_GAP + 4, longest_dry])
 	print("longest wait for a new Common: ", longest_dry, " runs")
 	print("most new in one run: ", most, ", space found after 200 long runs: ", c.found_count("space"))
+
+	# Variety: with 8 creatures of a kind found, a run deals all 8 before any comes back
+	var v := Album.new()
+	v.rng.seed = 11
+	var longs := Album.of_map("lake_morning", "long", "common")
+	for k in 8:
+		v.seen[String(longs[k]["id"])] = 1
+	for e in Album.of_map("lake_morning", "quick", "common"):
+		v.seen[String(e["id"])] = 1
+	var worst_gap := 99
+	for run in 30:
+		v.start_run()
+		v.budget["lake_morning"] = {"common": 0, "special": 0, "rolled": {}, "bonus": true, "per_kind": {}}
+		var got := []
+		for i in 8:
+			got.append(v.pick("lake_morning", "long", 50 + i * 40))
+		var uniq := {}
+		for id in got:
+			uniq[id] = true
+		worst_gap = mini(worst_gap, uniq.size())
+	_check(worst_gap == 8, "8 LONG picks in a run show 8 different creatures (worst %d)" % worst_gap)
+	print("variety: 8 LONG picks over 8 found -> ", worst_gap, " different at worst")
+
+	# First run on a map: 4 finds, 2 LONG + 2 QUICK
+	var f := Album.new()
+	f.rng.seed = 5
+	f.start_run()
+	var kinds := {"long": 0, "quick": 0}
+	for i in 12:
+		for kind in ["long", "quick"]:
+			var id := f.pick("swamp", kind, 20 + i * 30)
+			if id != "" and f.passed(id, 20 + i * 30):
+				kinds[kind] += 1
+	_check(kinds["long"] == 2 and kinds["quick"] == 2, "first run: 2 LONG + 2 QUICK finds (got %s)" % str(kinds))
+
+	# A run past the shared BEST (or far past the usual score) earns one more new Common
+	var g := Album.new()
+	g.rng.seed = 9
+	for e in Album.of_map("swamp", "", "common").slice(0, 4):
+		g.seen[String(e["id"])] = 1
+	for sc in [200, 220, 240]:
+		g.end_run("swamp", sc)
+	g.start_run(900)
+	g.budget["swamp"] = {"common": 0, "special": 0, "rolled": {}, "bonus": false, "per_kind": {}}
+	g.pick("swamp", "long", 300)
+	_check(int(g.budget["swamp"]["common"]) == 0, "no bonus below 1.5x usual and BEST")
+	g.pick("swamp", "long", 340)
+	_check(int(g.budget["swamp"]["common"]) == 1 or g.run_found.size() > 0 or bool(g.budget["swamp"]["bonus"]), "bonus past 1.5x usual")
+	var bonus_before := bool(g.budget["swamp"]["bonus"])
+	g.pick("swamp", "long", 950)
+	_check(bonus_before and int(g.budget["swamp"]["common"]) <= 1, "at most one bonus a run")
 
 	# Bookkeeping
 	var b := Album.new()
