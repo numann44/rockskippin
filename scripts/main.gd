@@ -4,7 +4,8 @@ extends Node2D
 ## Tap to throw. Then tap exactly when the stone touches the liquid:
 ##   PERFECT (tight window) -> high skip, combo grows
 ##   EARLY / LATE (wider window, a bit before or after touchdown) -> normal skip, combo resets
-##   far too early (SPLASH!) or no tap in time (SUNK!) -> the stone sinks and the run ends.
+##   no tap in time (SUNK!) or a SECOND tap before the EARLY window on one hop (SPLASH!)
+##   -> the stone sinks and the run ends. The first too-early tap on a hop is forgiven.
 ## Skips get faster as the run goes on, so the rhythm keeps getting harder.
 
 const Themes := preload("res://scripts/themes.gd")
@@ -414,6 +415,8 @@ var hop_speed := BASE_SPEED
 var in_contact := false
 var contact_t := 0.0
 var pending: Grade = Grade.NONE
+## A too-early tap was forgiven on this hop: a second one dooms the stone
+var early_spent := false
 ## True when the last graded tap came before touchdown (EARLY), false after it (LATE)
 var tap_early := false
 var fail_msg := ""
@@ -3539,6 +3542,7 @@ func _throw() -> void:
 	hop_t = 0.0
 	in_contact = false
 	pending = Grade.NONE
+	early_spent = false
 	stone.spin_speed = 26.0
 	cur_base_hop = START_HOP
 	cur_event = ""
@@ -3644,15 +3648,19 @@ func _on_tap(sub_frame := true) -> void:
 		grade = Grade.PERFECT
 	elif absf(err) <= _near_window():
 		grade = Grade.NEAR
+	if grade == Grade.NONE and err < 0.0 and not early_spent:
+		# The first too-early tap on a hop is forgiven: it does nothing and is not counted
+		early_spent = true
+		return
 	if adaptive_on:
 		adaptive.record_tap(err, 2 if grade == Grade.PERFECT else (1 if grade == Grade.NEAR else 0), cur_base_hop, cur_event, score)
 	_skill_tap(2 if grade == Grade.PERFECT else (1 if grade == Grade.NEAR else 0), err)
 	if grade == Grade.NONE:
-		# Tapped far too early: the stone is doomed and belly-flops when it lands
+		# A second too-early tap on this hop: the stone is doomed (tapping non-stop never pays)
 		pending = Grade.DOOMED
 		fail_msg = "SPLASH!"
-		# Instant feedback that the tap was wasted: the stone wobbles and spins (its colour stays;
-		# a red flush read as a bug on the phone)
+		# Instant feedback that the stone is doomed: it flushes red and wobbles
+		stone.modulate = Color(1.0, 0.62, 0.6)
 		stone.spin_speed = 8.0
 		stone.on_doomed()
 		_play("near", 0.6, -5.0)
@@ -3943,6 +3951,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	_place_break_obstacle()
 	hop_t = clampf(leftover, 0.0, 0.05)
 	pending = Grade.NONE
+	early_spent = false
 	in_contact = false
 	stone.position = at
 	stone.modulate = HEAVY_TINT[near_streak]
@@ -4447,6 +4456,7 @@ func _sink(msg: String) -> void:
 	ghost.active = false
 	in_contact = false
 	pending = Grade.NONE
+	early_spent = false
 	sink_timer = 1.4
 	sink_vel = Vector2(hop_speed * 0.2, 70.0)
 	stone.position.y = maxf(stone.position.y, WATER_Y)
@@ -5659,6 +5669,7 @@ func _reset() -> void:
 	fly_ticks_left = 0
 	in_contact = false
 	pending = Grade.NONE
+	early_spent = false
 	stone.position = START_POS
 	stone.rotation = 0.0
 	stone.scale = Vector2.ONE
