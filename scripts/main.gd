@@ -834,6 +834,9 @@ func _apply_biome_stone() -> void:
 		react = biome.prof["react"].get(Biomes.material_of(stone.id), {})
 	stone.set_biome(react, biome.t("coat"), float(biome.prof.get("sink_slow", 1.0)) if biome.active else 1.0)
 	stone.liquid_swap = {"drops": biome.t("drops"), "bubbles": biome.t("sink_bits")} if biome.active else {}
+	# Pack 31: the map's liquid on the throwable's lower edge while it skips, and taking it over as it sinks
+	var wid: String = biome.theme_id if biome.active else ""
+	stone.set_wet(Biomes.wet(wid), Biomes.wet_art(wid))
 
 
 func _build_world() -> void:
@@ -3929,7 +3932,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	_squirt(at, 0.0 if perfect else (1.0 if tap_early else -1.0), perfect)
 	stone.on_skip(perfect, near_streak, 0.0 if perfect else (1.0 if tap_early else -1.0))
 	if biome.active:
-		# The liquid lightly coats the throwable (presentation only)
+		# The liquid wets the throwable's lower edge (presentation only)
 		stone.biome_touch()
 	_pop(score_label, 1.35)
 	if perfect:

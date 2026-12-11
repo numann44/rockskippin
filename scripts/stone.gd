@@ -29,6 +29,7 @@ const Art := preload("res://scripts/art.gd")
 const StoneFx := preload("res://scripts/stone_fx.gd")
 const PoseTilts := preload("res://scripts/pose_tilts.gd")
 const UnderwaterShader := preload("res://shaders/underwater.gdshader")
+const Biomes := preload("res://scripts/biomes.gd")
 
 const SPIN_FRAMES := 8
 ## Seconds the game spends on the sinking moment before the result shows
@@ -136,6 +137,25 @@ var _melt_at_sink := 0.0
 ## Own random stream: the look never touches the game's random numbers
 var _rng := RandomNumberGenerator.new()
 
+## Pack 31: the map's liquid on the throwable (scripts/biomes.gd WET). While it skips the liquid
+## clings only to its lower edge (a wet rim, drawn by the shader) and now and then leaves a drip
+## that falls off in the air; it never builds up. While it sinks the liquid takes it over.
+var wet_cfg: Dictionary = {}
+## How strongly the rim shows now: fresh after a touch, drying back in the air
+var wet := 0.0
+var _drip_tex: Texture2D
+## The drip hanging under it (-1 = none): seconds since it started forming
+var _drip_t := -1.0
+var _drip_spr: Sprite2D
+## Loose drops falling off (or floating up in space): [sprite, velocity]
+var _loose: Array = []
+## How far the sinking takeover has spread (0..1)
+var _cover := 0.0
+## Candy: the syrup string between the surface and the sinking throwable
+var _string_node: Node2D
+var _string_k := 0.0
+const DRIP_FORM := 0.42
+
 
 ## art: the picture id prefix (an evolved mastery look "<id>_m<n>", scripts/mastery.gd); "" = the id.
 ## An evolved look without its own squash / stretch pictures squashes in code instead of borrowing
@@ -158,6 +178,12 @@ func setup(cfg: Dictionary, side: Texture2D, spin: Texture2D, art := "") -> void
 		_water_mat.shader = UnderwaterShader
 		_water_mat.set_shader_parameter("water_y", WATER_Y)
 		material = _water_mat
+	if _string_node == null:
+		_string_node = Node2D.new()
+		_string_node.top_level = true
+		_string_node.z_index = 4
+		add_child(_string_node)
+		_string_node.draw.connect(_draw_string.bind(_string_node))
 	feel = Throwables.feel(id)
 	var a := id if art == "" else art
 	art_id = a
@@ -203,6 +229,10 @@ func reset_feel() -> void:
 	tint = 0.0
 	melt = 0.0
 	biome_touches = 0
+	wet = 0.0
+	_cover = 0.0
+	_string_k = 0.0
+	_clear_drips()
 	if _water_mat:
 		_water_mat.set_shader_parameter("active", false)
 	_apply_material()
@@ -277,15 +307,45 @@ func set_biome(react: Dictionary, coat_tex: Texture2D, slow: float) -> void:
 	_apply_material()
 
 
-## One touch of the liquid: the material takes a little more of it (presentation only)
+## Pack 31: the map's liquid art and how it behaves (empty cfg = none, e.g. a map without it)
+func set_wet(cfg: Dictionary, art: Dictionary) -> void:
+	wet_cfg = cfg
+	_drip_tex = art.get("drip")
+	if _water_mat:
+		var px := display_size / 512.0
+		_water_mat.set_shader_parameter("rim_tex", art.get("rim"))
+		_water_mat.set_shader_parameter("use_rim", not cfg.is_empty() and art.get("rim") != null)
+		_water_mat.set_shader_parameter("rim_px", 96.0 * px)
+		_water_mat.set_shader_parameter("rim_inset", 5.0 * px)
+		_water_mat.set_shader_parameter("cover_tex", art.get("cover"))
+		_water_mat.set_shader_parameter("use_cover", not cfg.is_empty() and art.get("cover") != null)
+		_water_mat.set_shader_parameter("cover_scale", 512.0 * px)
+		_water_mat.set_shader_parameter("body_r", display_size * 0.42)
+		var sk: Dictionary = cfg.get("sink", {})
+		_water_mat.set_shader_parameter("cover_mode", int(Biomes.COVER_MODES.get(String(sk.get("mode", "up")), 0)))
+		_water_mat.set_shader_parameter("cover_max", float(sk.get("max", 0.8)))
+		# The old all-over coat pattern is gone: the liquid shows on the edge (skipping) or takes
+		# the throwable over (sinking)
+		_water_mat.set_shader_parameter("use_coat", false)
+	wet = 0.0
+	_cover = 0.0
+	_clear_drips()
+	_apply_material()
+
+
+## One touch of the liquid (presentation only). The first skip leaves nothing, so the throw and the
+## first hop always show the throwable's own art; after that each touch wets its lower edge afresh
+## (never more than one touch's worth) and may leave a drip hanging.
 func biome_touch() -> void:
-	if biome_react.is_empty():
-		return
 	biome_touches += 1
 	if biome_touches < 2:
 		return
-	coat = minf(minf(float(biome_react["coat_max"]), COAT_CAP), coat + float(biome_react["coat"]) * COAT_K)
-	tint = minf(minf(float(biome_react["tint_max"]), TINT_CAP), tint + float(biome_react["tint_step"]) * COAT_K)
+	if not wet_cfg.is_empty():
+		wet = 1.0
+		if _drip_t < 0.0 and _drip_tex and _rng.randf() < float(wet_cfg.get("drip", 0.6)):
+			_drip_t = 0.0
+	if biome_react.is_empty():
+		return
 	melt = minf(float(biome_react["melt_max"]) * MELT_K, melt + float(biome_react["melt"]) * MELT_K)
 	_apply_material()
 
@@ -295,6 +355,8 @@ func _apply_material() -> void:
 		return
 	_water_mat.set_shader_parameter("coat_amount", coat)
 	_water_mat.set_shader_parameter("tint_amount", tint)
+	_water_mat.set_shader_parameter("rim_amount", wet * float(wet_cfg.get("rim", 0.8)) if not sinking else wet * 0.5)
+	_water_mat.set_shader_parameter("cover_amount", _cover)
 	_water_mat.set_shader_parameter("glow", float(biome_react.get("glow", 0.0)) if not biome_react.is_empty() else 0.0)
 
 
@@ -304,6 +366,10 @@ func on_sink() -> void:
 	_coat_at_sink = coat
 	_tint_at_sink = tint
 	_melt_at_sink = melt
+	_cover = 0.0
+	# A hanging drip lets go as it goes under
+	if _drip_t >= 0.0:
+		_drip_t = DRIP_FORM
 	_d = Vector2.ZERO
 	_dv = Vector2.ZERO
 	_water_mat.set_shader_parameter("active", true)
@@ -318,6 +384,9 @@ func _process(delta: float) -> void:
 	_t += delta
 	# The spin strip turns at the throwable's own speed, and at its own FLY speed in a flight
 	var phase_mul := float(feel["spin"]) * lerpf(1.0, float(feel["fly_spin"]), _fly_k)
+	if sinking:
+		# Ice: it stiffens and stops turning as the frost takes it
+		phase_mul *= 1.0 - float(wet_cfg.get("sink", {}).get("still", 0.0)) * _cover
 	if spin_speed != 0.0:
 		_phase += delta * spin_speed * phase_mul
 	_squash_t = maxf(0.0, _squash_t - delta)
@@ -327,6 +396,7 @@ func _process(delta: float) -> void:
 	_lean_t = maxf(0.0, _lean_t - delta)
 	_perfect_t = maxf(0.0, _perfect_t - delta)
 	_glow = maxf(0.0, _glow - delta * 2.5)
+	_update_wet(delta)
 	# The FLY pose eases in over the lift-off and out over the first hop after the landing
 	_fly_k = move_toward(_fly_k, 1.0 if (flying_long and airborne) else 0.0, delta * (3.0 if flying_long else 2.5))
 	if flying_long:
@@ -612,7 +682,13 @@ func _update_idle() -> void:
 ## forward) the same for all; this adds the drawn motion on top.
 func _update_sink(delta: float) -> void:
 	sink_t += delta
-	var t := sink_t / sink_slow
+	var sk: Dictionary = wet_cfg.get("sink", {})
+	# Pack 31: the map's liquid takes it over at the map's own pace
+	if not sk.is_empty():
+		_cover = clampf(sink_t / float(sk.get("time", 1.2)), 0.0, 1.0)
+	# Syrup holds it at the surface for a moment before it pulls it under
+	var held := float(sk.get("hold", 0.0))
+	var t := maxf(0.0, sink_t - held) / sink_slow
 	if not biome_react.is_empty():
 		# The liquid takes it over while it goes down: red-hot, charred, frozen, melting...
 		var k := clampf(sink_t / 0.9, 0.0, 1.0)
@@ -699,12 +775,138 @@ func _update_sink(delta: float) -> void:
 			depth = _drag_depth(t, 120.0, 0.6)
 			_scale.x = maxf(0.15, absf(cos(t * 11.0)))
 			_glow = 0.5 * absf(sin(t * 11.0))
+	if not sk.is_empty():
+		var still := float(sk.get("still", 0.0)) * _cover
+		sway *= 1.0 - still
+		_rot *= 1.0 - 0.7 * still
+		depth *= float(sk.get("depth", 1.0))
+		if sink_t < held:
+			# Held by the syrup: a small bob at the surface
+			depth = minf(depth, -ry * 0.3) + sin(sink_t * 14.0) * 1.5
+		x0 += float(sk.get("drift", 0.0)) * t
+		x0 += sin(sink_t * 38.0) * float(sk.get("shake", 0.0)) * (1.0 - 0.6 * _cover)
+		if bool(sk.get("string", false)):
+			_string_k = clampf((sink_t - held) / 0.55, 0.0, 1.0)
 	x0 += sin(t * 4.5) * sway * clampf(depth / 40.0, 0.0, 1.0)
 	vis_offset = Vector2(x0, WATER_Y + depth - position.y)
 	# The game also tilts the node along its path: level the drawing in the water
 	_rot -= rotation * clampf(t / 0.15, 0.0, 1.0)
 	# Fade out at the very end
 	_alpha = clampf((SINK_TIME - t) / 0.3, 0.0, 1.0)
+
+
+## Pack 31: the rim dries back in the air, the drip forms, lets go and falls (or floats up in space)
+func _update_wet(delta: float) -> void:
+	if wet_cfg.is_empty():
+		return
+	if not sinking and wet > 0.0:
+		var floor_k := float(wet_cfg.get("dry_to", 0.5)) * (0.6 if flying_long else 1.0)
+		wet = move_toward(wet, minf(wet, floor_k), delta * 0.6)
+	if _water_mat:
+		_apply_material()
+	if _drip_t >= 0.0:
+		_drip_t += delta
+		if _drip_t < DRIP_FORM:
+			_drip_hang(_drip_t / DRIP_FORM)
+		else:
+			_drip_let_go()
+	var up := bool(wet_cfg.get("float_up", false))
+	for i in range(_loose.size() - 1, -1, -1):
+		var e: Array = _loose[i]
+		var spr: Sprite2D = e[0]
+		if not is_instance_valid(spr):
+			_loose.remove_at(i)
+			continue
+		var v: Vector2 = e[1]
+		v.y += (-40.0 if up else 900.0) * delta
+		e[1] = v
+		spr.position += v * delta
+		spr.modulate.a -= delta * (0.9 if up else 1.6)
+		if spr.modulate.a <= 0.0 or (not up and spr.position.y > WATER_Y):
+			spr.queue_free()
+			_loose.remove_at(i)
+	if _string_node:
+		_string_node.queue_redraw()
+
+
+## Where the drawn throwable's lowest point is (world space), roughly: its picture's used height
+func _bottom_point() -> Vector2:
+	var t := tex_side
+	var frac := 0.5
+	if t:
+		frac = _used_size(null).y / float(t.get_height())
+	return drawn_position() + Vector2(0.0, display_size * 0.5 * frac * _scale.y - display_size * 0.025)
+
+
+func _drip_sprite() -> Sprite2D:
+	var spr := Sprite2D.new()
+	spr.texture = _drip_tex
+	spr.hframes = 4
+	spr.centered = false
+	spr.offset = Vector2(-128.0, -6.0)
+	var k := display_size / 512.0
+	spr.scale = Vector2(k, k)
+	spr.z_index = 4
+	return spr
+
+
+func _drip_hang(k: float) -> void:
+	if fx_parent == null:
+		return
+	if _drip_spr == null or not is_instance_valid(_drip_spr):
+		_drip_spr = _drip_sprite()
+		fx_parent.add_child(_drip_spr)
+	_drip_spr.frame = mini(2, int(k * 3.0))
+	_drip_spr.position = _bottom_point()
+	_drip_spr.modulate.a = _alpha
+
+
+func _drip_let_go() -> void:
+	_drip_t = -1.0
+	if _drip_spr and is_instance_valid(_drip_spr):
+		_drip_spr.queue_free()
+	_drip_spr = null
+	if fx_parent == null or _drip_tex == null:
+		return
+	var spr := _drip_sprite()
+	spr.frame = 3
+	# Frame 4's drop sits in the middle of its frame: line it up under where the drip hung
+	spr.offset = Vector2(-128.0, -128.0)
+	spr.position = _bottom_point()
+	fx_parent.add_child(spr)
+	var up := bool(wet_cfg.get("float_up", false))
+	var v := Vector2(_rng.randf_range(-10.0, 10.0), -25.0 if up else 30.0)
+	_loose.append([spr, v])
+
+
+func _clear_drips() -> void:
+	_drip_t = -1.0
+	if _drip_spr and is_instance_valid(_drip_spr):
+		_drip_spr.queue_free()
+	_drip_spr = null
+	for e in _loose:
+		if is_instance_valid(e[0]):
+			(e[0] as Sprite2D).queue_free()
+	_loose.clear()
+	_string_k = 0.0
+
+
+## Candy: a syrup string from the surface down to the sinking throwable; it stretches, thins and
+## snaps (frame 3 of the drip sheet, stretched)
+func _draw_string(node: Node2D) -> void:
+	if _string_k <= 0.0 or _string_k >= 1.0 or _drip_tex == null or not sinking:
+		return
+	var top := Vector2(drawn_position().x, WATER_Y)
+	var bot := drawn_position() + Vector2(0.0, -display_size * 0.15)
+	if bot.y - top.y < 6.0:
+		return
+	var w := display_size * 0.12 * (1.0 - 0.6 * _string_k)
+	var a := 1.0 - smoothstep(0.75, 1.0, _string_k)
+	var xf := node.get_global_transform().affine_inverse()
+	var p0 := xf * top
+	var p1 := xf * bot
+	var region := Rect2(2 * 256 + 128 - 10, 0, 20, 200)
+	node.draw_texture_rect_region(_drip_tex, Rect2(p0.x - w / 2.0, p0.y, w, p1.y - p0.y), region, Color(1, 1, 1, a * 0.9))
 
 
 ## Depth under water with drag: quick at first, then slowing down (exponential ease)
