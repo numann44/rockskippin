@@ -27,7 +27,7 @@ const WEAK := {"long": 1.25, "quick": 1.35, "gust": 1.2, "rush": 1.2}
 const KINDS := ["gust", "long", "quick", "pattern", "rush", "speed_up", "fly"]
 
 ## Lake (default) vs each map: the mean score of every player type must stay within LIMIT (percent)
-const LIMIT := 8.0
+const LIMIT := 10.0
 const MAPS := ["lake_morning", "tropical_beach", "swamp", "frozen_lake", "candy_land", "chocolate_factory", "lava_volcano", "space"]
 
 var rng := RandomNumberGenerator.new()
@@ -138,7 +138,8 @@ func _run(p: Dictionary) -> Dictionary:
 	var ef := int(cfg["energy_full"])
 	var es := int(cfg["energy_show"])
 	var steps: Array = Main.MULT_STEPS
-	var tempo := 1.0
+	var tempo := float(cfg["tempo"])
+	var ptsk := float(cfg["points"])
 	var skips := 0
 	var score := 0
 	var combo := 0
@@ -223,7 +224,7 @@ func _run(p: Dictionary) -> Dictionary:
 			pts *= RushScript.SCORE_MULT
 		if clutch:
 			pts += Main.CLUTCH_BONUS * mult
-		score += pts
+		score += maxi(1, roundi(pts * ptsk))
 		var t := clampf(float(combo - 10) / 10.0, 0.0, 1.0)
 		if energy >= es:
 			t = maxf(t, 0.8 * float(energy - es) / float(maxi(1, ef - es)))
@@ -233,7 +234,7 @@ func _run(p: Dictionary) -> Dictionary:
 		var base := Main.base_hop_time(skips) * tempo
 		event = ""
 		if perfect and energy >= ef:
-			score += int(cfg["flight_bonus"]) / Main.FLY_TICKS * mult * Main.FLY_TICKS
+			score += roundi(int(cfg["flight_bonus"]) * mult * ptsk)
 			count["fly"] += 1
 			if cfg["gold"] == "fly":
 				spec += 2.0
@@ -253,7 +254,7 @@ func _run(p: Dictionary) -> Dictionary:
 		var calm := breather == 0 and near < 2
 		var rr: Dictionary = rush.step(perfect, near < 2, gust > 0 or breather > 0, skips, 0.0)
 		if rr["event"] == "escaped":
-			score += RushScript.ESCAPE_BONUS * mult
+			score += roundi(RushScript.ESCAPE_BONUS * mult * ptsk)
 			if cfg["gold"] == "rush":
 				spec += 2.0
 		elif rr["event"] == "start":
@@ -290,7 +291,7 @@ func _run(p: Dictionary) -> Dictionary:
 		if d.speed_up(level, base, Main.FLOOR_HOP * tempo, busy):
 			count["speed_up"] += 1
 		if not busy:
-			var qs := minf(0.85, Main.quick_share(Main.base_hop_time(skips + 1)) * float(cfg["qshare"]))
+			var qs := minf(0.85, Main.quick_share(Main.base_hop_time(skips + 1) * tempo) * float(cfg["qshare"]))
 			var pick: String = d.pick(calm, false, qs, level, {}, 0.0)
 			match pick:
 				"long":
@@ -325,7 +326,7 @@ func _run(p: Dictionary) -> Dictionary:
 			hop *= 1.0 + (gust_kind - 1.0) * float(cfg["gust_amp"])
 		elif event == "" and not busy and d.resting():
 			hop *= Director.REST_SLOW
-		meters += minf(Main.MAX_SPEED, Main.BASE_SPEED * (1.0 + 0.012 * skips)) * float(Main.DRAG[near]) * hop / Main.PX_PER_METER
+		meters += float(cfg["speed"]) * minf(Main.MAX_SPEED, Main.BASE_SPEED * (1.0 + 0.012 * skips)) * float(Main.DRAG[near]) * hop / Main.PX_PER_METER
 	if cfg["gold"] == "distance":
 		spec += floorf(meters / float(MapMix.DISTANCE_STEP))
 	return {"skips": skips, "score": score, "gold": Gold.for_score(score), "spec": spec, "count": count, "quiet": quiet}

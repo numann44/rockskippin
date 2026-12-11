@@ -41,6 +41,12 @@ const DEFAULT := {
 	"energy_show": 6,
 	"flight_bonus": 50,
 	"breather": 3,
+	## Feel of the skip itself: tempo = every hop's time x this (slower > 1, faster < 1), speed = how far
+	## a hop travels (sliding), points = every skip, flight and RUSH CLEAR pays x this (keeps a map that is
+	## harder in one way fair: a faster map pays more, a slower one less)
+	"tempo": 1.0,
+	"speed": 1.0,
+	"points": 1.0,
 	## Presentation only (timing and distance stay the same): flight duration, hop arc height
 	"flight_time": 2.6,
 	"arc": 1.0,
@@ -53,43 +59,46 @@ const DEFAULT := {
 ## Only what differs from DEFAULT
 const PROFILES := {
 	"lake_morning": {},
-	## The windy map: wind often and long, but each gust softer
+	## The windy map: wind most of the time, long gusts; light, quick-travelling hops
 	"tropical_beach": {
-		"rotation": ["gust", "long", "gust", "quick", "gust", "rush"], "fav": "gust", "share_cap": 0.6,
-		"w": {"gust": 3.0, "pattern": 0.3}, "first_wind": true,
-		"gust_hops": 6, "gust_amp": 0.72, "gold": "wind", "tag": "WINDY",
+		"rotation": ["gust", "long", "gust", "quick", "gust", "gust", "rush"], "fav": "gust", "share_cap": 0.7,
+		"w": {"gust": 4.0, "pattern": 0.0}, "first_wind": true,
+		"gust_hops": 7, "gust_amp": 0.9, "speed": 1.1, "points": 1.1, "gold": "wind", "tag": "WINDY",
 	},
-	## Creature-heavy QUICK map
+	## Creature-heavy QUICK map: QUICK is most of the breaks, low swampy hops
 	"swamp": {
-		"rotation": ["quick", "long", "quick", "gust", "quick", "pattern", "rush"], "fav": "quick", "share_cap": 0.6,
-		"w": {"quick": 2.0, "gust": 0.5}, "qshare": 1.7, "quick_scale": 0.95, "gold": "quick", "tag": "CRITTERS",
+		"rotation": ["quick", "long", "quick", "quick", "gust", "quick", "rush"], "fav": "quick", "share_cap": 0.7,
+		"w": {"quick": 3.0, "gust": 0.4}, "qshare": 2.0, "arc": 0.85, "points": 1.06, "gold": "quick", "tag": "CRITTERS",
 	},
-	## Long glides on the ice
+	## Ice: fast, low, sliding hops and many long glides
 	"frozen_lake": {
-		"rotation": ["long", "long", "gust", "long", "quick", "rush"], "fav": "long", "share_cap": 0.6,
-		"w": {"long": 2.0, "quick": 0.5}, "long_f": 1.8, "gold": "long", "tag": "LONG GLIDES",
+		"rotation": ["long", "long", "gust", "long", "long", "rush"], "fav": "long", "share_cap": 0.7,
+		"w": {"long": 3.0, "quick": 0.3, "pattern": 0.0}, "long_f": 2.0,
+		"tempo": 0.9, "speed": 1.3, "arc": 0.7, "points": 1.27, "gold": "long", "tag": "LONG GLIDES",
 	},
-	## Bouncy: the LONG-normal-QUICK pattern from the start
+	## Bouncy: high springy arcs and the LONG-normal-QUICK pattern from the start
 	"candy_land": {
-		"rotation": ["pattern", "quick", "pattern", "long", "gust", "rush"], "fav": "pattern", "share_cap": 0.55,
-		"w": {"pattern": 3.0}, "pattern_level": 1, "gold": "pattern", "tag": "BOUNCY",
+		"rotation": ["pattern", "quick", "pattern", "long", "pattern", "rush"], "fav": "pattern", "share_cap": 0.7,
+		"w": {"pattern": 4.0}, "pattern_level": 1, "quick_scale": 1.1, "arc": 1.5, "points": 0.95,
+		"gold": "pattern", "tag": "BOUNCY",
 	},
-	## The FLY map: a shorter gauge, more (and slower) flights, each worth a little less
+	## Thick chocolate: a slower, heavier rhythm, flat short hops, and FLY all the time
 	"chocolate_factory": {
-		"energy_full": 10, "energy_show": 5, "flight_bonus": 30, "flight_time": 3.2, "gold": "fly", "tag": "MORE FLY",
+		"energy_full": 8, "energy_show": 4, "flight_bonus": 30, "flight_time": 3.6,
+		"tempo": 1.1, "speed": 0.85, "arc": 0.8, "points": 0.7, "gold": "fly", "tag": "MORE FLY",
 	},
-	## The RUSH map: RUSH early and often, each a little milder
+	## Lava: a faster pace and RUSH early and often
 	"lava_volcano": {
-		"rotation": ["rush", "long", "rush", "quick", "gust", "rush"], "fav": "rush", "share_cap": 0.6,
-		"w": {"rush": 2.0}, "rush_from": 10, "rush_gap": 9, "rush_gap_late": 8, "rush_cost": 1.5, "rush_power": 0.9,
-		"gold": "rush", "tag": "RUSH ZONE",
+		"rotation": ["rush", "long", "rush", "quick", "rush", "gust", "rush"], "fav": "rush", "share_cap": 0.7,
+		"w": {"rush": 3.0, "pattern": 0.0}, "rush_from": 8, "rush_gap": 10, "rush_gap_late": 10, "rush_cost": 1.0,
+		"tempo": 0.92, "speed": 1.1, "points": 1.23, "gold": "rush", "tag": "RUSH ZONE",
 	},
-	## No wind in space: deep LONGs, sharper QUICK and RUSH, floaty arcs and long flights
+	## Space: no wind, slow floaty high hops, deep LONGs, long slow flights
 	"space": {
-		"rotation": ["long", "quick", "long", "pattern", "rush"], "fav": "long", "share_cap": 0.5,
-		"w": {"long": 1.6, "gust": 0.0}, "no_wind": true,
-		"long_f": 1.9, "quick_scale": 1.15, "rush_power": 1.2, "breather": 4,
-		"flight_time": 3.4, "arc": 1.15, "gold": "distance", "tag": "NO WIND",
+		"rotation": ["long", "quick", "long", "pattern", "long", "rush"], "fav": "long", "share_cap": 0.6,
+		"w": {"long": 2.0, "gust": 0.0}, "no_wind": true,
+		"long_f": 2.0, "quick_scale": 1.15, "rush_power": 1.2, "breather": 4,
+		"tempo": 1.18, "speed": 0.9, "arc": 1.4, "flight_time": 4.0, "points": 0.7, "gold": "distance", "tag": "NO WIND",
 	},
 }
 
@@ -99,7 +108,7 @@ const GOLD_LINES := {
 	"quick": {"label": "QUICK", "per": 1},
 	"long": {"label": "LONG", "per": 1},
 	"pattern": {"label": "BOUNCE", "per": 1},
-	"fly": {"label": "FLY", "per": 2},
+	"fly": {"label": "FLY", "per": 1},
 	"rush": {"label": "RUSH CLEAR", "per": 2},
 	"distance": {"label": "DISTANCE", "per": 1},
 }

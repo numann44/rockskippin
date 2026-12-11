@@ -3923,13 +3923,15 @@ func _skip(grade: Grade, leftover: float) -> void:
 		adaptive.step(score + gained, perfect_win)
 	if clutch:
 		gained += CLUTCH_BONUS * mult
+	# A map's points factor (a harder map pays a little more per skip, an easier one less)
+	gained = maxi(1, roundi(float(gained) * float(mix["points"])))
 	var was_best := score > best_score
 	score += gained
 	var at := Vector2(stone.position.x, WATER_Y)
 
 	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
 	# lower and quicker while the stone is heavy
-	hop_time = base_hop_time(skips)
+	hop_time = base_hop_time(skips) * float(mix["tempo"])
 	cur_base_hop = hop_time
 	hop_time *= float(HEAVY_TIME[near_streak])
 	if adaptive_on:
@@ -3945,7 +3947,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if not events_busy and not launch and director.resting():
 		# The rest part of a wave: the rhythm breathes a little slower
 		hop_time *= DirectorScript.REST_SLOW
-	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
+	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips)) * float(mix["speed"])
 	hop_speed *= float(DRAG[near_streak])
 	hop_height = maxf(MIN_HOP_HEIGHT, HEIGHT_K * hop_time * hop_time)
 	if perfect:
@@ -4059,7 +4061,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
 		_event("LONG!" if rhythm_break > 0 else "QUICK!", BREAK_COLOR, PRIO_RHYTHM)
-	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP, events_busy):
+	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP * float(mix["tempo"]), events_busy):
 		# A new wave after a level up: the rhythm comes back from the rest a step faster
 		_event("SPEED UP!", SPEED_UP_COLOR, PRIO_RHYTHM)
 		speed_up_hops = 3
@@ -4160,7 +4162,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			var tw := create_tween()
 			tw.tween_property(rush_tag, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		"escaped":
-			var bonus: int = RushScript.ESCAPE_BONUS * mult
+			var bonus: int = roundi(RushScript.ESCAPE_BONUS * mult * float(mix["points"]))
 			score += bonus
 			rush_clears += 1
 			if String(mix["gold"]) == "rush":
@@ -4208,7 +4210,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 		if adaptive_on:
 			# Hidden: the adaptive system may lean the type toward this player's fair challenges
 			w = adaptive.event_weights()
-		var qs := minf(0.85, quick_share(base_hop_time(skips + 1)) * float(mix["qshare"]))
+		var qs := minf(0.85, quick_share(base_hop_time(skips + 1) * float(mix["tempo"])) * float(mix["qshare"]))
 		var picked := String(director.pick(calm, false, qs, speed_level, w, pressure))
 		if director.introduced != "" and _learning():
 			skill.mark_seen(director.introduced)
@@ -4226,7 +4228,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 				# LONG, a normal skip, then QUICK (LONG again once QUICK no longer fits the tempo)
 				pending_break = 1
 				pattern_armed = true
-				pattern_kind = -1 if quick_share(base_hop_time(skips + 3)) > 0.1 else 1
+				pattern_kind = -1 if quick_share(base_hop_time(skips + 3) * float(mix["tempo"])) > 0.1 else 1
 				_spawn_break_obstacle(pending_break)
 			"gust":
 				_start_gust()
@@ -4302,14 +4304,14 @@ func _place_break_obstacle() -> void:
 	var x := 0.0
 	if pending_break != 0:
 		var n := skips + 1
-		var t := base_hop_time(n)
+		var t := base_hop_time(n) * float(mix["tempo"])
 		if adaptive_on:
 			t *= float(adaptive.levers["speed"])
 		if director.teach:
 			t *= DirectorScript.TEACH_SLOW
 		var base := t
 		t = t * float(mix["long_f"]) if pending_break > 0 else _quick_time(t, base)
-		var speed := minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * n))
+		var speed := minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * n)) * float(mix["speed"])
 		x = hop_to_x + speed * t * 0.5
 	elif rhythm_break != 0:
 		x = (hop_from.x + hop_to_x) * 0.5
@@ -4395,7 +4397,7 @@ func _start_flight(gained: int) -> void:
 	stone.flying_long = true
 	flights += 1
 	fly_ticks_left = FLY_TICKS
-	fly_bonus_left = flight_bonus(speed_level, mult, int(mix["flight_bonus"]))
+	fly_bonus_left = roundi(flight_bonus(speed_level, mult, int(mix["flight_bonus"])) * float(mix["points"]))
 	if String(mix["gold"]) == "fly":
 		map_gold_count += 1
 	energy = 0
