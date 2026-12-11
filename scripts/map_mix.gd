@@ -50,6 +50,16 @@ const DEFAULT := {
 	## Presentation only (timing and distance stay the same): flight duration, hop arc height
 	"flight_time": 2.6,
 	"arc": 1.0,
+	## Presentation only: hop height on a PERFECT / an EARLY or LATE, during a tailwind / headwind
+	## [tail, head], the hop after a LONG glide travels this much further, wind and RUSH streak
+	## strength, the liquid squirt size during a RUSH
+	"perfect_arc": 1.3,
+	"near_arc": 1.0,
+	"gust_arc": [1.0, 1.0],
+	"after_long_speed": 1.0,
+	"gust_vis": 0.75,
+	"rush_vis": 0.9,
+	"rush_squirt": 1.0,
 	## Gold speciality: "" or a key of GOLD_LINES
 	"gold": "",
 	## The WORLDS card line (1-2 words)
@@ -63,23 +73,23 @@ const PROFILES := {
 	"tropical_beach": {
 		"rotation": ["gust", "long", "gust", "quick", "gust", "gust", "rush"], "fav": "gust", "share_cap": 0.7,
 		"w": {"gust": 4.0, "pattern": 0.0}, "first_wind": true,
-		"gust_hops": 7, "gust_amp": 0.9, "speed": 1.1, "points": 1.1, "gold": "wind", "tag": "WINDY",
+		"gust_hops": 7, "gust_amp": 0.9, "speed": 1.1, "gust_arc": [0.7, 1.4], "gust_vis": 1.3, "points": 1.1, "gold": "wind", "tag": "WINDY",
 	},
 	## Creature-heavy QUICK map: QUICK is most of the breaks, low swampy hops
 	"swamp": {
 		"rotation": ["quick", "long", "quick", "quick", "gust", "quick", "rush"], "fav": "quick", "share_cap": 0.7,
-		"w": {"quick": 3.0, "gust": 0.4}, "qshare": 2.0, "arc": 0.85, "points": 1.06, "gold": "quick", "tag": "CRITTERS",
+		"w": {"quick": 3.0, "gust": 0.4}, "qshare": 2.0, "arc": 0.65, "speed": 0.9, "points": 1.06, "gold": "quick", "tag": "CRITTERS",
 	},
 	## Ice: fast, low, sliding hops and many long glides
 	"frozen_lake": {
 		"rotation": ["long", "long", "gust", "long", "long", "rush"], "fav": "long", "share_cap": 0.7,
 		"w": {"long": 3.0, "quick": 0.3, "pattern": 0.0}, "long_f": 2.0,
-		"tempo": 0.9, "speed": 1.3, "arc": 0.7, "points": 1.27, "gold": "long", "tag": "LONG GLIDES",
+		"tempo": 0.9, "speed": 1.3, "arc": 0.7, "after_long_speed": 1.35, "points": 1.27, "gold": "long", "tag": "LONG GLIDES",
 	},
 	## Bouncy: high springy arcs and the LONG-normal-QUICK pattern from the start
 	"candy_land": {
 		"rotation": ["pattern", "quick", "pattern", "long", "pattern", "rush"], "fav": "pattern", "share_cap": 0.7,
-		"w": {"pattern": 4.0}, "pattern_level": 1, "quick_scale": 1.1, "arc": 1.5, "points": 0.95,
+		"w": {"pattern": 4.0}, "pattern_level": 1, "quick_scale": 1.1, "arc": 1.5, "perfect_arc": 1.8, "near_arc": 0.7, "points": 0.95,
 		"gold": "pattern", "tag": "BOUNCY",
 	},
 	## Thick chocolate: a slower, heavier rhythm, flat short hops, and FLY all the time
@@ -91,7 +101,7 @@ const PROFILES := {
 	"lava_volcano": {
 		"rotation": ["rush", "long", "rush", "quick", "rush", "gust", "rush"], "fav": "rush", "share_cap": 0.7,
 		"w": {"rush": 3.0, "pattern": 0.0}, "rush_from": 8, "rush_gap": 10, "rush_gap_late": 10, "rush_cost": 1.0,
-		"tempo": 0.92, "speed": 1.1, "points": 1.23, "gold": "rush", "tag": "RUSH ZONE",
+		"tempo": 0.92, "speed": 1.1, "rush_vis": 1.4, "rush_squirt": 1.7, "points": 1.23, "gold": "rush", "tag": "RUSH ZONE",
 	},
 	## Space: no wind, slow floaty high hops, deep LONGs, long slow flights
 	"space": {

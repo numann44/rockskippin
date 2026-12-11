@@ -3947,6 +3947,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if director.teach:
 		hop_time *= DirectorScript.TEACH_SLOW
 	_update_tension()
+	# (the hop that just landed was a LONG glide: a map may let the next one slide further)
+	var after_long := rhythm_break > 0
 	var rf := _rhythm_events(launch, perfect)
 	if rhythm_break < 0:
 		hop_time = _quick_time(hop_time, cur_base_hop)
@@ -3957,9 +3959,11 @@ func _skip(grade: Grade, leftover: float) -> void:
 		hop_time *= DirectorScript.REST_SLOW
 	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips)) * float(mix["speed"])
 	hop_speed *= float(DRAG[near_streak])
+	if after_long:
+		hop_speed *= float(mix["after_long_speed"])
 	hop_height = maxf(MIN_HOP_HEIGHT, HEIGHT_K * hop_time * hop_time)
-	if perfect:
-		hop_height *= 1.3
+	# A PERFECT bounces higher (how much is the map's: springy on Candy), EARLY/LATE stay flatter
+	hop_height *= float(mix["perfect_arc"]) if perfect else float(mix["near_arc"])
 	hop_height *= float(HEAVY_HEIGHT[near_streak])
 	# Presentation only: a floaty map arcs higher (same timing)
 	hop_height *= float(mix["arc"])
@@ -3983,6 +3987,11 @@ func _skip(grade: Grade, leftover: float) -> void:
 		cur_event = "tailwind" if gust_dir > 0 else "headwind"
 	elif rushing:
 		cur_event = "rush"
+	# Presentation only: on a windy map the wind shapes the hop (tailwind long and flat, headwind short and high)
+	if cur_event == "tailwind":
+		hop_height *= float(mix["gust_arc"][0])
+	elif cur_event == "headwind":
+		hop_height *= float(mix["gust_arc"][1])
 	if launch:
 		# (a map may make the flight slower and longer to watch: same distance, same free landing)
 		var ft := float(mix["flight_time"])
@@ -4718,7 +4727,7 @@ func _update_camera(real_dt: float) -> void:
 	rush_vis = move_toward(rush_vis, 1.0 if (rushing or rush.warn) and state == State.FLYING else 0.0, real_dt * 3.0)
 	if ease_k >= gust_vis * 0.55:
 		# Long flight, or a RUSH: streaks fly past the way the stone travels
-		wind.intensity = maxf(ease_k, rush_vis * 0.9)
+		wind.intensity = maxf(ease_k, rush_vis * float(mix["rush_vis"]))
 		wind.use_rush = rush_vis > 0.01 and ease_k < 0.01
 		wind.direction = 1.0 + rush_vis * 0.8
 		# A RUSH (and its warning hop) streaks right across the stone's path
@@ -4726,7 +4735,7 @@ func _update_camera(real_dt: float) -> void:
 		wind.tint = Color.WHITE.lerp(RUSH_COLOR, rush_vis * (1.0 - ease_k))
 	else:
 		# Gust: tinted streaks blow right across the stone's path
-		wind.intensity = gust_vis * 0.75
+		wind.intensity = gust_vis * float(mix["gust_vis"])
 		wind.direction = -1.6 if gust_dir > 0 else 1.6
 		wind.use_rush = false
 		wind.band_center = (get_viewport().get_canvas_transform() * Vector2(stone.position.x, WATER_Y)).y - 170.0
@@ -4929,9 +4938,12 @@ func _squirt(at: Vector2, side: float, both: bool) -> void:
 	var thick := float(d[0]) < 0.8
 	var g := float(d[2])
 	var rise := 46.0 if thick else 58.0
+	# A map may splash bigger during a RUSH (Lava)
+	var big := float(mix["rush_squirt"]) if rushing else 1.0
+	rise *= big
 	var v := sqrt(2.0 * g * rise)
-	var life := clampf(2.0 * v / g, 0.4, 0.75)
-	var fat := 1.3 if thick else 1.0
+	var life := clampf(2.0 * v / g, 0.4, 0.75 * sqrt(big))
+	var fat := (1.3 if thick else 1.0) * sqrt(big)
 	if up:
 		# Weightless goo: the jet drifts up and slows, nothing falls back
 		g = -30.0
