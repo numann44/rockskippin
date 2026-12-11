@@ -3544,7 +3544,8 @@ func _throw() -> void:
 	if adaptive_debug:
 		print(adaptive.debug_line())
 	ghost.start(thr["id"])
-	album.start_run()
+	# The shared BEST as the run starts: passing it earns one more album find
+	album.start_run(overall_best)
 	progress.start_run(String(theme_cfg["id"]))
 	# Missions count real runs only (test runs leave them alone)
 	if _learning():
@@ -5365,6 +5366,7 @@ func _show_result() -> void:
 		map_best[mid] = maxi(int(map_best.get(mid, 0)), score)
 		map_meters[mid] = maxi(int(map_meters.get(mid, 0)), best_meters)
 		overall_best = maxi(overall_best, best_score)
+		album.end_run(mid, score)
 	best_combo = maxi(best_combo, best_combo_run)
 	# Test runs (demo, autoplay) never touch the player's real record or ghost
 	var test_run := demo or autoplay
