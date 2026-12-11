@@ -43,7 +43,7 @@ func _wait(sec: float) -> void:
 
 func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
-	_check(not bool(ProjectSettings.get_setting("application/config/quit_on_go_back", true)), "Android back does not quit the game")
+	_check(not bool(ProjectSettings.get_setting("application/config/quit_on_go_back", true)), "Android back is handled by the game (engine auto-quit off)")
 
 	var main := await _open("play")
 	main._throw()
@@ -92,17 +92,50 @@ func _run() -> void:
 	main.queue_free()
 	await _frames(5)
 
-	# A fresh start (app swiped away or closed by the OS) always opens like today, never the last screen
-	main = await _open("menu")
-	main._open_album()
-	await _frames(10)
-	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
-	main.queue_free()
-	await _frames(5)
-	main = await _open("title")
-	_check(main.screen == "title", "fresh start after leaving from the album: title as today (got %s)" % main.screen)
-	main.queue_free()
-	await _frames(5)
+	# A fresh start (app swiped away or closed by the OS) after any screen or a run: always the menu.
+	# A new process starts with the script's static screen at "title"; a played save skips TAP TO START.
+	var cf0 := ConfigFile.new()
+	cf0.load(SAVE)
+	cf0.set_value("progress", "first_game_done", true)
+	cf0.save(SAVE)
+	for where in ["album", "missions", "maps", "mastery", "run"]:
+		main = await _open("menu")
+		# Today's missions were already shown, so their once-a-day auto open does not kick in
+		main.missions.mark_auto_opened(main._today())
+		main._save()
+		match where:
+			"album": main._open_album()
+			"missions": main._open_missions()
+			"maps": main._open_maps(0)
+			"mastery": main._open_mastery()
+			"run":
+				main._show_screen("play")
+				main._throw()
+		await _frames(10)
+		main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		main.queue_free()
+		await _frames(5)
+		main = await _open("title")
+		await _frames(5)
+		_check(main.screen == "menu" and main.state == main.State.READY, "fresh start after %s: menu (got %s)" % [where, main.screen])
+		main.queue_free()
+		await _frames(5)
+
+	# Android back on a screen goes back to the menu (on the menu it closes the game, not run here)
+	for where in ["album", "missions", "maps", "mastery"]:
+		main = await _open("menu")
+		match where:
+			"album": main._open_album()
+			"missions": main._open_missions()
+			"maps": main._open_maps(0)
+			"mastery": main._open_mastery()
+		await _frames(10)
+		main.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		await _frames(3)
+		_check(main.screen == "menu", "back on %s: menu (got %s)" % [where, main.screen])
+		main.queue_free()
+		await _frames(5)
 
 	# Gold of a run cut off in the background is paid once at the next fresh start
 	main = await _open("play")
