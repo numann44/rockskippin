@@ -26,7 +26,7 @@ const KINDS := ["gust", "long", "quick", "pattern", "rush", "speed_up", "fly"]
 const BASE := {
 	"rotation": ["long", "quick", "gust", "pattern", "rush"], "fav": "",
 	"w": {}, "rush_from": 20, "rush_gap": 18, "rush_gap_late": 16, "rush_cost": 2.0,
-	"budget": 1.0, "share_cap": 0.4,
+	"budget": 1.0, "share_cap": 0.4, "pattern_level": 3,
 	"gust_hops": 5, "gust_amp": 1.0, "long_f": 1.6, "quick_scale": 1.0, "qshare": 1.0,
 	"rush_power": 1.0, "rush_mult": 2, "escape_bonus": 8,
 	"energy_full": 12, "energy_show": 6, "flight_bonus": 50, "breather": 3,
@@ -43,7 +43,7 @@ var MAPS := {
 	"frozen": {"rotation": ["long", "long", "gust", "long", "quick", "rush"], "fav": "long", "share_cap": 0.6,
 		"long_f": 1.8, "w": {"long": 2.0, "quick": 0.5}, "budget": 1.18, "gold": "long"},
 	"candy": {"rotation": ["pattern", "quick", "pattern", "long", "gust", "rush"], "fav": "pattern", "share_cap": 0.55,
-		"mult_steps": [3, 5, 8], "w": {"pattern": 3.0}, "quick_scale": 1.2, "budget": 1.4, "gold": "combo"},
+		"w": {"pattern": 3.0}, "quick_scale": 1.0, "budget": 1.4, "pattern_level": 1, "gold": "pattern"},
 	"chocolate": {"energy_full": 10, "energy_show": 5, "flight_bonus": 30, "budget": 1.3, "gold": "fly"},
 	"lava": {"rotation": ["rush", "long", "rush", "quick", "gust", "rush"], "fav": "rush", "share_cap": 0.6,
 		"rush_from": 10, "rush_gap": 9, "rush_gap_late": 8, "rush_cost": 1.5, "rush_power": 0.9, "budget": 0.95,
@@ -160,6 +160,7 @@ func _run(p: Dictionary) -> Dictionary:
 	d.rush_cost = float(cfg["rush_cost"])
 	d.budget_mult = float(cfg["budget"])
 	d.share_cap = float(cfg["share_cap"])
+	d.pattern_level = int(cfg["pattern_level"])
 	d.reset()
 	var rush = RushScript.new()
 	rush.rng.seed = rng.randi()
@@ -334,6 +335,8 @@ func _run(p: Dictionary) -> Dictionary:
 				"pattern":
 					pending = 1
 					pattern_armed = true
+					if cfg["gold"] == "pattern":
+						spec += 1.0
 					pattern_kind = -1 if Main.quick_share(Main.base_hop_time(skips + 3)) > 0.1 else 1
 				"gust":
 					gust = int(cfg["gust_hops"]) - 1
