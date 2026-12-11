@@ -33,7 +33,7 @@ const TestGrant := preload("res://scripts/test_grant.gd")
 const AlbumScript := preload("res://scripts/album.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
 const Mastery := preload("res://scripts/mastery.gd")
-const Stars := preload("res://scripts/stars.gd")
+const MapLevels := preload("res://scripts/map_levels.gd")
 const AlbumScreen := preload("res://scripts/album_screen.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
@@ -360,7 +360,7 @@ var break_obstacle: Node2D = null
 var obstacles: Array = []
 ## Creature album: what each obstacle wears and what the player has found (scripts/album.gd)
 var album = AlbumScript.new()
-## Long-term progress: map stars and lifetime counters (scripts/progress.gd)
+## Long-term progress: map levels and lifetime counters (scripts/progress.gd)
 var progress = ProgressScript.new()
 ## Test switch (--no-album): obstacles keep the older per-map list (tests/album_check.gd compares runs)
 var album_off := false
@@ -1666,8 +1666,10 @@ const MAP_PIC := Vector2(640, 760)
 const MAP_CROP_TOP := 380.0
 const MAP_LOCKED_TINT := Color(0.36, 0.32, 0.44)
 const MAP_SWIPE := 110.0
-## The skips bar under a map card's stars
-const MAP_STAR_BAR := Vector2(420, 40)
+## The map level row on a map card: badge, skips bar, flag
+const MAP_STAR_BAR := Vector2(440, 44)
+const MAP_LEVEL_BADGE := 84.0
+const MAP_LEVEL_ROW_W := 84.0 - 14.0 + 440.0 + 30.0
 
 
 ## The map screen: one big card per map in a row the player swipes through. A card shows the map's
@@ -1963,7 +1965,7 @@ func _pulse_unopened() -> void:
 
 ## The one line a screen shows on its first open, in place of its title, then the title comes back
 const SCREEN_HINTS := {
-	"maps": "skip here to earn stars",
+	"maps": "skip far here to level up",
 	"mastery": "PERFECTs evolve your stone",
 }
 
@@ -2241,40 +2243,66 @@ func _map_card(t: Dictionary) -> Control:
 	name_l.position = Vector2(10, 800)
 	name_l.size = Vector2(MAP_CARD_W - 20, 90)
 	card.add_child(name_l)
-	# The map's three stars, and under them a bar of the skips made here toward the next star
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = Vector2(10, 866)
-	row.size = Vector2(MAP_CARD_W - 20, 60)
-	card.add_child(row)
-	var star_icons := []
-	for i in 3:
-		var st := _image(Art.tex("ui_star_empty"))
-		st.custom_minimum_size = Vector2(58, 58)
-		row.add_child(st)
-		star_icons.append(st)
+	# The map's level: a badge with the level, a bar of the best run's skips toward the next
+	# checkpoint ("147 / 150") and a small flag at the bar's end (art pack 29, placeholders until then)
+	var lv_row := Control.new()
+	lv_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv_row.position = Vector2((MAP_CARD_W - MAP_LEVEL_ROW_W) / 2.0, 880)
+	lv_row.size = Vector2(MAP_LEVEL_ROW_W, MAP_LEVEL_BADGE)
+	card.add_child(lv_row)
 	var bar := Control.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.position = Vector2((MAP_CARD_W - MAP_STAR_BAR.x) / 2.0, 934)
+	bar.position = Vector2(MAP_LEVEL_BADGE - 14, (MAP_LEVEL_BADGE - MAP_STAR_BAR.y) / 2.0)
 	bar.size = MAP_STAR_BAR
-	card.add_child(bar)
-	bar.add_child(_bar_piece("missions_bar_back", MAP_STAR_BAR.x))
-	var fill := _bar_piece("missions_bar_fill_gold", MAP_STAR_BAR.x)
+	lv_row.add_child(bar)
+	bar.add_child(_level_bar_piece("map_level_bar_track", "missions_bar_back", MAP_STAR_BAR.x))
+	var fill := _level_bar_piece("map_level_bar_fill", "missions_bar_fill_gold", MAP_STAR_BAR.x)
 	bar.add_child(fill)
 	var count_l := _label(26, Color.WHITE)
 	count_l.size = MAP_STAR_BAR
 	bar.add_child(count_l)
+	var flag := _image(Art.tex("map_level_flag"))
+	flag.size = Vector2(56, 70)
+	flag.position = Vector2(bar.position.x + MAP_STAR_BAR.x - 22, bar.position.y - 44)
+	lv_row.add_child(flag)
+	var badge := _level_badge()
+	lv_row.add_child(badge)
+	card.set_meta("level_row", lv_row)
+	card.set_meta("level_badge", badge)
 	card.set_meta("pic", pic)
 	card.set_meta("lock", lock)
-	card.set_meta("stars_row", row)
-	card.set_meta("stars", star_icons)
 	card.set_meta("bar", bar)
 	card.set_meta("bar_fill", fill)
 	card.set_meta("bar_count", count_l)
 	card.set_meta("name", name_l)
 	return card
+
+
+## The level badge on a map card: its art (map_level_badge) with the level written on it, or a
+## plain gold disc until the art arrives
+func _level_badge() -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.size = Vector2(MAP_LEVEL_BADGE, MAP_LEVEL_BADGE)
+	var tex := Art.tex("map_level_badge")
+	if tex:
+		var pic := _image(tex)
+		pic.size = c.size
+		c.add_child(pic)
+	else:
+		c.draw.connect(func() -> void:
+			c.draw_circle(c.size / 2.0, MAP_LEVEL_BADGE / 2.0, TEXT_DARK)
+			c.draw_circle(c.size / 2.0, MAP_LEVEL_BADGE / 2.0 - 6.0, GOLD))
+	var n := _label(40, Color.WHITE)
+	n.size = c.size
+	c.add_child(n)
+	c.set_meta("num", n)
+	return c
+
+
+## A level bar piece: its own art when it arrives (map_level_bar_*), else the missions bar art
+func _level_bar_piece(id: String, fallback: String, w: float) -> NinePatchRect:
+	return _bar_piece(id if Art.tex(id) != null else fallback, w)
 
 
 ## One piece of the skips bar, in the missions bar art (art pack 28, 720x80, shown at half size):
@@ -2380,24 +2408,23 @@ func _refresh_maps() -> void:
 		lock.scale = Vector2.ONE
 		lock.modulate.a = 1.0
 		var mid := String(maps[i]["id"])
-		# Stars and the skips bar only on maps the player has (a locked card shows its padlock)
-		(card.get_meta("stars_row") as Control).visible = own
-		var have: int = progress.stars_on(mid)
-		var icons: Array = card.get_meta("stars")
-		for k in icons.size():
-			(icons[k] as TextureRect).texture = Art.tex("ui_star_full" if k < have else "ui_star_empty")
+		# The level row only on maps the player has (a locked card shows its padlock). The bar fills
+		# across the current level: from its checkpoint to the next one
+		(card.get_meta("level_row") as Control).visible = own
+		var lv: int = progress.level_on(mid)
+		((card.get_meta("level_badge") as Control).get_meta("num") as Label).text = str(lv)
 		var goal: int = progress.next_goal(mid)
-		var done: int = progress.skips_on(mid)
+		var done: int = progress.best_skips_on(mid)
 		var bar: Control = card.get_meta("bar")
-		bar.visible = own and goal > 0
-		if bar.visible:
-			var frac := clampf(float(done) / float(goal), 0.0, 1.0)
+		if own:
+			var from := MapLevels.checkpoint(mid, lv)
+			var frac := clampf(float(done - from) / float(maxi(1, goal - from)), 0.0, 1.0)
 			var fill: Control = card.get_meta("bar_fill")
 			fill.visible = frac > 0.0
 			# The bar art is shown at half size: its width is set in art pixels (round ends need 52)
 			fill.size.x = 2.0 * maxf(52.0, MAP_STAR_BAR.x * frac)
 			(card.get_meta("bar_count") as Label).text = "%s / %s" % [_thousands(done), _thousands(goal)]
-		# Without the stars line the name sits in the middle of the space under the picture
+		# Without the level line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
 	map_play.visible = own_here
@@ -4091,9 +4118,10 @@ func _skip(grade: Grade, leftover: float) -> void:
 		ghost.pass_by()
 		_pop(best_label, 1.6)
 		_play("perfect", 1.6, -4.0)
-	# This run's skips push the map's total past a star's goal: one free word, like PERFECT
-	if progress.on_skips(skips) > 0:
-		_event("STAR!", GOLD, PRIO_BEST)
+	# The run passes the map's level for the first time: one free word, like PERFECT (once per run)
+	var new_level: int = progress.on_skips(skips)
+	if new_level > 0:
+		_event("LEVEL %d!" % new_level, GOLD, PRIO_BEST)
 		_play("perfect", 1.8, -4.0)
 	_mission_tick()
 
