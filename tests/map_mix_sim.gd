@@ -74,6 +74,10 @@ func _line(m: String, r: Dictionary, b: Dictionary) -> void:
 	print("  %-18s score %6d (%+5.1f%%) med %6d (%+5.1f%%) | skips %5.1f (%+5.1f%%) | gold %5.1f + spec %4.1f = %+5.1f%% | /100 skips:%s | quiet %.0f%%" % [
 		m, r["mean"], _pct(r["mean"], b["mean"]), r["med"], _pct(r["med"], b["med"]), r["skips"], _pct(r["skips"], b["skips"]),
 		r["gold"], r["spec"], _pct(r["gold"] + r["spec"], b["gold"]), per, 100.0 * r["quiet"]])
+	var ev := 0.0
+	for k in ["gust", "long", "quick", "pattern", "rush"]:
+		ev += float(r["count"][k])
+	print("      events/run %.1f | events per 100 skips %.1f | empty skips between events %.1f" % [ev, 100.0 * ev / maxf(1.0, r["skips"]), r["quiet"] * r["skips"] / maxf(1.0, ev)])
 
 
 func _pct(a: float, b: float) -> float:

@@ -62,6 +62,8 @@ const WAVE_FAST := 8
 const SLOW_ABOVE := 0.49
 const MID_ABOVE := 0.41
 ## Calm skips at the start of a wave (the very first wave of a run is longer: FIRST_CALM)
+## (map mix v3: START_BUILD 0.8 -> 1.0, START_PEAK 0.9 -> 1.0, BUDGET_BASE 1.9 -> 2.4, BUDGET_MAX 3.04 -> 3.6,
+## DEAD_MAX 6 -> 5: events a little more often on every map; GAP after an event unchanged)
 ## (0.1.32: a bit more going on: CALM and REST 2 -> 1, START_BUILD 0.7 -> 0.8, BUDGET_BASE 1.7 -> 1.9,
 ## DEAD_MAX 7 -> 6; the calm GAP after every event is unchanged)
 const CALM := 1
@@ -70,20 +72,20 @@ const FIRST_CALM := 3
 const REST := 1
 const REST_SLOW := 1.05
 ## Chance to start an affordable event on a free skip in the build-up / in the peak
-const START_BUILD := 0.8
-const START_PEAK := 0.9
+const START_BUILD := 1.0
+const START_PEAK := 1.0
 ## Budget per wave: BUDGET_BASE + BUDGET_STEP * skips, at most BUDGET_MAX; at most CARRY_MAX left over carries on
-const BUDGET_BASE := 1.9
+const BUDGET_BASE := 2.4
 const BUDGET_STEP := 0.019
 ## (0.1.27: cap 20% lower, 3.8 -> 3.04, reached around skip 70)
-const BUDGET_MAX := 3.04
+const BUDGET_MAX := 3.6
 const CARRY_MAX := 1.5
 ## Calm skips after every event (GAP_PRESSED once the pressure passes PRESSED_AT)
 const GAP := 2
 const GAP_PRESSED := 1
 const PRESSED_AT := 0.5
 ## Longest stretch without any event before a LONG or QUICK is forced (from skip DEAD_FROM)
-const DEAD_MAX := 6
+const DEAD_MAX := 5
 const DEAD_FROM := 6
 ## Events pushed while a FLY gauge fills (see flight_landed())
 const FLY_EVENTS := 2

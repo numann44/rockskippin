@@ -98,7 +98,7 @@ const PROFILES := {
 		"rotation": ["long", "quick", "long", "pattern", "long", "rush"], "fav": "long", "share_cap": 0.6,
 		"w": {"long": 2.0, "gust": 0.0}, "no_wind": true,
 		"long_f": 2.0, "quick_scale": 1.15, "rush_power": 1.2, "breather": 4,
-		"tempo": 1.18, "speed": 0.9, "arc": 1.4, "flight_time": 4.0, "points": 0.7, "gold": "distance", "tag": "NO WIND",
+		"tempo": 1.18, "speed": 0.9, "arc": 1.4, "flight_time": 4.0, "points": 0.72, "gold": "distance", "tag": "NO WIND",
 	},
 }
 
