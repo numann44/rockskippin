@@ -41,6 +41,8 @@ var perfect_run := 0
 var power := 0.15
 var breather := 0
 var rng := RandomNumberGenerator.new()
+## Per-map RUSH strength (scripts/map_mix.gd "rush_power"), 1.0 = default
+var power_scale := 1.0
 
 
 func reset() -> void:
@@ -77,7 +79,7 @@ func pick_power(skips: int, lever: float) -> float:
 	# Early on most RUSHes are mild; later the hard end becomes common
 	var k := lerpf(2.0, 0.6, clampf(float(skips - FIRST) / RAMP_SPAN, 0.0, 1.0))
 	var p := lerpf(POWER_MIN, POWER_MAX, pow(rng.randf(), k))
-	return minf(POWER_MAX + LEVER_POWER, p + LEVER_POWER * clampf(lever, 0.0, 1.0))
+	return minf(POWER_MAX + LEVER_POWER, p + LEVER_POWER * clampf(lever, 0.0, 1.0)) * power_scale
 
 
 ## Call once per landed skip (after it was scored). perfect = the landing grade, calm = the stone is

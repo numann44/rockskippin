@@ -4,7 +4,8 @@ extends Node2D
 ## Tap to throw. Then tap exactly when the stone touches the liquid:
 ##   PERFECT (tight window) -> high skip, combo grows
 ##   EARLY / LATE (wider window, a bit before or after touchdown) -> normal skip, combo resets
-##   far too early (SPLASH!) or no tap in time (SUNK!) -> the stone sinks and the run ends.
+##   no tap in time (SUNK!) or a SECOND tap before the EARLY window on one hop (SPLASH!)
+##   -> the stone sinks and the run ends. The first too-early tap on a hop is forgiven.
 ## Skips get faster as the run goes on, so the rhythm keeps getting harder.
 
 const Themes := preload("res://scripts/themes.gd")
@@ -15,6 +16,7 @@ const CueScript := preload("res://scripts/cue.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const RushScript := preload("res://scripts/rush.gd")
+const MapMix := preload("res://scripts/map_mix.gd")
 const DirectorScript := preload("res://scripts/director.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
 const Obstacles := preload("res://scripts/obstacles.gd")
@@ -78,7 +80,7 @@ const PX_PER_METER := 50.0
 ## Timing windows, in real seconds (slow motion never widens them)
 const NEAR_WINDOW := 0.12
 ## Taps earlier than this before touchdown are ignored (no penalty).
-const EARLY_GUARD := 0.3
+const EARLY_GUARD := 0.2
 
 const FIRST_HOP_TIME := 1.05
 const FIRST_HOP_DIST := 560.0
@@ -339,6 +341,12 @@ var tighten_count := 0
 var frame_usec := 0
 var contact_real := 0.0
 var energy := 0
+## This run's map mix (scripts/map_mix.gd): the map's own mix and flavour of the events, the FLY gauge
+## (e_show / e_full PERFECTs) and its gold speciality (map_gold_count counts it)
+var mix: Dictionary = MapMix.profile("")
+var e_show: int = ENERGY_SHOW
+var e_full: int = ENERGY_FULL
+var map_gold_count := 0
 var flying_long := false
 var breather_left := 0
 var flight_k := 0.0
@@ -419,6 +427,8 @@ var hop_speed := BASE_SPEED
 var in_contact := false
 var contact_t := 0.0
 var pending: Grade = Grade.NONE
+## A too-early tap was forgiven on this hop: a second one dooms the stone
+var early_spent := false
 ## True when the last graded tap came before touchdown (EARLY), false after it (LATE)
 var tap_early := false
 var fail_msg := ""
@@ -2219,6 +2229,32 @@ func _map_card(t: Dictionary) -> Control:
 	lock.position = pic.position + pic.size / 2.0 - lock.size / 2.0
 	lock.rotation = 0.1
 	card.add_child(lock)
+	# What the map is about, in 1-2 words on the picture's lower edge (scripts/map_mix.gd "tag")
+	# with the map's small icon in front of the words once its art is in (art/ui/ui_maptag_<id>.png)
+	var tag_row := HBoxContainer.new()
+	tag_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	tag_row.add_theme_constant_override("separation", 10)
+	tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_row.position = Vector2(pic.position.x, pic.position.y + MAP_PIC.y - 78)
+	tag_row.size = Vector2(MAP_PIC.x, 72)
+	var tag_tex := Art.tex("ui_maptag_" + String(t["id"]))
+	if tag_tex:
+		var tag_icon := TextureRect.new()
+		tag_icon.texture = tag_tex
+		tag_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tag_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		# (the art is cropped to the drawing: keep its shape, a fixed height)
+		var tag_s := tag_tex.get_size()
+		var tag_w := minf(150.0, 76.0 * tag_s.x / maxf(1.0, tag_s.y))
+		tag_icon.custom_minimum_size = Vector2(tag_w, tag_w * tag_s.y / maxf(1.0, tag_s.x))
+		tag_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_row.add_child(tag_icon)
+	var tag_l := _label(38, Color.WHITE)
+	tag_l.text = String(MapMix.profile(String(t["id"]))["tag"])
+	tag_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag_row.add_child(tag_l)
+	card.add_child(tag_row)
+	card.set_meta("tag", tag_l)
 	var name_l := _label(60, TEXT_PANEL, false)
 	name_l.text = String(t["name"])
 	name_l.position = Vector2(10, 800)
@@ -3544,6 +3580,7 @@ func _throw() -> void:
 	hop_t = 0.0
 	in_contact = false
 	pending = Grade.NONE
+	early_spent = false
 	stone.spin_speed = 26.0
 	cur_base_hop = START_HOP
 	cur_event = ""
@@ -3557,6 +3594,14 @@ func _throw() -> void:
 	if teach_test:
 		director.teach = true
 		director.unseen = SkillScript.TEACH_ORDER.duplicate()
+	# The map's own mix of the events (onboarding runs always play the default)
+	mix = MapMix.profile("" if director.teach else String(theme_cfg["id"]))
+	director.apply(mix)
+	rush.power_scale = float(mix["rush_power"])
+	e_show = int(mix["energy_show"])
+	e_full = int(mix["energy_full"])
+	fly_meter.total = e_full - e_show
+	map_gold_count = 0
 	director.reset()
 	skill.begin_run()
 	pattern_breaks = 0
@@ -3649,15 +3694,19 @@ func _on_tap(sub_frame := true) -> void:
 		grade = Grade.PERFECT
 	elif absf(err) <= _near_window():
 		grade = Grade.NEAR
+	if grade == Grade.NONE and err < 0.0 and not early_spent:
+		# The first too-early tap on a hop is forgiven: it does nothing and is not counted
+		early_spent = true
+		return
 	if adaptive_on:
 		adaptive.record_tap(err, 2 if grade == Grade.PERFECT else (1 if grade == Grade.NEAR else 0), cur_base_hop, cur_event, score)
 	_skill_tap(2 if grade == Grade.PERFECT else (1 if grade == Grade.NEAR else 0), err)
 	if grade == Grade.NONE:
-		# Tapped far too early: the stone is doomed and belly-flops when it lands
+		# A second too-early tap on this hop: the stone is doomed (tapping non-stop never pays)
 		pending = Grade.DOOMED
 		fail_msg = "SPLASH!"
-		# Instant feedback that the tap was wasted: the stone wobbles and spins (its colour stays;
-		# a red flush read as a bug on the phone)
+		# Instant feedback that the stone is doomed: it flushes red and wobbles
+		stone.modulate = Color(1.0, 0.62, 0.6)
 		stone.spin_speed = 8.0
 		stone.on_doomed()
 		_play("near", 0.6, -5.0)
@@ -3802,6 +3851,11 @@ static func quick_hop_time(hop: float, base: float) -> float:
 	return maxf(t, minf(QUICK_FLOOR, hop * QUICK_RATIO_MAX))
 
 
+## A QUICK hop's time with this map's QUICK strength
+func _quick_time(hop: float, base: float) -> float:
+	return MapMix.quick_time(hop, quick_hop_time(hop, base), float(mix["quick_scale"]), QUICK_FLOOR)
+
+
 ## Share of rhythm breaks that are QUICK at this tempo (base skip time): half of them while the
 ## rhythm is slow, fading to none once a fair QUICK skip no longer fits
 static func quick_share(base: float) -> float:
@@ -3857,7 +3911,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	else:
 		combo = 0
 		near_streak += 1
-		if energy >= ENERGY_SHOW and not energy_saved:
+		if energy >= e_show and not energy_saved:
 			# The bar's one forgiven slip: it only goes at risk and keeps its charge
 			energy_risk = true
 			energy_saved = true
@@ -3872,7 +3926,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		x5_skips += 1
 	if perfect and clean_start == skips - 1:
 		clean_start = skips
-	var launch := perfect and energy >= ENERGY_FULL
+	var launch := perfect and energy >= e_full
 	speed_level = mini(MAX_LEVEL, 1 + skips / LEVEL_EVERY)
 	# Points grow with the speed level (level 1 is PERFECT 3 / EARLY or LATE 1), and a
 	# PERFECT hit while the window is narrow is worth more
@@ -3880,18 +3934,31 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if rush.active:
 		# Every skip landed inside a RUSH is worth double
 		gained *= RushScript.SCORE_MULT
+	# The map's gold speciality (the hop that just landed)
+	match String(mix["gold"]):
+		"quick":
+			if perfect and rhythm_break < 0:
+				map_gold_count += 1
+		"long":
+			if perfect and rhythm_break > 0:
+				map_gold_count += 1
+		"pattern":
+			if cur_pattern and rhythm_break != 0 and pattern_breaks == 0:
+				map_gold_count += 1
 	_update_window(perfect)
 	if adaptive_on:
 		adaptive.step(score + gained, perfect_win)
 	if clutch:
 		gained += CLUTCH_BONUS * mult
+	# A map's points factor (a harder map pays a little more per skip, an easier one less)
+	gained = maxi(1, roundi(float(gained) * float(mix["points"])))
 	var was_best := score > best_score
 	score += gained
 	var at := Vector2(stone.position.x, WATER_Y)
 
 	# Next hop: shorter every skip (faster rhythm), a bit higher and longer on PERFECT,
 	# lower and quicker while the stone is heavy
-	hop_time = base_hop_time(skips)
+	hop_time = base_hop_time(skips) * float(mix["tempo"])
 	cur_base_hop = hop_time
 	hop_time *= float(HEAVY_TIME[near_streak])
 	if adaptive_on:
@@ -3899,20 +3966,26 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if director.teach:
 		hop_time *= DirectorScript.TEACH_SLOW
 	_update_tension()
+	# (the hop that just landed was a LONG glide: a map may let the next one slide further)
+	var after_long := rhythm_break > 0
 	var rf := _rhythm_events(launch, perfect)
 	if rhythm_break < 0:
-		hop_time = quick_hop_time(hop_time, cur_base_hop)
+		hop_time = _quick_time(hop_time, cur_base_hop)
 	else:
 		hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
 	if not events_busy and not launch and director.resting():
 		# The rest part of a wave: the rhythm breathes a little slower
 		hop_time *= DirectorScript.REST_SLOW
-	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips))
+	hop_speed = minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * skips)) * float(mix["speed"])
 	hop_speed *= float(DRAG[near_streak])
+	if after_long:
+		hop_speed *= float(mix["after_long_speed"])
 	hop_height = maxf(MIN_HOP_HEIGHT, HEIGHT_K * hop_time * hop_time)
-	if perfect:
-		hop_height *= 1.3
+	# A PERFECT bounces higher (how much is the map's: springy on Candy), EARLY/LATE stay flatter
+	hop_height *= float(mix["perfect_arc"]) if perfect else float(mix["near_arc"])
 	hop_height *= float(HEAVY_HEIGHT[near_streak])
+	# Presentation only: a floaty map arcs higher (same timing)
+	hop_height *= float(mix["arc"])
 	# Presentation only: the arc clears the obstacle (high over a LONG one, flat under a QUICK one)
 	if rhythm_break != 0 and is_instance_valid(break_obstacle):
 		var arc := maxf(0.5, float(feel["arc"]))
@@ -3933,13 +4006,20 @@ func _skip(grade: Grade, leftover: float) -> void:
 		cur_event = "tailwind" if gust_dir > 0 else "headwind"
 	elif rushing:
 		cur_event = "rush"
+	# Presentation only: on a windy map the wind shapes the hop (tailwind long and flat, headwind short and high)
+	if cur_event == "tailwind":
+		hop_height *= float(mix["gust_arc"][0])
+	elif cur_event == "headwind":
+		hop_height *= float(mix["gust_arc"][1])
 	if launch:
-		hop_time = FLIGHT_TIME
-		hop_height = FLIGHT_HEIGHT
-		hop_speed *= FLIGHT_SPEED
+		# (a map may make the flight slower and longer to watch: same distance, same free landing)
+		var ft := float(mix["flight_time"])
+		hop_time = ft
+		hop_height = FLIGHT_HEIGHT * float(mix["arc"])
+		hop_speed *= FLIGHT_SPEED * FLIGHT_TIME / ft
 	elif breather_left > 0:
 		# Breather after a flight: a slower rhythm that eases back to normal
-		var k := float(breather_left) / float(BREATHER_HOPS)
+		var k := float(breather_left) / float(int(mix["breather"]))
 		hop_time *= 1.0 + (BREATHER_SLOW - 1.0) * k
 		hop_height *= 1.0 + 0.6 * (BREATHER_SLOW - 1.0) * k
 		breather_left -= 1
@@ -3948,6 +4028,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	_place_break_obstacle()
 	hop_t = clampf(leftover, 0.0, 0.05)
 	pending = Grade.NONE
+	early_spent = false
 	in_contact = false
 	stone.position = at
 	stone.modulate = HEAVY_TINT[near_streak]
@@ -4017,7 +4098,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
 		_event("LONG!" if rhythm_break > 0 else "QUICK!", BREAK_COLOR, PRIO_RHYTHM)
-	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP, events_busy):
+	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP * float(mix["tempo"]), events_busy):
 		# A new wave after a level up: the rhythm comes back from the rest a step faster
 		_event("SPEED UP!", SPEED_UP_COLOR, PRIO_RHYTHM)
 		speed_up_hops = 3
@@ -4072,8 +4153,8 @@ func _skill_tap(grade: int, err: float) -> void:
 func _update_tension() -> void:
 	var from: int = skill.streak_from() if _learning() else 10
 	var t := clampf(float(combo - from) / 10.0, 0.0, 1.0)
-	if energy >= ENERGY_SHOW:
-		t = maxf(t, 0.8 * float(energy - ENERGY_SHOW) / float(ENERGY_FULL - ENERGY_SHOW))
+	if energy >= e_show:
+		t = maxf(t, 0.8 * float(energy - e_show) / float(e_full - e_show))
 	director.tension = t
 	if near_streak == 2:
 		director.relax()
@@ -4118,9 +4199,11 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			var tw := create_tween()
 			tw.tween_property(rush_tag, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		"escaped":
-			var bonus: int = RushScript.ESCAPE_BONUS * mult
+			var bonus: int = roundi(RushScript.ESCAPE_BONUS * mult * float(mix["points"]))
 			score += bonus
 			rush_clears += 1
+			if String(mix["gold"]) == "rush":
+				map_gold_count += 1
 			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, "+%d" % bonus)
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
@@ -4138,7 +4221,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			# A pattern: one normal skip, then its second break (announced one skip ahead as usual)
 			pattern_armed = false
 			pattern_due = skips + 1
-		factor = BREAK_LONG if rhythm_break > 0 else 1.0
+		factor = float(mix["long_f"]) if rhythm_break > 0 else 1.0
 		running = true
 	elif rush.busy():
 		factor = float(r["factor"])
@@ -4164,7 +4247,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 		if adaptive_on:
 			# Hidden: the adaptive system may lean the type toward this player's fair challenges
 			w = adaptive.event_weights()
-		var qs := quick_share(base_hop_time(skips + 1))
+		var qs := minf(0.85, quick_share(base_hop_time(skips + 1) * float(mix["tempo"])) * float(mix["qshare"]))
 		var picked := String(director.pick(calm, false, qs, speed_level, w, pressure))
 		if director.introduced != "" and _learning():
 			skill.mark_seen(director.introduced)
@@ -4182,7 +4265,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 				# LONG, a normal skip, then QUICK (LONG again once QUICK no longer fits the tempo)
 				pending_break = 1
 				pattern_armed = true
-				pattern_kind = -1 if quick_share(base_hop_time(skips + 3)) > 0.1 else 1
+				pattern_kind = -1 if quick_share(base_hop_time(skips + 3) * float(mix["tempo"])) > 0.1 else 1
 				_spawn_break_obstacle(pending_break)
 			"gust":
 				_start_gust()
@@ -4197,10 +4280,15 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 
 ## The time factor of the next gust hop (eases in and out)
 func _gust_step() -> float:
-	var k := float(GUST_RAMP[GUST_HOPS - gust_left])
-	var f := lerpf(1.0, GUST_TAIL if gust_dir > 0 else GUST_HEAD, k)
+	var n := int(mix["gust_hops"])
+	var k := float(MapMix.gust_ramp(n)[n - gust_left])
+	var amp := float(mix["gust_amp"])
+	var f := lerpf(1.0, 1.0 + ((GUST_TAIL if gust_dir > 0 else GUST_HEAD) - 1.0) * amp, k)
 	gust_left -= 1
 	if gust_left == 0:
+		if String(mix["gold"]) == "wind":
+			# Ridden out to its end
+			map_gold_count += 1
 		_end_gust()
 	return f
 
@@ -4253,14 +4341,14 @@ func _place_break_obstacle() -> void:
 	var x := 0.0
 	if pending_break != 0:
 		var n := skips + 1
-		var t := base_hop_time(n)
+		var t := base_hop_time(n) * float(mix["tempo"])
 		if adaptive_on:
 			t *= float(adaptive.levers["speed"])
 		if director.teach:
 			t *= DirectorScript.TEACH_SLOW
 		var base := t
-		t = t * BREAK_LONG if pending_break > 0 else quick_hop_time(t, base)
-		var speed := minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * n))
+		t = t * float(mix["long_f"]) if pending_break > 0 else _quick_time(t, base)
+		var speed := minf(MAX_SPEED, BASE_SPEED * (1.0 + 0.012 * n)) * float(mix["speed"])
 		x = hop_to_x + speed * t * 0.5
 	elif rhythm_break != 0:
 		x = (hop_from.x + hop_to_x) * 0.5
@@ -4318,11 +4406,12 @@ func _start_gust() -> void:
 		# The demo shows both: a headwind first, then a tailwind
 		gust_dir = -1 if demo_gusts % 2 == 0 else 1
 		demo_gusts += 1
-	gust_left = GUST_HOPS
+	gust_left = int(mix["gust_hops"])
 	var tail := gust_dir > 0
 	_play("throw", 0.6 if tail else 0.5, -6.0)
 	gust_root.dir = gust_dir
-	gust_root.left = GUST_HOPS
+	gust_root.total = gust_left
+	gust_root.left = gust_left
 	gust_root.visible = true
 	gust_root.modulate.a = 1.0
 	gust_root.scale = Vector2(0.4, 0.4)
@@ -4345,9 +4434,11 @@ func _start_flight(gained: int) -> void:
 	stone.flying_long = true
 	flights += 1
 	fly_ticks_left = FLY_TICKS
-	fly_bonus_left = flight_bonus(speed_level, mult)
+	fly_bonus_left = roundi(flight_bonus(speed_level, mult, int(mix["flight_bonus"])) * float(mix["points"]))
+	if String(mix["gold"]) == "fly":
+		map_gold_count += 1
 	energy = 0
-	breather_left = BREATHER_HOPS
+	breather_left = int(mix["breather"])
 	flight_fx_t = 0.0
 	stone.spin_speed = 45.0
 	stone.on_liftoff()
@@ -4403,7 +4494,7 @@ func _energy_lost() -> void:
 
 
 func _update_energy(_real_dt: float) -> void:
-	var want := state == State.FLYING and not flying_long and energy >= ENERGY_SHOW
+	var want := state == State.FLYING and not flying_long and energy >= e_show
 	if want and not energy_shown:
 		energy_shown = true
 		fly_meter.visible = true
@@ -4416,7 +4507,7 @@ func _update_energy(_real_dt: float) -> void:
 	if not energy_shown:
 		return
 	# Every pip lit = the next PERFECT launches the flight
-	var filled := clampi(energy - ENERGY_SHOW + 1, 0, ENERGY_FULL - ENERGY_SHOW)
+	var filled := clampi(energy - e_show + 1, 0, e_full - e_show)
 	fly_meter.left = filled
 	fly_meter.risk = energy_risk
 	var ready: bool = filled >= int(fly_meter.total) and not energy_risk
@@ -4453,6 +4544,7 @@ func _sink(msg: String) -> void:
 	ghost.active = false
 	in_contact = false
 	pending = Grade.NONE
+	early_spent = false
 	sink_timer = 1.4
 	sink_vel = Vector2(hop_speed * 0.2, 70.0)
 	stone.position.y = maxf(stone.position.y, WATER_Y)
@@ -4654,7 +4746,7 @@ func _update_camera(real_dt: float) -> void:
 	rush_vis = move_toward(rush_vis, 1.0 if (rushing or rush.warn) and state == State.FLYING else 0.0, real_dt * 3.0)
 	if ease_k >= gust_vis * 0.55:
 		# Long flight, or a RUSH: streaks fly past the way the stone travels
-		wind.intensity = maxf(ease_k, rush_vis * 0.9)
+		wind.intensity = maxf(ease_k, rush_vis * float(mix["rush_vis"]))
 		wind.use_rush = rush_vis > 0.01 and ease_k < 0.01
 		wind.direction = 1.0 + rush_vis * 0.8
 		# A RUSH (and its warning hop) streaks right across the stone's path
@@ -4662,7 +4754,7 @@ func _update_camera(real_dt: float) -> void:
 		wind.tint = Color.WHITE.lerp(RUSH_COLOR, rush_vis * (1.0 - ease_k))
 	else:
 		# Gust: tinted streaks blow right across the stone's path
-		wind.intensity = gust_vis * 0.75
+		wind.intensity = gust_vis * float(mix["gust_vis"])
 		wind.direction = -1.6 if gust_dir > 0 else 1.6
 		wind.use_rush = false
 		wind.band_center = (get_viewport().get_canvas_transform() * Vector2(stone.position.x, WATER_Y)).y - 170.0
@@ -4865,9 +4957,12 @@ func _squirt(at: Vector2, side: float, both: bool) -> void:
 	var thick := float(d[0]) < 0.8
 	var g := float(d[2])
 	var rise := 46.0 if thick else 58.0
+	# A map may splash bigger during a RUSH (Lava)
+	var big := float(mix["rush_squirt"]) if rushing else 1.0
+	rise *= big
 	var v := sqrt(2.0 * g * rise)
-	var life := clampf(2.0 * v / g, 0.4, 0.75)
-	var fat := 1.3 if thick else 1.0
+	var life := clampf(2.0 * v / g, 0.4, 0.75 * sqrt(big))
+	var fat := (1.3 if thick else 1.0) * sqrt(big)
 	if up:
 		# Weightless goo: the jet drifts up and slows, nothing falls back
 		g = -30.0
@@ -5156,8 +5251,8 @@ func _fly_tick(_at: Vector2) -> void:
 
 
 ## Flight bonus for a liftoff at this speed level and multiplier (the level does not change it)
-static func flight_bonus(_level: int, m: int) -> int:
-	return FLIGHT_BONUS * m
+static func flight_bonus(_level: int, m: int, base: int = FLIGHT_BONUS) -> int:
+	return base * m
 
 
 ## Pays the ticks a flight has left at once (it ended before they all came), so the score always
@@ -5397,6 +5492,13 @@ func _show_result() -> void:
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
 	var lines := Gold.breakdown({"score": score, "new_best": new_best and score > 0})
+	# The map's gold speciality (one line, only when it pays)
+	var mcount := map_gold_count
+	if String(mix["gold"]) == "distance":
+		mcount = int(maxf(0.0, stone.position.x - START_POS.x) / PX_PER_METER)
+	var mline := MapMix.gold_line(mix, mcount)
+	if not mline.is_empty():
+		lines.insert(1, mline)
 	# Map stars reached this run (kept only by real runs)
 	lines.append_array(progress.end_run({"map": mid, "throwable": String(thr["id"]), "score": score, "skips": skips,
 		"perfects": perfects, "flights": flights, "rush_clears": rush_clears}, not test_run))
@@ -5651,6 +5753,7 @@ func _reset() -> void:
 	fly_bonus_left = 0
 	in_contact = false
 	pending = Grade.NONE
+	early_spent = false
 	stone.position = START_POS
 	stone.rotation = 0.0
 	stone.scale = Vector2.ONE
