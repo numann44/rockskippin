@@ -1,27 +1,28 @@
 == casual player (sd 34 ms, 4000 runs per map)
-  lake      score    523 ( +0.0%) med    449 ( +0.0%) | skips  51.5 ( +0.0%) | gold  55.4 + spec  0.0 =  +0.0% | /100 skips: gust 3.3 long 3.6 quick 3.3 pattern 1.3 rush 2.9 speed_up 6.6 fly 0.7 | quiet 44%
-  beach     score    553 ( +5.7%) med    481 ( +7.1%) | skips  53.2 ( +3.3%) | gold  58.0 + spec  2.2 =  +8.5% | /100 skips: gust 4.7 long 2.5 quick 2.4 pattern 0.0 rush 3.3 speed_up 6.1 fly 0.7 | quiet 40%
-  swamp     score    503 ( -3.9%) med    425 ( -5.3%) | skips  50.1 ( -2.8%) | gold  53.4 + spec  1.9 =  -0.2% | /100 skips: gust 2.4 long 2.8 quick 6.8 pattern 1.0 rush 3.0 speed_up 5.8 fly 0.6 | quiet 43%
-  frozen    score    545 ( +4.2%) med    461 ( +2.7%) | skips  52.7 ( +2.3%) | gold  56.8 + spec  2.2 =  +6.5% | /100 skips: gust 3.2 long 6.6 quick 2.8 pattern 0.1 rush 3.0 speed_up 5.8 fly 0.7 | quiet 43%
-  candy     score    501 ( -4.2%) med    418 ( -6.9%) | skips  50.0 ( -3.0%) | gold  53.1 + spec  2.0 =  -0.5% | /100 skips: gust 2.7 long 3.1 quick 2.3 pattern 4.0 rush 2.8 speed_up 5.4 fly 0.7 | quiet 40%
-  chocolate score    537 ( +2.7%) med    461 ( +2.7%) | skips  51.5 ( -0.1%) | gold  56.5 + spec  1.4 =  +4.5% | /100 skips: gust 3.6 long 3.8 quick 3.5 pattern 1.1 rush 3.0 speed_up 5.5 fly 1.4 | quiet 40%
-  lava      score    551 ( +5.3%) med    470 ( +4.7%) | skips  50.8 ( -1.4%) | gold  57.6 + spec  2.0 =  +7.6% | /100 skips: gust 2.7 long 3.2 quick 3.1 pattern 0.0 rush 4.6 speed_up 5.8 fly 0.7 | quiet 42%
-  space     score    497 ( -5.0%) med    409 ( -8.9%) | skips  48.7 ( -5.5%) | gold  52.3 + spec  1.4 =  -3.0% | /100 skips: gust 0.0 long 6.9 quick 5.2 pattern 1.4 rush 3.2 speed_up 7.4 fly 0.7 | quiet 46%
+  lake_morning       score    523 ( +0.0%) med    449 ( +0.0%) | skips  51.5 ( +0.0%) | gold  55.4 + spec  0.0 =  +0.0% | /100 skips: gust 3.3 long 3.6 quick 3.3 pattern 1.3 rush 2.9 speed_up 6.6 fly 0.7 | quiet 44%
+  tropical_beach     score    545 ( +4.2%) med    478 ( +6.5%) | skips  53.3 ( +3.5%) | gold  57.4 + spec  2.5 =  +8.1% | /100 skips: gust 5.2 long 2.4 quick 2.2 pattern 0.0 rush 3.1 speed_up 5.7 fly 0.7 | quiet 38%
+  swamp              score    507 ( -3.1%) med    437 ( -2.7%) | skips  50.3 ( -2.4%) | gold  54.1 + spec  1.7 =  +0.7% | /100 skips: gust 2.1 long 3.0 quick 6.5 pattern 0.8 rush 2.9 speed_up 6.4 fly 0.7 | quiet 47%
+  frozen_lake        score    535 ( +2.2%) med    454 ( +1.1%) | skips  51.9 ( +0.8%) | gold  56.1 + spec  2.0 =  +5.0% | /100 skips: gust 2.8 long 6.1 quick 2.9 pattern 0.2 rush 3.0 speed_up 6.4 fly 0.7 | quiet 46%
+  candy_land         score    519 ( -0.8%) med    440 ( -2.0%) | skips  51.3 ( -0.5%) | gold  55.0 + spec  1.8 =  +2.5% | /100 skips: gust 2.1 long 3.3 quick 2.5 pattern 3.5 rush 2.8 speed_up 7.0 fly 0.7 | quiet 45%
+  chocolate_factory  score    533 ( +1.9%) med    466 ( +3.8%) | skips  51.4 ( -0.2%) | gold  56.4 + spec  1.4 =  +4.4% | /100 skips: gust 3.2 long 3.5 quick 3.2 pattern 1.3 rush 2.9 speed_up 6.2 fly 1.4 | quiet 42%
+  lava_volcano       score    551 ( +5.3%) med    470 ( +4.7%) | skips  50.8 ( -1.3%) | gold  57.7 + spec  2.0 =  +7.7% | /100 skips: gust 2.7 long 3.2 quick 3.1 pattern 0.0 rush 4.6 speed_up 5.8 fly 0.7 | quiet 42%
+  space              score    490 ( -6.5%) med    396 (-11.8%) | skips  48.4 ( -6.0%) | gold  51.8 + spec  1.4 =  -3.9% | /100 skips: gust 0.0 long 6.4 quick 4.8 pattern 1.4 rush 3.0 speed_up 7.2 fly 0.7 | quiet 50%
 == average player (sd 28 ms, 4000 runs per map)
-  lake      score   1371 ( +0.0%) med   1096 ( +0.0%) | skips  85.5 ( +0.0%) | gold 112.0 + spec  0.0 =  +0.0% | /100 skips: gust 3.2 long 3.3 quick 2.4 pattern 1.8 rush 3.4 speed_up 5.5 fly 1.4 | quiet 39%
-  beach     score   1380 ( +0.7%) med   1180 ( +7.7%) | skips  86.2 ( +0.8%) | gold 113.6 + spec  3.7 =  +4.7% | /100 skips: gust 4.9 long 2.3 quick 1.7 pattern 0.0 rush 3.6 speed_up 5.1 fly 1.4 | quiet 35%
-  swamp     score   1369 ( -0.1%) med   1091 ( -0.5%) | skips  85.1 ( -0.5%) | gold 111.3 + spec  2.8 =  +1.9% | /100 skips: gust 2.4 long 2.7 quick 5.2 pattern 1.4 rush 3.5 speed_up 5.2 fly 1.3 | quiet 39%
-  frozen    score   1425 ( +4.0%) med   1141 ( +4.1%) | skips  87.4 ( +2.2%) | gold 114.6 + spec  3.9 =  +5.9% | /100 skips: gust 3.1 long 6.3 quick 2.1 pattern 0.2 rush 3.5 speed_up 5.1 fly 1.3 | quiet 40%
-  candy     score   1373 ( +0.2%) med   1076 ( -1.8%) | skips  85.6 ( +0.1%) | gold 111.3 + spec  3.5 =  +2.5% | /100 skips: gust 2.5 long 2.7 quick 1.6 pattern 4.1 rush 3.3 speed_up 4.7 fly 1.3 | quiet 37%
-  chocolate score   1416 ( +3.3%) med   1121 ( +2.3%) | skips  86.9 ( +1.6%) | gold 114.2 + spec  4.0 =  +5.5% | /100 skips: gust 3.4 long 3.4 quick 2.5 pattern 1.6 rush 3.4 speed_up 4.7 fly 2.3 | quiet 35%
-  lava      score   1429 ( +4.2%) med   1156 ( +5.5%) | skips  84.5 ( -1.3%) | gold 115.3 + spec  4.2 =  +6.7% | /100 skips: gust 2.9 long 3.0 quick 2.2 pattern 0.1 rush 5.0 speed_up 5.0 fly 1.4 | quiet 37%
-  space     score   1369 ( -0.1%) med   1086 ( -0.9%) | skips  84.4 ( -1.4%) | gold 110.5 + spec  2.7 =  +1.1% | /100 skips: gust 0.1 long 6.4 quick 3.6 pattern 2.0 rush 3.7 speed_up 6.2 fly 1.3 | quiet 42%
+  lake_morning       score   1371 ( +0.0%) med   1096 ( +0.0%) | skips  85.5 ( +0.0%) | gold 112.0 + spec  0.0 =  +0.0% | /100 skips: gust 3.2 long 3.3 quick 2.4 pattern 1.8 rush 3.4 speed_up 5.5 fly 1.4 | quiet 39%
+  tropical_beach     score   1400 ( +2.1%) med   1180 ( +7.7%) | skips  87.5 ( +2.3%) | gold 114.5 + spec  4.1 =  +5.9% | /100 skips: gust 5.2 long 2.3 quick 1.7 pattern 0.0 rush 3.5 speed_up 4.9 fly 1.3 | quiet 34%
+  swamp              score   1377 ( +0.5%) med   1090 ( -0.5%) | skips  85.2 ( -0.4%) | gold 111.8 + spec  2.6 =  +2.1% | /100 skips: gust 2.3 long 2.7 quick 4.9 pattern 1.2 rush 3.4 speed_up 5.5 fly 1.4 | quiet 41%
+  frozen_lake        score   1434 ( +4.6%) med   1172 ( +6.9%) | skips  87.9 ( +2.8%) | gold 115.6 + spec  3.8 =  +6.6% | /100 skips: gust 2.9 long 6.0 quick 2.1 pattern 0.2 rush 3.5 speed_up 5.5 fly 1.3 | quiet 41%
+  candy_land         score   1399 ( +2.0%) med   1106 ( +0.9%) | skips  86.5 ( +1.1%) | gold 113.0 + spec  3.2 =  +3.8% | /100 skips: gust 2.3 long 2.8 quick 1.6 pattern 3.7 rush 3.3 speed_up 5.7 fly 1.4 | quiet 39%
+  chocolate_factory  score   1403 ( +2.3%) med   1119 ( +2.1%) | skips  86.1 ( +0.7%) | gold 113.7 + spec  4.0 =  +5.1% | /100 skips: gust 3.1 long 3.2 quick 2.3 pattern 1.7 rush 3.4 speed_up 5.1 fly 2.3 | quiet 37%
+  lava_volcano       score   1429 ( +4.2%) med   1157 ( +5.6%) | skips  84.5 ( -1.2%) | gold 115.3 + spec  4.2 =  +6.7% | /100 skips: gust 2.9 long 3.0 quick 2.2 pattern 0.1 rush 5.0 speed_up 5.0 fly 1.4 | quiet 37%
+  space              score   1336 ( -2.5%) med   1044 ( -4.7%) | skips  82.8 ( -3.2%) | gold 108.8 + spec  2.6 =  -0.5% | /100 skips: gust 0.0 long 6.0 quick 3.5 pattern 1.9 rush 3.6 speed_up 6.2 fly 1.4 | quiet 44%
 == good player (sd 22 ms, 4000 runs per map)
-  lake      score   5994 ( +0.0%) med   4125 ( +0.0%) | skips 204.0 ( +0.0%) | gold 315.7 + spec  0.0 =  +0.0% | /100 skips: gust 3.1 long 3.1 quick 1.1 pattern 2.4 rush 3.8 speed_up 2.8 fly 2.3 | quiet 34%
-  beach     score   5600 ( -6.6%) med   3900 ( -5.5%) | skips 195.3 ( -4.3%) | gold 300.4 + spec  8.9 =  -2.0% | /100 skips: gust 5.2 long 2.2 quick 0.9 pattern 0.0 rush 4.0 speed_up 2.5 fly 2.2 | quiet 30%
-  swamp     score   5976 ( -0.3%) med   4094 ( -0.8%) | skips 203.5 ( -0.2%) | gold 314.9 + spec  3.6 =  +0.9% | /100 skips: gust 2.7 long 2.8 quick 2.5 pattern 2.1 rush 4.0 speed_up 2.8 fly 2.3 | quiet 34%
-  frozen    score   5962 ( -0.5%) med   4060 ( -1.6%) | skips 202.9 ( -0.5%) | gold 314.5 + spec 10.6 =  +3.0% | /100 skips: gust 3.1 long 6.2 quick 1.0 pattern 0.3 rush 4.0 speed_up 2.7 fly 2.3 | quiet 36%
-  candy     score   6317 ( +5.4%) med   4272 ( +3.6%) | skips 211.9 ( +3.9%) | gold 328.3 + spec  8.8 =  +6.8% | /100 skips: gust 2.4 long 2.5 quick 0.7 pattern 4.2 rush 3.8 speed_up 2.4 fly 2.3 | quiet 33%
-  chocolate score   6140 ( +2.4%) med   4106 ( -0.5%) | skips 207.8 ( +1.8%) | gold 321.4 + spec 14.7 =  +6.4% | /100 skips: gust 3.2 long 3.2 quick 1.2 pattern 2.3 rush 3.8 speed_up 2.4 fly 3.5 | quiet 30%
-  lava      score   5848 ( -2.4%) med   4009 ( -2.8%) | skips 193.4 ( -5.2%) | gold 310.0 + spec 11.9 =  +2.0% | /100 skips: gust 3.1 long 3.2 quick 1.1 pattern 0.2 rush 5.5 speed_up 2.7 fly 2.2 | quiet 33%
-  space     score   6201 ( +3.4%) med   4325 ( +4.8%) | skips 206.6 ( +1.3%) | gold 323.7 + spec  6.8 =  +4.7% | /100 skips: gust 0.2 long 5.9 quick 1.6 pattern 2.7 rush 4.1 speed_up 3.1 fly 2.3 | quiet 36%
+  lake_morning       score   5994 ( +0.0%) med   4125 ( +0.0%) | skips 204.0 ( +0.0%) | gold 315.7 + spec  0.0 =  +0.0% | /100 skips: gust 3.1 long 3.1 quick 1.1 pattern 2.4 rush 3.8 speed_up 2.8 fly 2.3 | quiet 34%
+  tropical_beach     score   5639 ( -5.9%) med   4032 ( -2.3%) | skips 196.7 ( -3.6%) | gold 302.1 + spec  9.2 =  -1.4% | /100 skips: gust 5.4 long 2.2 quick 0.8 pattern 0.0 rush 4.0 speed_up 2.6 fly 2.2 | quiet 29%
+  swamp              score   6016 ( +0.4%) med   4118 ( -0.2%) | skips 203.6 ( -0.2%) | gold 316.6 + spec  3.4 =  +1.4% | /100 skips: gust 2.6 long 2.8 quick 2.4 pattern 2.1 rush 4.0 speed_up 2.9 fly 2.3 | quiet 35%
+  frozen_lake        score   5871 ( -2.1%) med   4022 ( -2.5%) | skips 200.3 ( -1.8%) | gold 311.0 + spec 10.3 =  +1.8% | /100 skips: gust 3.0 long 6.0 quick 1.0 pattern 0.3 rush 4.0 speed_up 3.0 fly 2.3 | quiet 36%
+  candy_land         score   6299 ( +5.1%) med   4226 ( +2.4%) | skips 210.7 ( +3.3%) | gold 327.6 + spec  8.5 =  +6.5% | /100 skips: gust 2.4 long 2.5 quick 0.7 pattern 4.1 rush 3.8 speed_up 2.8 fly 2.3 | quiet 34%
+  chocolate_factory  score   6070 ( +1.3%) med   4154 ( +0.7%) | skips 205.1 ( +0.6%) | gold 318.5 + spec 14.7 =  +5.5% | /100 skips: gust 3.0 long 3.0 quick 1.0 pattern 2.3 rush 3.8 speed_up 2.5 fly 3.6 | quiet 31%
+  lava_volcano       score   5847 ( -2.5%) med   4009 ( -2.8%) | skips 193.4 ( -5.2%) | gold 309.9 + spec 11.9 =  +1.9% | /100 skips: gust 3.1 long 3.2 quick 1.1 pattern 0.2 rush 5.5 speed_up 2.7 fly 2.2 | quiet 33%
+  space              score   6098 ( +1.7%) med   4194 ( +1.7%) | skips 202.8 ( -0.6%) | gold 319.3 + spec  6.7 =  +3.3% | /100 skips: gust 0.0 long 5.8 quick 1.7 pattern 2.7 rush 4.1 speed_up 3.1 fly 2.3 | quiet 37%
+PASS: every map's mean score within +-8% of the lake
