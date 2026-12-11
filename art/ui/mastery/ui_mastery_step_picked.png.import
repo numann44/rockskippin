@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drignoptgaxnd"
-path="res://.godot/imported/ui_mastery_stop.png-0f5aacf49f4660a9d76468ecb7aa8933.ctex"
+uid="uid://beao3vri2pbrq"
+path="res://.godot/imported/ui_mastery_step_picked.png-108277e451485215e845c4d91d6f2e09.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/mastery/ui_mastery_stop.png"
-dest_files=["res://.godot/imported/ui_mastery_stop.png-0f5aacf49f4660a9d76468ecb7aa8933.ctex"]
+source_file="res://art/ui/mastery/ui_mastery_step_picked.png"
+dest_files=["res://.godot/imported/ui_mastery_step_picked.png-108277e451485215e845c4d91d6f2e09.ctex"]
 
 [params]
 
