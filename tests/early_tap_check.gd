@@ -20,6 +20,12 @@ var spam_max := 8
 
 
 func _initialize() -> void:
+	if not "--autoplay" in OS.get_cmdline_user_args():
+		# Autoplay throws the stone and plays the first skips; without it the run never starts
+		print("FAIL: run with -- --autoplay (see the header)")
+		print("RESULT: FAIL (1)")
+		quit(1)
+		return
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main
@@ -44,6 +50,8 @@ func _ok(c: bool, what: String) -> void:
 
 
 func _process(_delta: float) -> bool:
+	if main == null:
+		return true
 	frames += 1
 	if frames > 8000:
 		_ok(false, "timed out in phase %d" % phase)
