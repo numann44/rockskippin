@@ -1919,7 +1919,6 @@ func _open_missions() -> void:
 const TEACH_LINES := {
 	"LONG!": "wait for it",
 	"QUICK!": "tap sooner",
-	"RUSH": "double points",
 	"FLY": "PERFECTs fill it",
 }
 
@@ -4109,7 +4108,6 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			_play("throw", 1.6, -4.0)
 			rush_tag.left = rush.hops_left()
 			rush_tag.visible = true
-			_teach_chip("RUSH")
 			rush_tag.modulate.a = 1.0
 			rush_tag.scale = Vector2(0.4, 0.4)
 			var tw := create_tween()
