@@ -62,7 +62,7 @@ func _process(_delta: float) -> bool:
 			ms.day = "2026-12-11"
 			ms.auto_opened = "2026-12-11"
 			ms.list = [
-				{"tpl": "g_meters", "target": 450, "thr": "", "map": "", "have": 270, "done": false, "paid": false},
+				{"tpl": "g_meters", "target": 4500, "thr": "", "map": "", "have": 2700, "done": false, "paid": false},
 				{"tpl": "t_perfects", "target": 60, "thr": "obj_pancake", "map": "", "have": 22, "done": false, "paid": false, "hard": true},
 				{"tpl": "m_day_meters", "target": 1900, "thr": "", "map": "frozen_lake", "have": 1900, "done": true, "paid": false},
 			]

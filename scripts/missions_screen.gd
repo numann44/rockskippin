@@ -231,7 +231,7 @@ func _fill_card(i: int) -> void:
 	var frac := clampf(float(m["have"]) / maxf(1.0, float(m["target"])), 0.0, 1.0)
 	if done:
 		frac = 1.0
-	var bar := Rect2(250, 208, 360, 40)
+	var bar := Rect2(250, 208, 320, 40)
 	var back_tex := Art.tex("missions_bar_back")
 	var fill_tex := Art.tex("missions_bar_fill_green" if done else "missions_bar_fill_gold")
 	if back_tex and fill_tex:
@@ -246,10 +246,10 @@ func _fill_card(i: int) -> void:
 	var prog: Label = main._label(34, PANEL_TEXT, false)
 	prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	prog.text = Missions.progress_text(m)
-	prog.position = Vector2(628, 204)
-	prog.size = Vector2(150, 48)
+	prog.position = Vector2(584, 204)
+	prog.size = Vector2(176, 48)
 	holder.add_child(prog)
-	_shrink_to_fit(prog, 150.0)
+	_shrink_to_fit(prog, 176.0)
 	# A finished card's full bar says it all: no numbers next to COLLECT or the tick
 	prog.visible = not done
 
