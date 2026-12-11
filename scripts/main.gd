@@ -1667,7 +1667,7 @@ const MAP_CROP_TOP := 380.0
 const MAP_LOCKED_TINT := Color(0.36, 0.32, 0.44)
 const MAP_SWIPE := 110.0
 ## The map level row on a map card: badge, skips bar, flag
-const MAP_STAR_BAR := Vector2(440, 44)
+const MAP_STAR_BAR := Vector2(440, 40)
 const MAP_LEVEL_BADGE := 84.0
 const MAP_LEVEL_ROW_W := 84.0 - 14.0 + 440.0 + 30.0
 
