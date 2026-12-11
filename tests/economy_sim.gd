@@ -1,5 +1,5 @@
 extends "res://tests/gold_sim.gd"
-## Whole gold economy audit: every source (run gold, album NEW finds and set bonus, map stars by
+## Whole gold economy audit: every source (run gold, album NEW finds and set bonus, map levels by
 ## skips, stone mastery levels, daily missions + all-3 bonus + rank, daily login) against every sink
 ## (throwable and map prices), for one player kind and runs per day, today's rules ("cur") or the
 ## proposed economy ("prop", numbers in the PROP_* constants below). Also counts diamonds (prop).
@@ -9,7 +9,7 @@ extends "res://tests/gold_sim.gd"
 
 const Missions := preload("res://scripts/missions.gd")
 const AlbumScript := preload("res://scripts/album.gd")
-const Stars := preload("res://scripts/stars.gd")
+const MapLevels := preload("res://scripts/map_levels.gd")
 const Mastery := preload("res://scripts/mastery.gd")
 const MARKS := [1, 3, 7, 14, 30, 60, 90, 120, 180, 365]
 
@@ -111,7 +111,7 @@ func _init() -> void:
 	var total_price := 0
 	for t in things:
 		total_price += int(t["price"])
-	var SRC := ["run", "x2", "new_best", "album", "stars", "mastery", "missions", "rank", "login"]
+	var SRC := ["run", "x2", "new_best", "album", "levels", "mastery", "missions", "rank", "login"]
 	var unlock_day := {}
 	for t in things:
 		unlock_day[t["id"]] = []
@@ -119,7 +119,7 @@ func _init() -> void:
 	var src_at := {}
 	for mk in MARKS:
 		src_at[mk] = {}
-		for s in SRC + ["spent", "bank", "owned", "c_album", "c_stars", "masters", "c_rank", "dia"]:
+		for s in SRC + ["spent", "bank", "owned", "c_album", "c_levels", "masters", "c_rank", "dia"]:
 			src_at[mk][s] = []
 	# score bucket -> [n, cur gold, prop gold, skips]
 	var BUCKETS := [0, 100, 250, 500, 1000, 2000, 4000, 8000, 16000]
@@ -139,7 +139,7 @@ func _init() -> void:
 		var map_skips := {}
 		var thr_perf := {}
 		var mastery_paid := {}
-		var stars := {}
+		var levels := {}
 		var met := {"fly": false, "rush": false}
 		var src := {}
 		for s in SRC:
@@ -199,15 +199,13 @@ func _init() -> void:
 					if l["label"] == "SET COMPLETE" and variant == "prop":
 						dia += int(DIA["set"])
 				al.end_run(map, sc)
-				# stars
-				var had := int(stars.get(map, 0))
-				map_skips[map] = int(map_skips.get(map, 0)) + int(r["skips"])
-				var now := Stars.earned(map, int(map_skips[map]))
+				# map levels (from the most skips in one run on the map)
+				var had := int(levels.get(map, 0))
+				map_skips[map] = maxi(int(map_skips.get(map, 0)), int(r["skips"]))
+				var now := MapLevels.level_for(map, int(map_skips[map]))
 				if now > had:
-					src["stars"] += Stars.gold_for(map, had, now)
-					stars[map] = now
-					if now >= 3 and variant == "prop":
-						dia += int(DIA["star3"])
+					src["levels"] += MapLevels.gold_between(had, now)
+					levels[map] = now
 				# mastery
 				thr_perf[thr] = int(thr_perf.get(thr, 0)) + int(r["perfects"])
 				var lv := Mastery.level(int(thr_perf[thr]))
@@ -275,9 +273,9 @@ func _init() -> void:
 						fc += 1
 				src_at[d + 1]["c_album"].append(fc)
 				var stc := 0
-				for k in stars:
-					stc += int(stars[k])
-				src_at[d + 1]["c_stars"].append(stc)
+				for k in levels:
+					stc += int(levels[k])
+				src_at[d + 1]["c_levels"].append(stc)
 				var mc := 0
 				for k in mastery_paid:
 					if int(mastery_paid[k]) >= 5:
@@ -303,7 +301,7 @@ func _init() -> void:
 			var v := _mean(src_at[mk][k])
 			tot += v
 			s += " %s=%d" % [k, roundi(v)]
-		s += " | total=%d spent=%d bank=%d owned=%.1f/19 album=%.0f/272 stars=%.1f/24 masters=%.1f rank=%.1f dia=%d" % [roundi(tot), roundi(_mean(src_at[mk]["spent"])), roundi(_mean(src_at[mk]["bank"])), _mean(src_at[mk]["owned"]), _mean(src_at[mk]["c_album"]), _mean(src_at[mk]["c_stars"]), _mean(src_at[mk]["masters"]), _mean(src_at[mk]["c_rank"]), roundi(_mean(src_at[mk]["dia"]))]
+		s += " | total=%d spent=%d bank=%d owned=%.1f/19 album=%.0f/272 levels=%.1f masters=%.1f rank=%.1f dia=%d" % [roundi(tot), roundi(_mean(src_at[mk]["spent"])), roundi(_mean(src_at[mk]["bank"])), _mean(src_at[mk]["owned"]), _mean(src_at[mk]["c_album"]), _mean(src_at[mk]["c_levels"]), _mean(src_at[mk]["masters"]), _mean(src_at[mk]["c_rank"]), roundi(_mean(src_at[mk]["dia"]))]
 		print(s)
 	scores.sort()
 	print("SCORE p10 %d p25 %d median %d p75 %d p90 %d" % [scores[scores.size() / 10], scores[scores.size() / 4], scores[scores.size() / 2], scores[scores.size() * 3 / 4], scores[scores.size() * 9 / 10]])
