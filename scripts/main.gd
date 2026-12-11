@@ -3652,8 +3652,8 @@ func _on_tap(sub_frame := true) -> void:
 		# Tapped far too early: the stone is doomed and belly-flops when it lands
 		pending = Grade.DOOMED
 		fail_msg = "SPLASH!"
-		# Instant feedback that the tap was wasted: the stone flushes red and wobbles
-		stone.modulate = Color(1.0, 0.62, 0.6)
+		# Instant feedback that the tap was wasted: the stone wobbles and spins (its colour stays;
+		# a red flush read as a bug on the phone)
 		stone.spin_speed = 8.0
 		stone.on_doomed()
 		_play("near", 0.6, -5.0)
