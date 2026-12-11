@@ -187,11 +187,10 @@ const FLIGHT_TIME := 2.6
 const FLIGHT_HEIGHT := 430.0
 const FLIGHT_SPEED := 1.5
 const FLIGHT_ZOOM := 1.1
-## Flight bonus points, times the multiplier, growing a little with the speed level (FLY_LEVEL_GROW
-## more at MAX_LEVEL, see flight_bonus()). The whole bonus is shown once, next to LIFTOFF; the points
-## then tick into the score while the stone is in the air, FLY_TICKS times (no numbers of their own).
+## Flight bonus points, times the multiplier (see flight_bonus()). The whole bonus is shown once, next
+## to LIFTOFF; the points then tick into the score while the stone is in the air, FLY_TICKS times
+## (no numbers of their own).
 const FLIGHT_BONUS := 50
-const FLY_LEVEL_GROW := 0.8
 const FLY_TICKS := 5
 ## Where in the flight (0 = liftoff, 1 = touchdown) the first and the last tick come
 const FLY_TICK_FROM := 0.14
@@ -5156,10 +5155,9 @@ func _fly_tick(_at: Vector2) -> void:
 	_play("click", 1.5 + 0.12 * done, -6.0)
 
 
-## Flight bonus for a liftoff at this speed level and multiplier
-static func flight_bonus(level: int, m: int) -> int:
-	var grow := FLY_LEVEL_GROW * clampf(float(level - 1) / float(MAX_LEVEL - 1), 0.0, 1.0)
-	return roundi(FLIGHT_BONUS * m * (1.0 + grow))
+## Flight bonus for a liftoff at this speed level and multiplier (the level does not change it)
+static func flight_bonus(_level: int, m: int) -> int:
+	return FLIGHT_BONUS * m
 
 
 ## Pays the ticks a flight has left at once (it ended before they all came), so the score always
