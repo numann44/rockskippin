@@ -25,6 +25,10 @@ extends RefCounted
 ## the director pushes events until FLY_EVENTS have come: a free skip past the calm gap then starts one
 ## whatever the wave part, chance or budget, so a FLY is not charged on empty water (normal play only).
 ##
+## Map signature event (sig_share > 0, scripts/signature.gd): that share of the wind/LONG/QUICK picks
+## becomes "sig", the map's own event (same cost, so the event count and difficulty stay); never the
+## first event of a run, never twice in a row, never in onboarding runs or as the dead-stretch net.
+##
 ## Onboarding (teach = true, a new player's first runs, see scripts/skill.gd): the mechanics come one at
 ## a time in the order of `unseen` (LONG, QUICK, wind, SPEED UP, pattern, RUSH), each alone with
 ## TEACH_GAP calm skips before and after it and at least TEACH_SPACE skips between two firsts. Only
@@ -45,7 +49,7 @@ extends RefCounted
 ## the gap after events shrinks, and patterns and RUSH are picked more often. It only ever adds, and
 ## when it drops mid-wave (past the record) its extra budget is taken back at once.
 
-const COST := {"long": 1.0, "quick": 1.0, "gust": 1.0, "pattern": 2.0, "rush": 2.0}
+const COST := {"long": 1.0, "quick": 1.0, "gust": 1.0, "pattern": 2.0, "rush": 2.0, "sig": 1.0}
 ## Base pick weights (LONG and QUICK share BREAK_WEIGHT by the tempo's QUICK share)
 const BREAK_WEIGHT := 2.0
 const GUST_WEIGHT := 0.8
@@ -140,6 +144,8 @@ var skill := {}
 var avoid_first := ""
 ## In-run tension 0..1 (set by the game every skip)
 var tension := 0.0
+## Share of wind/LONG/QUICK picks that become the map's signature event (0 = the map has none)
+var sig_share := 0.0
 
 var wave_pos := 0
 var wave_len := WAVE_SLOW
@@ -502,4 +508,6 @@ func pick(calm: bool, busy: bool, quick_share: float, level: int, w: Dictionary,
 		pick = k
 		if x <= 0.0:
 			break
+	if sig_share > 0.0 and not teach and not dead and events > 0 and last_type != "sig" and pick in ["long", "quick", "gust"] and rng.randf() < sig_share:
+		pick = "sig"
 	return _commit(pick)

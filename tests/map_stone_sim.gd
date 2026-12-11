@@ -2,8 +2,9 @@ extends SceneTree
 ## Map signature events + stone perks: what they do to score, run length and gold.
 ## Plays seeded runs through the real director/RUSH/rhythm rules (same player model as
 ## tests/event_mix_sim.gd) and compares each map event and each stone perk family against today.
-## A map event takes a share (sig_q) of the director's wind/LONG/QUICK picks, so the event count
-## and budget stay as they are; it plays its hop phrase (hop time multipliers) on the next landings.
+## A map event takes a share (Signature.SHARE, --q=) of the director's wind/LONG/QUICK picks (the real
+## director rule), so the event count and budget stay; it plays its hop phrase on the next landings.
+## --only=<map key prefix> runs one map; --hops=a,b,c tries another phrase for it.
 ## Run: godot --headless --path . -s tests/map_stone_sim.gd -- [--runs=3000]
 
 const Main := preload("res://scripts/main.gd")
@@ -11,6 +12,7 @@ const Director := preload("res://scripts/director.gd")
 const RushScript := preload("res://scripts/rush.gd")
 const Skill := preload("res://scripts/skill.gd")
 const Gold := preload("res://scripts/gold.gd")
+const Signature := preload("res://scripts/signature.gd")
 
 const LAPSE := 0.001
 const SPEED_SENS := 0.6
@@ -43,9 +45,11 @@ const PERKS := ["", "wind", "long", "quick", "rush", "fly"]
 
 var rng := RandomNumberGenerator.new()
 var sig: Array = []
-var sig_q := 0.33
+var sig_q := Signature.SHARE
 var perk := ""
 var maps_only := false
+var only := ""
+var try_hops: Array = []
 var coins_after := 0
 const COIN_HOPS := 5
 const COIN_SPACE := 20
@@ -57,6 +61,10 @@ func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--runs="):
 			runs = int(a.get_slice("=", 1))
+		elif a.begins_with("--only="):
+			only = a.get_slice("=", 1)
+		elif a.begins_with("--hops="):
+			try_hops = Array(a.get_slice("=", 1).split(",")).map(func(x): return float(x))
 		elif a == "--maps-only":
 			maps_only = true
 		elif a.begins_with("--q="):
@@ -69,6 +77,10 @@ func _init() -> void:
 		print("  %-18s score mean %6d median %6d | skips mean %5.1f | gold mean %5.1f" % ["TODAY", base["mean"], base["med"], base["skips"], base["gold"]])
 		for m in MAPS:
 			sig = MAPS[m]
+			if only != "" and not String(m).begins_with(only):
+				continue
+			if not try_hops.is_empty():
+				sig = try_hops
 			if sig.is_empty():
 				continue
 			var r := _batch(p, runs)
@@ -127,6 +139,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 	d.rng.seed = rng.randi()
 	d.teach = teach
 	d.unseen = unseen.duplicate()
+	d.sig_share = 0.0 if sig.is_empty() else sig_q
 	d.reset()
 	var rush = RushScript.new()
 	rush.rng.seed = rng.randi()
@@ -308,8 +321,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 				if d.budget < float(Director.COST["rush"]):
 					starved += 1
 			var pick: String = d.pick(calm, false, qs, level, {}, 0.0)
-			if not sig.is_empty() and pick in ["long", "quick", "gust"] and d.events > 1 and rng.randf() < sig_q:
-				pick = "sig"
+			if pick == "sig":
 				sig_left = sig.duplicate()
 				sig_n += 1
 			match pick:

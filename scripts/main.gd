@@ -37,6 +37,8 @@ const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
 const LandmarksScript := preload("res://scripts/landmarks.gd")
+const Signature := preload("res://scripts/signature.gd")
+const SigMarkerScript := preload("res://scripts/sig_marker.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -397,6 +399,15 @@ var cur_pattern := false
 var speed_up_hops := 0
 ## True when the hop in the air is a rhythm event hop or one is announced (set each landing)
 var events_busy := false
+## Map signature event (scripts/signature.gd): this map's event ({} = none), one picked for the NEXT
+## hop, the phrase hop factors still to come, whether the hop in the air is one of them and whether it
+## is the first, and its placeholder swell in the world
+var sig_cfg := {}
+var sig_pending := false
+var sig_left: Array = []
+var sig_hop := false
+var sig_first := false
+var sig_marker: Node2D = null
 ## RUSH tag in the water under the stone (same look as the wind tag)
 var rush_tag: Control
 var rush_vis := 0.0
@@ -3531,6 +3542,8 @@ func _throw() -> void:
 	if teach_test:
 		director.teach = true
 		director.unseen = SkillScript.TEACH_ORDER.duplicate()
+	sig_cfg = Signature.for_map(String(theme_cfg["id"]))
+	director.sig_share = 0.0 if sig_cfg.is_empty() else Signature.SHARE
 	director.reset()
 	skill.begin_run()
 	pattern_breaks = 0
@@ -3870,6 +3883,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 	var rf := _rhythm_events(launch, perfect)
 	if rhythm_break < 0:
 		hop_time = quick_hop_time(hop_time, cur_base_hop)
+	elif sig_hop and rf < 1.0:
+		# A quick hop of the map's event never gets shorter than a QUICK's floor
+		hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_FLOOR))
 	else:
 		hop_time = maxf(hop_time * rf, minf(hop_time, QUICK_MIN))
 	if not events_busy and not launch and director.resting():
@@ -3914,6 +3930,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	hop_from = at
 	hop_to_x = at.x + hop_speed * hop_time
 	_place_break_obstacle()
+	_place_sig_marker()
 	hop_t = clampf(leftover, 0.0, 0.05)
 	pending = Grade.NONE
 	in_contact = false
@@ -3985,6 +4002,8 @@ func _skip(grade: Grade, leftover: float) -> void:
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
 		_event("LONG!" if rhythm_break > 0 else "QUICK!", BREAK_COLOR, PRIO_RHYTHM)
+	if sig_first:
+		_event(String(sig_cfg["word"]), sig_cfg["color"], PRIO_RHYTHM)
 	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP, events_busy):
 		# A new wave after a level up: the rhythm comes back from the rest a step faster
 		_event("SPEED UP!", SPEED_UP_COLOR, PRIO_RHYTHM)
@@ -4052,6 +4071,8 @@ func _update_tension() -> void:
 ## not while the stone is heavy, not on a long flight or the breather after it.
 func _rhythm_events(launch: bool, perfect: bool) -> float:
 	rhythm_break = 0
+	sig_hop = false
+	sig_first = false
 	# Hidden adaptive levers: event pressure for the director, RUSH power
 	var pressure := float(adaptive.levers.get("pressure", 0.0)) if adaptive_on else 0.0
 	var rush_lever := float(adaptive.levers.get("rush", 0.0)) if adaptive_on else 0.0
@@ -4067,6 +4088,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 		pattern_due = 0
 		pattern_armed = false
 		break_obstacle = null
+		_end_sig()
 		events_busy = true
 		director.advance(skips, cur_base_hop, true, pressure)
 		return 1.0
@@ -4099,7 +4121,16 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			_hide_rush_tag()
 	var factor := 1.0
 	var running := false
-	if pending_break != 0:
+	if sig_pending:
+		# The map's own event shown one skip ago starts on this hop
+		sig_pending = false
+		sig_left = (sig_cfg["hops"] as Array).duplicate()
+		sig_first = true
+	if not sig_left.is_empty():
+		factor = float(sig_left.pop_front())
+		sig_hop = true
+		running = true
+	elif pending_break != 0:
 		# The break that was shown one skip ago (its obstacle is on screen now)
 		rhythm_break = pending_break
 		pending_break = 0
@@ -4159,7 +4190,11 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			"rush":
 				# The next hop is the warning hop (orange streaks), then the RUSH
 				rush.request()
-		busy = pending_break != 0 or gust_left > 0 or rush.busy() or factor != 1.0
+			"sig":
+				# The map's own event, decided now for the NEXT hop: its spot shows it one skip ahead
+				sig_pending = true
+				_spawn_sig_marker()
+		busy = pending_break != 0 or gust_left > 0 or rush.busy() or factor != 1.0 or sig_pending
 	events_busy = busy
 	return factor
 
@@ -4244,6 +4279,55 @@ func _place_break_obstacle() -> void:
 	if not break_obstacle.placed:
 		break_obstacle.placed = true
 		break_obstacle.position.x = x
+
+
+## The placeholder swell of the map's event (code-drawn until the map's art arrives), in the map's liquid
+func _spawn_sig_marker() -> void:
+	if is_instance_valid(sig_marker):
+		sig_marker.break_up()
+	var m := SigMarkerScript.new()
+	m.col = sig_cfg.get("color", Color.WHITE)
+	if biome and biome.active and biome.prof.has("squirt_col"):
+		m.col = biome.prof["squirt_col"]
+	m.position = Vector2(stone.position.x + VIEW_W, WATER_Y)
+	world.add_child(m)
+	world.move_child(m, water.get_index() + 1)
+	sig_marker = m
+
+
+## One skip ahead the swell rises on the spot where the event starts; while it runs it rides along
+## to each landing spot; when it is over it flattens out
+func _place_sig_marker() -> void:
+	if not is_instance_valid(sig_marker):
+		return
+	if sig_pending or sig_hop:
+		sig_marker.target_x = hop_to_x
+		if not sig_marker.placed:
+			sig_marker.placed = true
+			sig_marker.position.x = hop_to_x
+		if sig_hop and sig_left.is_empty():
+			# The last hop of the phrase: the swell is let go as it lands
+			var m := sig_marker
+			sig_marker = null
+			get_tree().create_timer(maxf(0.1, hop_time * 0.8)).timeout.connect(_break_marker.bind(m))
+	else:
+		sig_marker.break_up()
+		sig_marker = null
+
+
+func _break_marker(m) -> void:
+	if is_instance_valid(m):
+		m.break_up()
+
+
+## Drops the map's event (a FLY launch, a sink or a new run)
+func _end_sig() -> void:
+	sig_pending = false
+	sig_left = []
+	sig_hop = false
+	if is_instance_valid(sig_marker):
+		sig_marker.break_up()
+	sig_marker = null
 
 
 func _on_obstacle_reacted(o: Node2D) -> void:
@@ -4451,6 +4535,7 @@ func _sink(msg: String) -> void:
 	rhythm_break = 0
 	pending_break = 0
 	break_obstacle = null
+	_end_sig()
 	rushing = false
 	rush.abort()
 	_hide_rush_tag()
@@ -5611,6 +5696,7 @@ func _reset() -> void:
 	pattern_armed = false
 	gust_left = 0
 	gust_dir = 0
+	_end_sig()
 	director.reset()
 	events_busy = false
 	gust_vis = 0.0
