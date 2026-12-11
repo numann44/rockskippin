@@ -522,8 +522,15 @@ func collect(i: int) -> Dictionary:
 	return {"gold": g, "rank_up": up}
 
 
+## The all-3 bonus comes after the 3 missions themselves are collected: offered next to a mission
+## still waiting, its COLLECT read as "collect all" (players thought it paid the other missions again)
 func can_collect_bonus() -> bool:
-	return all_done() and not all_paid
+	if not all_done() or all_paid:
+		return false
+	for m in list:
+		if not bool(m.get("paid", false)):
+			return false
+	return true
 
 
 func collect_bonus() -> int:

@@ -118,15 +118,27 @@ func _init() -> void:
 	ms.start_run("swamp", "stone_classic")
 	_ok(ms.on_stats({"meters": 200}) == 1, "day mission finishes live with the sum")
 	lines = ms.end_run({"meters": 200}, true)
-	_ok(ms.can_collect_bonus() and ms.to_collect() == 3, "bonus collectable with 2 rewards waiting: %d" % ms.to_collect())
-	_ok(ms.collect_bonus() == Missions.ALL_DONE_BONUS and ms.collect_bonus() == 0, "bonus collected once")
+	# The bonus waits until the missions themselves are collected
+	_ok(not ms.can_collect_bonus() and ms.to_collect() == 2, "no bonus while 2 rewards wait: %d" % ms.to_collect())
+	_ok(ms.collect_bonus() == 0 and not ms.all_paid, "bonus not payable early")
 	_ok(ms.history.size() == 3, "history of real runs")
 	# Rewards left uncollected are paid at the next day's refresh
-	var waiting: int = Missions.gold_of(ms.list[1]) + Missions.gold_of(ms.list[2])
+	var waiting: int = Missions.gold_of(ms.list[1]) + Missions.gold_of(ms.list[2]) + Missions.ALL_DONE_BONUS
 	var before_total: int = ms.done_total
 	ms.ensure_day("2027-03-02", ctx)
 	_ok(ms.auto_granted >= waiting and ms.done_total == before_total + 2, "uncollected paid at refresh: %d" % ms.auto_granted)
 	_ok(ms.to_collect() == 0, "new day starts with nothing to collect")
+	# Collected singly, then the bonus: each paid once
+	var cs = Missions.new()
+	cs.list = [{"tpl": "g_meters", "target": 1, "thr": "", "map": "", "have": 1, "done": true, "paid": false},
+		{"tpl": "t_meters", "target": 1, "thr": "stone_classic", "map": "", "have": 1, "done": true, "paid": false},
+		{"tpl": "m_meters", "target": 1, "thr": "", "map": "lake_morning", "have": 1, "done": true, "paid": false}]
+	var sum := 0
+	for k in 3:
+		_ok(not cs.can_collect_bonus(), "bonus hidden before mission %d is collected" % k)
+		sum += int(cs.collect(k)["gold"])
+	_ok(cs.can_collect_bonus() and cs.collect_bonus() == Missions.ALL_DONE_BONUS and cs.collect_bonus() == 0, "bonus after all 3, once")
+	_ok(cs.done_total == 3 and cs.to_collect() == 0, "done_total counts each mission once")
 
 	# Save and load
 	var cf := ConfigFile.new()
