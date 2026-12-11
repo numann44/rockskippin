@@ -3246,9 +3246,7 @@ func _notification(what: int) -> void:
 			# Back in the same process: the run goes on and pays at its game over as usual
 			_clear_run_bank()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			# Android back gesture/button no longer quits the game (quit_on_go_back is off):
-			# in a run it pauses, elsewhere it does nothing
-			_pause_if_running()
+			_on_back()
 	# Quitting: let the profile go so nothing leaks at exit
 	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
@@ -3375,6 +3373,39 @@ func _pause_if_running() -> void:
 		return
 	if not paused or counting:
 		_set_paused(true)
+
+
+## Android back gesture/button (quit_on_go_back is off, so the game decides): a run pauses
+## (never quits by accident), a screen goes back to the menu, and on the menu it closes the game
+## as before. A closed game always starts fresh on the menu.
+func _on_back() -> void:
+	if autoplay or demo:
+		return
+	match state:
+		State.FLYING:
+			_pause_if_running()
+		State.RESULT:
+			if result_settled:
+				_go_home()
+		State.READY:
+			if howto_root.visible:
+				howto_root.visible = false
+				return
+			match screen:
+				"menu", "title":
+					get_tree().quit()
+				"maps":
+					_close_maps()
+				"album":
+					album_root.call("_leave_page")
+					album_root.call("release")
+					album_root.closed.emit()
+				"missions":
+					missions_root.closed.emit()
+				"mastery":
+					mastery_root.closed.emit()
+				"play":
+					_show_screen("menu")
 
 
 ## PLAY on the pause screen: the pause screen goes away and a 3, 2, 1 countdown runs over the
