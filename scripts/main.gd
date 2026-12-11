@@ -2243,7 +2243,10 @@ func _map_card(t: Dictionary) -> Control:
 		tag_icon.texture = tag_tex
 		tag_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tag_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tag_icon.custom_minimum_size = Vector2(72, 72)
+		# (the art is cropped to the drawing: keep its shape, a fixed height)
+		var tag_s := tag_tex.get_size()
+		var tag_w := minf(150.0, 76.0 * tag_s.x / maxf(1.0, tag_s.y))
+		tag_icon.custom_minimum_size = Vector2(tag_w, tag_w * tag_s.y / maxf(1.0, tag_s.x))
 		tag_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag_row.add_child(tag_icon)
 	var tag_l := _label(38, Color.WHITE)
