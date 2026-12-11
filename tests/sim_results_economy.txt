@@ -1,0 +1,241 @@
+== average, 10 runs/day, variant cur, x2 0, 20 players x 365 days, total price 47170
+UNLOCK_DAY(median): classic=1 tropical_beach=1 pebble_small=1 pancake=1 heart=2 swamp=3 cookie=3 frozen_lake=4 pizza_slice=5 heavy=7 candy_land=8 frisbee=10 chocolate_factory=12 rubber_duck_flat=15 lava_volcano=18 space=21 vinyl=26 crystal_shard=31 golden_stone=39
+ALL_UNLOCKED_DAY median 39  p25 34  p75 44
+DAY   1: run=278 x2=0 new_best=175 album=55 stars=0 mastery=46 missions=117 rank=24 login=0 | total=696 spent=525 bank=171 owned=3.9/19 album=11/272 stars=0.0/24 masters=0.0 rank=1.9 dia=0
+DAY   3: run=1513 x2=0 new_best=320 album=163 stars=2 mastery=263 missions=362 rank=80 login=0 | total=2702 spent=2170 bank=532 owned=6.8/19 album=29/272 stars=0.1/24 masters=0.0 rank=3.9 dia=0
+DAY   7: run=4989 x2=0 new_best=410 album=385 stars=68 mastery=806 missions=848 rank=195 login=0 | total=7701 spent=6820 bank=881 owned=10.2/19 album=62/272 stars=2.0/24 masters=0.0 rank=7.5 dia=0
+DAY  14: run=11706 x2=0 new_best=483 album=758 stars=178 mastery=1755 missions=1645 rank=433 login=0 | total=16957 spent=14970 bank=1987 owned=13.5/19 album=111/272 stars=4.8/24 masters=0.2 rank=14.1 dia=0
+DAY  30: run=27207 x2=0 new_best=498 album=1479 stars=398 mastery=3623 missions=3437 rank=1145 login=0 | total=37786 spent=33570 bank=4216 owned=17.4/19 album=186/272 stars=8.1/24 masters=3.2 rank=29.2 dia=0
+DAY  60: run=56058 x2=0 new_best=525 album=2337 stars=825 mastery=5643 missions=6845 rank=3078 login=0 | total=75310 spent=47170 bank=28140 owned=19.0/19 album=215/272 stars=10.3/24 masters=7.6 rank=57.3 dia=0
+DAY  90: run=85188 x2=0 new_best=538 album=2828 stars=1277 mastery=6228 missions=10235 rank=5729 login=0 | total=112021 spent=47170 bank=64851 owned=19.0/19 album=230/272 stars=12.2/24 masters=9.6 rank=85.3 dia=0
+DAY 120: run=114304 x2=0 new_best=553 album=3194 stars=1464 mastery=6560 missions=13587 rank=8524 login=0 | total=148185 spent=47170 bank=101015 owned=19.0/19 album=239/272 stars=13.8/24 masters=10.7 rank=113.2 dia=0
+DAY 180: run=172548 x2=0 new_best=563 album=3770 stars=1774 mastery=6825 missions=20297 rank=14114 login=0 | total=219890 spent=47170 bank=172720 owned=19.0/19 album=251/272 stars=16.4/24 masters=11.7 rank=169.2 dia=0
+DAY 365: run=353106 x2=0 new_best=603 album=5570 stars=2314 mastery=6900 missions=41157 rank=31384 login=0 | total=441033 spent=47170 bank=393863 owned=19.0/19 album=267/272 stars=18.5/24 masters=12.0 rank=341.9 dia=0
+SCORE p10 376 p25 755 median 1290 p75 2051 p90 3094
+BUCKET score>=0: runs 3.7%  skips 10  gold cur 9.8  prop 5.8
+BUCKET score>=100: runs 2.7%  skips 26  gold cur 25.7  prop 22.1
+BUCKET score>=250: runs 7.9%  skips 38  gold cur 40.4  prop 48.0
+BUCKET score>=500: runs 22.5%  skips 58  gold cur 65.2  prop 79.9
+BUCKET score>=1000: runs 37.0%  skips 83  gold cur 97.0  prop 125.3
+BUCKET score>=2000: runs 21.6%  skips 124  gold cur 146.2  prop 191.2
+BUCKET score>=4000: runs 4.5%  skips 186  gold cur 221.9  prop 283.4
+BUCKET score>=8000: runs 0.1%  skips 274  gold cur 333.8  prop 436.8
+== average, 10 runs/day, variant prop, x2 0, 20 players x 365 days, total price 103800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=1 pancake=2 swamp=3 frozen_lake=5 heart=7 cookie=9 pizza_slice=11 candy_land=14 chocolate_factory=18 crystal_shard=23 vinyl=29 rubber_duck_flat=34 frisbee=39 heavy=45 lava_volcano=52 space=61 golden_stone=72
+ALL_UNLOCKED_DAY median 72  p25 63  p75 82
+DAY   1: run=270 x2=0 new_best=175 album=54 stars=0 mastery=49 missions=81 rank=23 login=50 | total=701 spent=475 bank=226 owned=3.4/19 album=10/272 stars=0.0/24 masters=0.0 rank=1.9 dia=24
+DAY   3: run=1723 x2=0 new_best=320 album=158 stars=1 mastery=253 missions=248 rank=71 login=125 | total=2899 spent=1800 bank=1099 owned=5.0/19 album=28/272 stars=0.1/24 masters=0.0 rank=3.9 dia=34
+DAY   7: run=6151 x2=0 new_best=410 album=379 stars=77 mastery=794 missions=588 rank=164 login=375 | total=8938 spent=7450 bank=1488 owned=7.0/19 album=60/272 stars=2.4/24 masters=0.6 rank=7.5 dia=66
+DAY  14: run=14677 x2=0 new_best=483 album=688 stars=131 mastery=1720 missions=1145 rank=328 login=750 | total=19920 spent=17150 bank=2770 owned=9.8/19 album=92/272 stars=3.9/24 masters=1.2 rank=14.1 dia=116
+DAY  30: run=34462 x2=0 new_best=498 album=1302 stars=353 mastery=3349 missions=2415 rank=705 login=1625 | total=44708 spent=41200 bank=3508 owned=13.1/19 album=149/272 stars=6.9/24 masters=3.9 rank=29.2 dia=228
+DAY  60: run=71241 x2=0 new_best=525 album=2247 stars=645 mastery=5820 missions=4831 rank=1408 login=3225 | total=89941 spent=82600 bank=7341 owned=17.5/19 album=199/272 stars=9.8/24 masters=8.9 rank=57.3 dia=459
+DAY  90: run=108604 x2=0 new_best=538 album=3179 stars=1313 mastery=6626 missions=7227 rank=2108 login=4875 | total=134468 spent=101550 bank=32918 owned=18.9/19 album=239/272 stars=13.7/24 masters=11.1 rank=85.3 dia=684
+DAY 120: run=145836 x2=0 new_best=553 album=3682 stars=1814 mastery=6825 missions=9605 rank=2806 login=6425 | total=177546 spent=103800 bank=73746 owned=19.0/19 album=247/272 stars=15.8/24 masters=11.7 rank=113.2 dia=892
+DAY 180: run=220104 x2=0 new_best=563 album=4254 stars=2150 mastery=6875 missions=14361 rank=4204 login=9750 | total=262260 spent=103800 bank=158460 owned=19.0/19 album=256/272 stars=17.7/24 masters=11.9 rank=169.2 dia=1278
+DAY 365: run=450720 x2=0 new_best=603 album=5709 stars=2774 mastery=6900 missions=29141 rank=8521 login=19550 | total=523917 spent=103800 bank=420117 owned=19.0/19 album=268/272 stars=19.8/24 masters=12.0 rank=341.9 dia=2471
+SCORE p10 376 p25 755 median 1290 p75 2051 p90 3094
+BUCKET score>=0: runs 3.7%  skips 10  gold cur 9.8  prop 5.8
+BUCKET score>=100: runs 2.7%  skips 26  gold cur 25.7  prop 22.1
+BUCKET score>=250: runs 7.9%  skips 38  gold cur 40.4  prop 48.0
+BUCKET score>=500: runs 22.5%  skips 58  gold cur 65.2  prop 79.9
+BUCKET score>=1000: runs 37.0%  skips 83  gold cur 97.0  prop 125.3
+BUCKET score>=2000: runs 21.6%  skips 124  gold cur 146.2  prop 191.2
+BUCKET score>=4000: runs 4.5%  skips 186  gold cur 221.9  prop 283.4
+BUCKET score>=8000: runs 0.1%  skips 274  gold cur 333.8  prop 436.8
+== average, 10 runs/day, variant prop, x2 2, 20 players x 365 days, total price 103800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=1 pancake=2 swamp=3 frozen_lake=4 heart=6 cookie=8 pizza_slice=9 candy_land=12 chocolate_factory=16 crystal_shard=21 vinyl=25 rubber_duck_flat=30 frisbee=34 heavy=39 lava_volcano=44 space=53 golden_stone=61
+ALL_UNLOCKED_DAY median 61  p25 54  p75 71
+DAY   1: run=270 x2=87 new_best=175 album=55 stars=0 mastery=46 missions=81 rank=23 login=50 | total=786 spent=550 bank=236 owned=3.5/19 album=11/272 stars=0.0/24 masters=0.0 rank=1.9 dia=24
+DAY   3: run=1723 x2=388 new_best=320 album=163 stars=2 mastery=258 missions=248 rank=71 login=125 | total=3297 spent=1800 bank=1497 owned=5.0/19 album=29/272 stars=0.1/24 masters=0.0 rank=3.9 dia=34
+DAY   7: run=6151 x2=1325 new_best=410 album=384 stars=65 mastery=759 missions=588 rank=164 login=375 | total=10221 spent=8800 bank=1421 owned=7.5/19 album=61/272 stars=1.9/24 masters=0.2 rank=7.5 dia=63
+DAY  14: run=14677 x2=3170 new_best=483 album=701 stars=152 mastery=1708 missions=1145 rank=328 login=750 | total=23112 spent=19800 bank=3312 owned=10.2/19 album=97/272 stars=4.3/24 masters=1.1 rank=14.1 dia=113
+DAY  30: run=34462 x2=7323 new_best=498 album=1344 stars=343 mastery=3386 missions=2415 rank=705 login=1625 | total=52101 spent=48000 bank=4101 owned=13.9/19 album=148/272 stars=6.8/24 masters=3.1 rank=29.2 dia=229
+DAY  60: run=71241 x2=14967 new_best=525 album=2302 stars=659 mastery=5701 missions=4831 rank=1408 login=3225 | total=104858 spent=92050 bank=12808 owned=18.2/19 album=212/272 stars=10.2/24 masters=8.2 rank=57.3 dia=454
+DAY  90: run=108604 x2=22698 new_best=538 album=3073 stars=1197 mastery=6518 missions=7227 rank=2108 login=4875 | total=156836 spent=103800 bank=53036 owned=19.0/19 album=237/272 stars=13.2/24 masters=10.5 rank=85.3 dia=675
+DAY 120: run=145836 x2=30399 new_best=553 album=3474 stars=1667 mastery=6750 missions=9605 rank=2806 login=6425 | total=207516 spent=103800 bank=103716 owned=19.0/19 album=245/272 stars=15.2/24 masters=11.4 rank=113.2 dia=879
+DAY 180: run=220104 x2=46035 new_best=563 album=4092 stars=2034 mastery=6888 missions=14361 rank=4204 login=9750 | total=308030 spent=103800 bank=204230 owned=19.0/19 album=255/272 stars=17.3/24 masters=11.9 rank=169.2 dia=1270
+DAY 365: run=450720 x2=93848 new_best=603 album=5774 stars=2683 mastery=6900 missions=29141 rank=8521 login=19550 | total=617740 spent=103800 bank=513940 owned=19.0/19 album=268/272 stars=19.5/24 masters=12.0 rank=341.9 dia=2470
+SCORE p10 376 p25 755 median 1290 p75 2051 p90 3094
+BUCKET score>=0: runs 3.7%  skips 10  gold cur 9.8  prop 5.8
+BUCKET score>=100: runs 2.7%  skips 26  gold cur 25.7  prop 22.1
+BUCKET score>=250: runs 7.9%  skips 38  gold cur 40.4  prop 48.0
+BUCKET score>=500: runs 22.5%  skips 58  gold cur 65.2  prop 79.9
+BUCKET score>=1000: runs 37.0%  skips 83  gold cur 97.0  prop 125.3
+BUCKET score>=2000: runs 21.6%  skips 124  gold cur 146.2  prop 191.2
+BUCKET score>=4000: runs 4.5%  skips 186  gold cur 221.9  prop 283.4
+BUCKET score>=8000: runs 0.1%  skips 274  gold cur 333.8  prop 436.8
+== beginner, 10 runs/day, variant cur, x2 0, 20 players x 365 days, total price 47170
+UNLOCK_DAY(median): classic=1 tropical_beach=1 pebble_small=2 pancake=3 heart=5 swamp=6 cookie=8 frozen_lake=11 pizza_slice=13 heavy=17 candy_land=20 frisbee=24 chocolate_factory=28 rubber_duck_flat=34 lava_volcano=39 space=47 vinyl=54 crystal_shard=66 golden_stone=80
+ALL_UNLOCKED_DAY median 80  p25 76  p75 85
+DAY   1: run=67 x2=0 new_best=148 album=18 stars=0 mastery=5 missions=56 rank=8 login=0 | total=302 spent=188 bank=114 owned=2.5/19 album=4/272 stars=0.0/24 masters=0.0 rank=1.3 dia=0
+DAY   3: run=229 x2=0 new_best=213 album=52 stars=0 mastery=40 missions=206 rank=48 login=0 | total=787 spent=550 bank=237 owned=3.9/19 album=10/272 stars=0.0/24 masters=0.0 rank=2.8 dia=0
+DAY   7: run=718 x2=0 new_best=278 album=130 stars=0 mastery=118 missions=550 rank=136 login=0 | total=1928 spent=1470 bank=458 owned=5.8/19 album=25/272 stars=0.0/24 masters=0.0 rank=5.7 dia=0
+DAY  14: run=2418 x2=0 new_best=425 album=347 stars=17 mastery=436 missions=1295 rank=358 login=0 | total=5295 spent=4570 bank=725 owned=8.9/19 album=63/272 stars=0.5/24 masters=0.0 rank=12.2 dia=0
+DAY  30: run=8084 x2=0 new_best=525 album=761 stars=155 mastery=1386 missions=3061 rank=1022 login=0 | total=14995 spent=13370 bank=1625 owned=13.0/19 album=119/272 stars=4.2/24 masters=0.0 rank=26.9 dia=0
+DAY  60: run=20079 x2=0 new_best=590 album=1459 stars=362 mastery=3024 missions=6299 rank=2826 login=0 | total=34640 spent=30820 bank=3820 owned=17.1/19 album=195/272 stars=8.0/24 masters=1.8 rank=54.2 dia=0
+DAY  90: run=32124 x2=0 new_best=618 album=1812 stars=540 mastery=4591 missions=9639 rank=5379 login=0 | total=54702 spent=45670 bank=9032 owned=18.9/19 album=210/272 stars=9.1/24 masters=4.5 rank=81.8 dia=0
+DAY 120: run=44293 x2=0 new_best=633 album=2061 stars=745 mastery=5343 missions=12961 rank=8164 login=0 | total=74199 spent=47170 bank=27029 owned=19.0/19 album=218/272 stars=9.6/24 masters=6.5 rank=109.7 dia=0
+DAY 180: run=68518 x2=0 new_best=648 album=2575 stars=1183 mastery=6093 missions=19521 rank=13664 login=0 | total=112201 spent=47170 bank=65031 owned=19.0/19 album=231/272 stars=11.4/24 masters=8.9 rank=164.7 dia=0
+DAY 365: run=143778 x2=0 new_best=680 album=3298 stars=1820 mastery=6850 missions=40081 rank=30724 login=0 | total=227231 spent=47170 bank=180061 owned=19.0/19 album=248/272 stars=16.9/24 masters=11.8 rank=335.2 dia=0
+SCORE p10 41 p25 103 median 291 p75 548 p90 858
+BUCKET score>=0: runs 24.5%  skips 13  gold cur 10.5  prop 6.2
+BUCKET score>=100: runs 20.1%  skips 30  gold cur 26.1  prop 21.6
+BUCKET score>=250: runs 26.7%  skips 45  gold cur 42.4  prop 45.4
+BUCKET score>=500: runs 22.2%  skips 62  gold cur 63.0  prop 75.3
+BUCKET score>=1000: runs 6.1%  skips 87  gold cur 92.0  prop 115.1
+BUCKET score>=2000: runs 0.5%  skips 126  gold cur 137.8  prop 178.5
+BUCKET score>=4000: runs 0.0%  skips 172  gold cur 201.6  prop 265.2
+== beginner, 10 runs/day, variant prop, x2 0, 20 players x 365 days, total price 103800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=2 pancake=4 swamp=7 frozen_lake=13 heart=18 cookie=24 pizza_slice=29 candy_land=35 chocolate_factory=46 crystal_shard=59 vinyl=70 rubber_duck_flat=82 frisbee=95 heavy=108 lava_volcano=124 space=148 golden_stone=173
+ALL_UNLOCKED_DAY median 173  p25 159  p75 185
+DAY   1: run=42 x2=0 new_best=148 album=17 stars=0 mastery=4 missions=44 rank=8 login=50 | total=311 spent=218 bank=94 owned=2.5/19 album=3/272 stars=0.0/24 masters=0.0 rank=1.3 dia=23
+DAY   3: run=148 x2=0 new_best=213 album=52 stars=0 mastery=43 missions=162 rank=44 login=125 | total=785 spent=525 bank=260 owned=3.5/19 album=10/272 stars=0.0/24 masters=0.0 rank=2.8 dia=30
+DAY   7: run=510 x2=0 new_best=278 album=128 stars=0 mastery=114 missions=428 rank=118 login=375 | total=1951 spent=1550 bank=401 owned=4.8/19 album=25/272 stars=0.0/24 masters=0.0 rank=5.7 dia=55
+DAY  14: run=2112 x2=0 new_best=425 album=330 stars=33 mastery=421 missions=971 rank=279 login=750 | total=5320 spent=3925 bank=1395 owned=5.8/19 album=60/272 stars=0.9/24 masters=0.0 rank=12.2 dia=94
+DAY  30: run=8066 x2=0 new_best=525 album=661 stars=121 mastery=1343 missions=2231 rank=648 login=1625 | total=15218 spent=13600 bank=1618 owned=9.0/19 album=93/272 stars=3.5/24 masters=0.3 rank=26.9 dia=191
+DAY  60: run=21024 x2=0 new_best=590 album=1241 stars=313 mastery=2644 missions=4547 rank=1330 login=3225 | total=34913 spent=30800 bank=4113 owned=11.8/19 album=153/272 stars=6.8/24 masters=2.5 rank=54.2 dia=380
+DAY  90: run=34059 x2=0 new_best=618 album=1557 stars=482 mastery=4258 missions=6923 rank=2020 login=4875 | total=54790 spent=51700 bank=3090 owned=14.3/19 album=167/272 stars=8.0/24 masters=5.7 rank=81.8 dia=579
+DAY 120: run=47295 x2=0 new_best=633 album=1890 stars=712 mastery=5531 missions=9293 rank=2716 login=6425 | total=74493 spent=71350 bank=3143 owned=16.5/19 album=186/272 stars=9.3/24 masters=8.3 rank=109.7 dia=783
+DAY 180: run=73639 x2=0 new_best=648 album=2612 stars=1403 mastery=6541 missions=13977 rank=4091 login=9750 | total=112660 spent=97150 bank=15510 owned=18.6/19 album=235/272 stars=13.7/24 masters=11.2 rank=164.7 dia=1162
+DAY 365: run=155397 x2=0 new_best=680 album=3714 stars=2208 mastery=6900 missions=28635 rank=8356 login=19550 | total=225440 spent=103800 bank=121640 owned=19.0/19 album=252/272 stars=18.0/24 masters=12.0 rank=335.2 dia=2325
+SCORE p10 41 p25 103 median 291 p75 548 p90 858
+BUCKET score>=0: runs 24.5%  skips 13  gold cur 10.5  prop 6.2
+BUCKET score>=100: runs 20.1%  skips 30  gold cur 26.1  prop 21.6
+BUCKET score>=250: runs 26.7%  skips 45  gold cur 42.4  prop 45.4
+BUCKET score>=500: runs 22.2%  skips 62  gold cur 63.0  prop 75.3
+BUCKET score>=1000: runs 6.1%  skips 87  gold cur 92.0  prop 115.1
+BUCKET score>=2000: runs 0.5%  skips 126  gold cur 137.8  prop 178.5
+BUCKET score>=4000: runs 0.0%  skips 172  gold cur 201.6  prop 265.2
+== beginner, 10 runs/day, variant prop, x2 2, 20 players x 365 days, total price 103800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=2 pancake=3 swamp=6 frozen_lake=12 heart=16 cookie=21 pizza_slice=26 candy_land=32 chocolate_factory=40 crystal_shard=51 vinyl=61 rubber_duck_flat=72 frisbee=82 heavy=93 lava_volcano=106 space=126 golden_stone=147
+ALL_UNLOCKED_DAY median 147  p25 136  p75 157
+DAY   1: run=42 x2=8 new_best=148 album=17 stars=0 mastery=4 missions=44 rank=8 login=50 | total=319 spent=218 bank=101 owned=2.5/19 album=3/272 stars=0.0/24 masters=0.0 rank=1.3 dia=23
+DAY   3: run=148 x2=27 new_best=213 album=52 stars=0 mastery=41 missions=162 rank=44 login=125 | total=811 spent=575 bank=236 owned=3.5/19 album=10/272 stars=0.0/24 masters=0.0 rank=2.8 dia=30
+DAY   7: run=510 x2=154 new_best=278 album=131 stars=0 mastery=114 missions=428 rank=118 login=375 | total=2108 spent=1550 bank=558 owned=4.8/19 album=26/272 stars=0.0/24 masters=0.0 rank=5.7 dia=55
+DAY  14: run=2112 x2=719 new_best=425 album=341 stars=34 mastery=424 missions=971 rank=279 login=750 | total=6054 spent=4600 bank=1454 owned=6.1/19 album=62/272 stars=0.9/24 masters=0.0 rank=12.2 dia=94
+DAY  30: run=8066 x2=2386 new_best=525 album=688 stars=115 mastery=1286 missions=2231 rank=648 login=1625 | total=17569 spent=15175 bank=2394 owned=9.4/19 album=96/272 stars=3.5/24 masters=0.1 rank=26.9 dia=190
+DAY  60: run=21024 x2=5876 new_best=590 album=1269 stars=326 mastery=2816 missions=4547 rank=1330 login=3225 | total=41004 spent=38000 bank=3004 owned=12.7/19 album=155/272 stars=6.8/24 masters=2.5 rank=54.2 dia=380
+DAY  90: run=34059 x2=9386 new_best=618 album=1619 stars=464 mastery=4434 missions=6923 rank=2020 login=4875 | total=64397 spent=60400 bank=3997 owned=15.4/19 album=170/272 stars=8.1/24 masters=5.2 rank=81.8 dia=579
+DAY 120: run=47295 x2=13010 new_best=633 album=2019 stars=595 mastery=5430 missions=9293 rank=2716 login=6425 | total=87415 spent=80800 bank=6615 owned=17.4/19 album=202/272 stars=9.3/24 masters=7.4 rank=109.7 dia=776
+DAY 180: run=73639 x2=20036 new_best=648 album=2719 stars=1204 mastery=6643 missions=13977 rank=4091 login=9750 | total=132704 spent=102300 bank=30404 owned=18.9/19 album=239/272 stars=13.1/24 masters=11.1 rank=164.7 dia=1164
+DAY 365: run=155397 x2=41747 new_best=680 album=3709 stars=2203 mastery=6900 missions=28635 rank=8356 login=19550 | total=267177 spent=103800 bank=163377 owned=19.0/19 album=252/272 stars=17.9/24 masters=12.0 rank=335.2 dia=2321
+SCORE p10 41 p25 103 median 291 p75 548 p90 858
+BUCKET score>=0: runs 24.5%  skips 13  gold cur 10.5  prop 6.2
+BUCKET score>=100: runs 20.1%  skips 30  gold cur 26.1  prop 21.6
+BUCKET score>=250: runs 26.7%  skips 45  gold cur 42.4  prop 45.4
+BUCKET score>=500: runs 22.2%  skips 62  gold cur 63.0  prop 75.3
+BUCKET score>=1000: runs 6.1%  skips 87  gold cur 92.0  prop 115.1
+BUCKET score>=2000: runs 0.5%  skips 126  gold cur 137.8  prop 178.5
+BUCKET score>=4000: runs 0.0%  skips 172  gold cur 201.6  prop 265.2
+== strong, 10 runs/day, variant cur, x2 0, 20 players x 365 days, total price 47170
+UNLOCK_DAY(median): classic=1 tropical_beach=1 pebble_small=1 pancake=1 heart=1 swamp=1 cookie=1 frozen_lake=2 pizza_slice=2 heavy=3 candy_land=4 frisbee=5 chocolate_factory=6 rubber_duck_flat=8 lava_volcano=9 space=11 vinyl=13 crystal_shard=16 golden_stone=20
+ALL_UNLOCKED_DAY median 20  p25 16  p75 22
+DAY   1: run=1933 x2=0 new_best=138 album=84 stars=7 mastery=290 missions=126 rank=27 login=0 | total=2605 spent=2290 bank=315 owned=6.8/19 album=16/272 stars=0.2/24 masters=0.0 rank=2.0 dia=0
+DAY   3: run=6296 x2=0 new_best=195 album=181 stars=73 mastery=890 missions=364 rank=80 login=0 | total=8078 spent=7230 bank=848 owned=10.4/19 album=33/272 stars=2.1/24 masters=0.1 rank=3.9 dia=0
+DAY   7: run=14972 x2=0 new_best=225 album=385 stars=184 mastery=2086 missions=813 rank=187 login=0 | total=18851 spent=16770 bank=2081 owned=13.9/19 album=66/272 stars=4.8/24 masters=1.2 rank=7.3 dia=0
+DAY  14: run=30338 x2=0 new_best=253 album=753 stars=382 mastery=3613 missions=1639 rank=429 login=0 | total=37405 spent=33370 bank=4035 owned=17.3/19 album=113/272 stars=7.8/24 masters=3.5 rank=14.0 dia=0
+DAY  30: run=64965 x2=0 new_best=273 album=1408 stars=794 mastery=5511 missions=3479 rank=1148 login=0 | total=77578 spent=47170 bank=30408 owned=19.0/19 album=153/272 stars=9.8/24 masters=7.4 rank=29.2 dia=0
+DAY  60: run=130777 x2=0 new_best=300 album=2225 stars=1376 mastery=6380 missions=6949 rank=3107 login=0 | total=151113 spent=47170 bank=103943 owned=19.0/19 album=194/272 stars=13.2/24 masters=10.2 rank=57.6 dia=0
+DAY  90: run=197233 x2=0 new_best=320 album=2617 stars=1664 mastery=6705 missions=10409 rank=5789 login=0 | total=224736 spent=47170 bank=177566 owned=19.0/19 album=217/272 stars=15.6/24 masters=11.3 rank=85.9 dia=0
+DAY 120: run=262521 x2=0 new_best=328 album=2911 stars=1849 mastery=6850 missions=13860 rank=8634 login=0 | total=296951 spent=47170 bank=249781 owned=19.0/19 album=230/272 stars=16.9/24 masters=11.8 rank=114.3 dia=0
+DAY 180: run=394985 x2=0 new_best=345 album=3535 stars=2098 mastery=6900 missions=20803 rank=14314 login=0 | total=442979 spent=47170 bank=395809 owned=19.0/19 album=246/272 stars=17.9/24 masters=12.0 rank=171.2 dia=0
+DAY 365: run=801214 x2=0 new_best=383 album=5781 stars=3941 mastery=6900 missions=42208 rank=31829 login=0 | total=892255 spent=47170 bank=845085 owned=19.0/19 album=267/272 stars=23.8/24 masters=12.0 rank=346.3 dia=0
+SCORE p10 1633 p25 2887 median 4903 p75 7795 p90 11103
+BUCKET score>=0: runs 1.9%  skips 6  gold cur 7.4  prop 4.6
+BUCKET score>=100: runs 0.2%  skips 18  gold cur 22.6  prop 22.5
+BUCKET score>=250: runs 1.6%  skips 19  gold cur 26.3  prop 48.6
+BUCKET score>=500: runs 1.9%  skips 36  gold cur 50.2  prop 81.1
+BUCKET score>=1000: runs 8.2%  skips 63  gold cur 86.6  prop 133.1
+BUCKET score>=2000: runs 25.6%  skips 106  gold cur 142.7  prop 202.6
+BUCKET score>=4000: runs 36.9%  skips 174  gold cur 229.1  prop 313.0
+BUCKET score>=8000: runs 21.8%  skips 271  gold cur 363.2  prop 511.3
+BUCKET score>=16000: runs 1.9%  skips 399  gold cur 547.3  prop 818.9
+== strong, 10 runs/day, variant prop, x2 0, 20 players x 365 days, total price 103800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=1 pancake=1 swamp=1 frozen_lake=2 heart=3 cookie=4 pizza_slice=5 candy_land=6 chocolate_factory=8 crystal_shard=11 vinyl=13 rubber_duck_flat=16 frisbee=18 heavy=20 lava_volcano=23 space=28 golden_stone=34
+ALL_UNLOCKED_DAY median 34  p25 26  p75 39
+DAY   1: run=2704 x2=0 new_best=138 album=85 stars=7 mastery=294 missions=86 rank=25 login=50 | total=3388 spent=2300 bank=1088 owned=5.2/19 album=16/272 stars=0.2/24 masters=0.0 rank=2.0 dia=24
+DAY   3: run=8816 x2=0 new_best=195 album=176 stars=62 mastery=894 missions=250 rank=71 login=125 | total=10588 spent=8800 bank=1788 owned=7.5/19 album=32/272 stars=1.9/24 masters=0.5 rank=3.9 dia=36
+DAY   7: run=20961 x2=0 new_best=225 album=408 stars=134 mastery=1944 missions=567 rank=158 login=375 | total=24772 spent=21225 bank=3547 owned=10.4/19 album=63/272 stars=3.8/24 masters=1.4 rank=7.3 dia=70
+DAY  14: run=42548 x2=0 new_best=253 album=738 stars=300 mastery=3474 missions=1141 rank=325 login=750 | total=49529 spent=44000 bank=5529 owned=13.4/19 album=100/272 stars=6.2/24 masters=4.0 rank=14.0 dia=128
+DAY  30: run=91069 x2=0 new_best=273 album=1408 stars=692 mastery=5744 missions=2435 rank=706 login=1625 | total=103950 spent=88850 bank=15100 owned=17.9/19 album=158/272 stars=9.8/24 masters=8.6 rank=29.2 dia=261
+DAY  60: run=183526 x2=0 new_best=300 album=2477 stars=1575 mastery=6688 missions=4885 rank=1416 login=3225 | total=204091 spent=103800 bank=100291 owned=19.0/19 album=210/272 stars=14.4/24 masters=11.2 rank=57.6 dia=492
+DAY  90: run=276788 x2=0 new_best=320 album=2927 stars=2022 mastery=6830 missions=7323 rank=2123 login=4875 | total=303207 spent=103800 bank=199407 owned=19.0/19 album=227/272 stars=16.8/24 masters=11.8 rank=85.9 dia=697
+DAY 120: run=368376 x2=0 new_best=328 album=3265 stars=2192 mastery=6900 missions=9756 rank=2834 login=6425 | total=400075 spent=103800 bank=296275 owned=19.0/19 album=238/272 stars=17.9/24 masters=12.0 rank=114.3 dia=894
+DAY 180: run=554318 x2=0 new_best=345 album=3971 stars=2390 mastery=6900 missions=14639 rank=4254 login=9750 | total=596567 spent=103800 bank=492767 owned=19.0/19 album=251/272 stars=18.6/24 masters=12.0 rank=171.2 dia=1294
+DAY 365: run=1124579 x2=0 new_best=383 album=6014 stars=3960 mastery=6900 missions=29728 rank=8633 login=19550 | total=1199746 spent=103800 bank=1095946 owned=19.0/19 album=268/272 stars=23.8/24 masters=12.0 rank=346.3 dia=2534
+SCORE p10 1633 p25 2887 median 4903 p75 7795 p90 11103
+BUCKET score>=0: runs 1.9%  skips 6  gold cur 7.4  prop 4.6
+BUCKET score>=100: runs 0.2%  skips 18  gold cur 22.6  prop 22.5
+BUCKET score>=250: runs 1.6%  skips 19  gold cur 26.3  prop 48.6
+BUCKET score>=500: runs 1.9%  skips 36  gold cur 50.2  prop 81.1
+BUCKET score>=1000: runs 8.2%  skips 63  gold cur 86.6  prop 133.1
+BUCKET score>=2000: runs 25.6%  skips 106  gold cur 142.7  prop 202.6
+BUCKET score>=4000: runs 36.9%  skips 174  gold cur 229.1  prop 313.0
+BUCKET score>=8000: runs 21.8%  skips 271  gold cur 363.2  prop 511.3
+BUCKET score>=16000: runs 1.9%  skips 399  gold cur 547.3  prop 818.9
+== average, 10 runs/day, variant prop, x2 3, 20 players x 365 days, total price 154800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=1 pancake=1 swamp=2 frozen_lake=4 heart=7 cookie=9 pizza_slice=11 candy_land=14 chocolate_factory=19 crystal_shard=26 vinyl=32 rubber_duck_flat=39 frisbee=45 heavy=52 lava_volcano=59 space=72 golden_stone=86
+ALL_UNLOCKED_DAY median 86  p25 75  p75 98
+DAY   1: run=270 x2=131 new_best=175 album=55 stars=0 mastery=40 missions=81 rank=23 login=50 | total=824 spent=600 bank=224 owned=3.6/19 album=11/272 stars=0.0/24 masters=0.0 rank=1.9 dia=22
+DAY   3: run=1723 x2=563 new_best=320 album=164 stars=5 mastery=251 missions=248 rank=71 login=125 | total=3470 spent=1800 bank=1670 owned=5.0/19 album=30/272 stars=0.1/24 masters=0.0 rank=3.9 dia=28
+DAY   7: run=6151 x2=1957 new_best=410 album=381 stars=73 mastery=773 missions=588 rank=164 login=375 | total=10871 spent=9000 bank=1871 owned=7.0/19 album=61/272 stars=2.1/24 masters=0.5 rank=7.5 dia=51
+DAY  14: run=14677 x2=4648 new_best=483 album=694 stars=134 mastery=1783 missions=1145 rank=328 login=750 | total=24640 spent=20700 bank=3940 owned=9.7/19 album=90/272 stars=3.8/24 masters=1.3 rank=14.1 dia=87
+DAY  30: run=34462 x2=10867 new_best=498 album=1315 stars=380 mastery=3011 missions=2415 rank=705 login=1625 | total=55277 spent=48400 bank=6877 owned=12.3/19 album=149/272 stars=7.2/24 masters=3.2 rank=29.2 dia=165
+DAY  60: run=71241 x2=22272 new_best=525 album=2273 stars=836 mastery=5694 missions=4831 rank=1408 login=3225 | total=112303 spent=104400 bank=7903 owned=16.6/19 album=188/272 stars=10.0/24 masters=8.8 rank=57.3 dia=349
+DAY  90: run=108604 x2=33798 new_best=538 album=3181 stars=1477 mastery=6445 missions=7227 rank=2108 login=4875 | total=168251 spent=141500 bank=26751 owned=18.4/19 album=235/272 stars=14.1/24 masters=10.7 rank=85.3 dia=507
+DAY 120: run=145836 x2=45433 new_best=553 album=3741 stars=1946 mastery=6825 missions=9605 rank=2806 login=6425 | total=223171 spent=154800 bank=68371 owned=19.0/19 album=248/272 stars=16.2/24 masters=11.7 rank=113.2 dia=659
+DAY 180: run=220104 x2=68859 new_best=563 album=4289 stars=2194 mastery=6888 missions=14361 rank=4204 login=9750 | total=331211 spent=154800 bank=176411 owned=19.0/19 album=257/272 stars=17.8/24 masters=11.9 rank=169.2 dia=922
+DAY 365: run=450720 x2=140625 new_best=603 album=5871 stars=2794 mastery=6900 missions=29141 rank=8521 login=19550 | total=664723 spent=154800 bank=509923 owned=19.0/19 album=268/272 stars=19.9/24 masters=12.0 rank=341.9 dia=1747
+SCORE p10 376 p25 755 median 1290 p75 2051 p90 3094
+BUCKET score>=0: runs 3.7%  skips 10  gold cur 9.8  prop 5.8
+BUCKET score>=100: runs 2.7%  skips 26  gold cur 25.7  prop 22.1
+BUCKET score>=250: runs 7.9%  skips 38  gold cur 40.4  prop 48.0
+BUCKET score>=500: runs 22.5%  skips 58  gold cur 65.2  prop 79.9
+BUCKET score>=1000: runs 37.0%  skips 83  gold cur 97.0  prop 125.3
+BUCKET score>=2000: runs 21.6%  skips 124  gold cur 146.2  prop 191.2
+BUCKET score>=4000: runs 4.5%  skips 186  gold cur 221.9  prop 283.4
+BUCKET score>=8000: runs 0.1%  skips 274  gold cur 333.8  prop 436.8
+== beginner, 10 runs/day, variant prop, x2 3, 20 players x 365 days, total price 154800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=2 pancake=3 swamp=6 frozen_lake=12 heart=18 cookie=24 pizza_slice=29 candy_land=36 chocolate_factory=49 crystal_shard=63 vinyl=78 rubber_duck_flat=93 frisbee=108 heavy=123 lava_volcano=142 space=170 golden_stone=203
+ALL_UNLOCKED_DAY median 203  p25 187  p75 219
+DAY   1: run=42 x2=8 new_best=148 album=17 stars=0 mastery=4 missions=44 rank=8 login=50 | total=319 spent=218 bank=101 owned=2.5/19 album=3/272 stars=0.0/24 masters=0.0 rank=1.3 dia=21
+DAY   3: run=148 x2=29 new_best=213 album=52 stars=0 mastery=41 missions=162 rank=44 login=125 | total=813 spent=575 bank=238 owned=3.5/19 album=10/272 stars=0.0/24 masters=0.0 rank=2.8 dia=24
+DAY   7: run=510 x2=174 new_best=278 album=131 stars=0 mastery=114 missions=428 rank=118 login=375 | total=2128 spent=1550 bank=578 owned=4.8/19 album=26/272 stars=0.0/24 masters=0.0 rank=5.7 dia=41
+DAY  14: run=2112 x2=989 new_best=425 album=331 stars=37 mastery=419 missions=971 rank=279 login=750 | total=6311 spent=4650 bank=1661 owned=6.0/19 album=61/272 stars=1.1/24 masters=0.0 rank=12.2 dia=66
+DAY  30: run=8066 x2=3484 new_best=525 album=633 stars=117 mastery=1359 missions=2231 rank=648 login=1625 | total=18687 spent=16900 bank=1787 owned=8.9/19 album=91/272 stars=3.4/24 masters=0.3 rank=26.9 dia=129
+DAY  60: run=21024 x2=8678 new_best=590 album=1265 stars=329 mastery=2581 missions=4547 rank=1330 login=3225 | total=43568 spent=37100 bank=6468 owned=11.3/19 album=153/272 stars=6.9/24 masters=2.5 rank=54.2 dia=261
+DAY  90: run=34059 x2=13923 new_best=618 album=1592 stars=475 mastery=3896 missions=6923 rank=2020 login=4875 | total=68380 spent=63400 bank=4980 owned=13.6/19 album=167/272 stars=8.0/24 masters=5.0 rank=81.8 dia=399
+DAY 120: run=47295 x2=19295 new_best=633 album=1938 stars=695 mastery=5218 missions=9293 rank=2716 login=6425 | total=93506 spent=88500 bank=5006 owned=15.6/19 album=178/272 stars=9.1/24 masters=7.9 rank=109.7 dia=547
+DAY 180: run=73639 x2=29794 new_best=648 album=2661 stars=1394 mastery=6353 missions=13977 rank=4091 login=9750 | total=142305 spent=126350 bank=15955 owned=17.8/19 album=226/272 stars=13.7/24 masters=10.8 rank=164.7 dia=808
+DAY 365: run=155397 x2=62390 new_best=680 album=3749 stars=2208 mastery=6900 missions=28635 rank=8356 login=19550 | total=287865 spent=154800 bank=133065 owned=19.0/19 album=253/272 stars=18.0/24 masters=12.0 rank=335.2 dia=1593
+SCORE p10 41 p25 103 median 291 p75 548 p90 858
+BUCKET score>=0: runs 24.5%  skips 13  gold cur 10.5  prop 6.2
+BUCKET score>=100: runs 20.1%  skips 30  gold cur 26.1  prop 21.6
+BUCKET score>=250: runs 26.7%  skips 45  gold cur 42.4  prop 45.4
+BUCKET score>=500: runs 22.2%  skips 62  gold cur 63.0  prop 75.3
+BUCKET score>=1000: runs 6.1%  skips 87  gold cur 92.0  prop 115.1
+BUCKET score>=2000: runs 0.5%  skips 126  gold cur 137.8  prop 178.5
+BUCKET score>=4000: runs 0.0%  skips 172  gold cur 201.6  prop 265.2
+== strong, 10 runs/day, variant prop, x2 3, 20 players x 365 days, total price 154800
+UNLOCK_DAY(median): classic=1 pebble_small=1 tropical_beach=1 pancake=1 swamp=1 frozen_lake=2 heart=3 cookie=4 pizza_slice=5 candy_land=6 chocolate_factory=9 crystal_shard=12 vinyl=14 rubber_duck_flat=17 frisbee=20 heavy=23 lava_volcano=27 space=33 golden_stone=39
+ALL_UNLOCKED_DAY median 39  p25 31  p75 46
+DAY   1: run=2704 x2=827 new_best=138 album=90 stars=13 mastery=288 missions=86 rank=25 login=50 | total=4220 spent=2700 bank=1520 owned=5.3/19 album=17/272 stars=0.3/24 masters=0.0 rank=2.0 dia=22
+DAY   3: run=8816 x2=2709 new_best=195 album=186 stars=67 mastery=898 missions=250 rank=71 login=125 | total=13316 spent=10800 bank=2516 owned=7.5/19 album=33/272 stars=1.9/24 masters=0.3 rank=3.9 dia=29
+DAY   7: run=20961 x2=6255 new_best=225 album=409 stars=136 mastery=1904 missions=567 rank=158 login=375 | total=30989 spent=27200 bank=3789 owned=10.4/19 album=62/272 stars=3.6/24 masters=1.4 rank=7.3 dia=56
+DAY  14: run=42548 x2=12825 new_best=253 album=734 stars=302 mastery=3300 missions=1141 rank=325 login=750 | total=62178 spent=56200 bank=5978 owned=12.9/19 album=100/272 stars=6.0/24 masters=3.9 rank=14.0 dia=99
+DAY  30: run=91069 x2=27874 new_best=273 album=1422 stars=869 mastery=5799 missions=2435 rank=706 login=1625 | total=132071 spent=117900 bank=14171 owned=17.3/19 album=151/272 stars=10.1/24 masters=8.9 rank=29.2 dia=209
+DAY  60: run=183526 x2=56297 new_best=300 album=2581 stars=1818 mastery=6730 missions=4885 rank=1416 login=3225 | total=260777 spent=154800 bank=105977 owned=19.0/19 album=213/272 stars=15.4/24 masters=11.3 rank=57.6 dia=379
+DAY  90: run=276788 x2=84725 new_best=320 album=3120 stars=2111 mastery=6813 missions=7323 rank=2123 login=4875 | total=388197 spent=154800 bank=233397 owned=19.0/19 album=231/272 stars=17.1/24 masters=11.7 rank=85.9 dia=521
+DAY 120: run=368376 x2=112775 new_best=328 album=3488 stars=2222 mastery=6900 missions=9756 rank=2834 login=6425 | total=513102 spent=154800 bank=358302 owned=19.0/19 album=241/272 stars=17.9/24 masters=12.0 rank=114.3 dia=662
+DAY 180: run=554318 x2=169527 new_best=345 album=4011 stars=2473 mastery=6900 missions=14639 rank=4254 login=9750 | total=766217 spent=154800 bank=611417 owned=19.0/19 album=252/272 stars=18.8/24 masters=12.0 rank=171.2 dia=930
+DAY 365: run=1124579 x2=344146 new_best=383 album=6038 stars=3979 mastery=6900 missions=29728 rank=8633 login=19550 | total=1543935 spent=154800 bank=1389135 owned=19.0/19 album=268/272 stars=23.8/24 masters=12.0 rank=346.3 dia=1804
+SCORE p10 1633 p25 2887 median 4903 p75 7795 p90 11103
+BUCKET score>=0: runs 1.9%  skips 6  gold cur 7.4  prop 4.6
+BUCKET score>=100: runs 0.2%  skips 18  gold cur 22.6  prop 22.5
+BUCKET score>=250: runs 1.6%  skips 19  gold cur 26.3  prop 48.6
+BUCKET score>=500: runs 1.9%  skips 36  gold cur 50.2  prop 81.1
+BUCKET score>=1000: runs 8.2%  skips 63  gold cur 86.6  prop 133.1
+BUCKET score>=2000: runs 25.6%  skips 106  gold cur 142.7  prop 202.6
+BUCKET score>=4000: runs 36.9%  skips 174  gold cur 229.1  prop 313.0
+BUCKET score>=8000: runs 21.8%  skips 271  gold cur 363.2  prop 511.3
+BUCKET score>=16000: runs 1.9%  skips 399  gold cur 547.3  prop 818.9
