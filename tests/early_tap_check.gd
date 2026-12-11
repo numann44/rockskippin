@@ -80,7 +80,7 @@ func _process(_delta: float) -> bool:
 			main._on_tap(false)
 			early_taps = 1
 			_ok(main.pending == main.Grade.NONE and main.stone.modulate == Color.WHITE, "first too-early tap does nothing")
-		elif early_taps == 1 and left <= 0.01 and main.pending == main.Grade.NONE:
+		elif early_taps == 1 and left <= 0.018 and main.pending == main.Grade.NONE:
 			main._on_tap(false)
 			early_taps = 2
 			_ok(main.pending == main.Grade.PERFECT, "on-time tap after a forgiven one is still PERFECT")
