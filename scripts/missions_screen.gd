@@ -12,7 +12,8 @@ extends Control
 ##   wave_rider, tide_master, storm_skipper, legend), missions_icon_general,
 ##   missions_button_swap (wide pill), missions_check (done mark), ui_button_missions (menu),
 ##   pack 28: missions_button_collect, missions_bar_back / _fill_gold / _fill_green (nine-patch,
-##   40 px ends), missions_icon_frame, missions_icon_plate, missions_card_done
+##   40 px ends), missions_icon_frame, missions_icon_plate, missions_card_done;
+##   pack 31 (DAILY restyle): new card + bar art under the same names, missions_card_hard (HARD)
 
 signal closed
 
@@ -68,7 +69,7 @@ func build() -> void:
 	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
 	add_child(_box)
 	var title: Label = main._label(84, Color.WHITE)
-	title.text = "MISSIONS"
+	title.text = "DAILY"
 	main._anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
 	_box.add_child(title)
 
@@ -169,12 +170,12 @@ func _process(delta: float) -> void:
 		_update_clock()
 
 
-## "NEW MISSIONS IN 9h 41m": time left until local midnight
+## "NEW GOALS IN 9h 41m": time left until local midnight
 func _update_clock() -> void:
 	_clock = 20.0
 	var t := Time.get_time_dict_from_system()
 	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
-	_refresh_l.text = "NEW MISSIONS IN %dh %02dm" % [left / 3600, (left % 3600) / 60]
+	_refresh_l.text = "NEW GOALS IN %dh %02dm" % [left / 3600, (left % 3600) / 60]
 
 
 func _fill_card(i: int) -> void:
@@ -188,7 +189,10 @@ func _fill_card(i: int) -> void:
 	var m: Dictionary = ms.list[i]
 	var t := Missions.template(m)
 	var done := bool(m["done"])
-	var card_tex := Art.tex("missions_card")
+	# A HARD mission (double gold) has its own coral card; finished ones turn green as before
+	var card_tex := Art.tex("missions_card_hard") if bool(m.get("hard", false)) else null
+	if card_tex == null:
+		card_tex = Art.tex("missions_card")
 	var done_tex := Art.tex("missions_card_done") if done else null
 	if done_tex:
 		holder.add_child(_tex_rect(done_tex, Rect2(Vector2.ZERO, holder.size)))
@@ -207,7 +211,7 @@ func _fill_card(i: int) -> void:
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	cap.text = SLOT_CAPTION.get(String(t.get("slot", "")), "")
 	if bool(m.get("hard", false)):
-		# HARD missions (double gold): the caption says so until the card's HARD tag art arrives
+		# HARD missions (double gold): the coral card and the caption say so
 		cap.text = "HARD  " + cap.text
 		cap.add_theme_color_override("font_color", Color("#e76f51"))
 	cap.position = Vector2(250, 26)
