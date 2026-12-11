@@ -29,11 +29,17 @@ const PLAYERS := [
 ]
 const SPEED_SENS := 0.6
 const WEAK := {"long": 1.25, "quick": 1.35, "gust": 1.2, "rush": 1.2}
-const KINDS := ["gust", "long", "quick", "pattern", "rush", "speed_up"]
-const LABEL := {"gust": "wind", "long": "LONG", "quick": "QUICK", "pattern": "LONG+QUICK", "rush": "RUSH", "speed_up": "SPEED UP"}
+const KINDS := ["gust", "long", "quick", "pattern", "rush", "coins", "speed_up"]
+const LABEL := {"gust": "wind", "long": "LONG", "quick": "QUICK", "pattern": "LONG+QUICK", "rush": "RUSH", "coins": "GOLD (try)", "speed_up": "SPEED UP"}
 
 var rng := RandomNumberGenerator.new()
 var max_skips := 100000
+## Try-out of a reward event (coins over the next landing spots): starts after this many quiet skips
+## (0 = off), at most once every COIN_SPACE skips, lasts COIN_HOPS skips at the normal rhythm
+var coins_after := 0
+const COIN_HOPS := 5
+const COIN_SPACE := 20
+const COIN_FROM := 8
 
 
 func _init() -> void:
@@ -42,6 +48,8 @@ func _init() -> void:
 		var v := a.get_slice("=", 1)
 		if a.begins_with("--runs="):
 			runs = int(v)
+		elif a.begins_with("--coins="):
+			coins_after = int(v)
 	for p in PLAYERS:
 		_report(p, runs)
 	_plateau(runs)
@@ -58,6 +66,8 @@ func _report(p: Dictionary, runs: int) -> void:
 	var asked := 0.0
 	var skips_all := 0.0
 	var meters := []
+	var quiet_all := 0.0
+	var qmax := []
 	var band_ev := [0.0, 0.0, 0.0, 0.0, 0.0]
 	var band_sk := [0.0, 0.0, 0.0, 0.0, 0.0]
 	var scores := []
@@ -80,6 +90,8 @@ func _report(p: Dictionary, runs: int) -> void:
 		scores.append(r["score"])
 		skips_all += n
 		meters.append(r["meters"])
+		quiet_all += float(r["quiet"])
+		qmax.append(r["quiet_max"])
 		for b in BANDS.size():
 			var lo: int = BANDS[b][0]
 			var hi: int = BANDS[b][1]
@@ -110,6 +122,9 @@ func _report(p: Dictionary, runs: int) -> void:
 	var bl := "  events per 100 skips (wind, LONG, QUICK, LONG+QUICK, RUSH) by skip:"
 	for b in BANDS.size():
 		bl += "  %d-%d %s" % [BANDS[b][0], BANDS[b][1], ("%.1f" % (100.0 * band_ev[b] / band_sk[b])) if band_sk[b] >= 3000.0 else "-"]
+	qmax.sort()
+	print("  quiet skips (nothing running): %.0f%% of all skips | longest quiet stretch per run: median %d, 90%% %d" % [
+		100.0 * quiet_all / skips_all, qmax[runs / 2], qmax[runs * 9 / 10]])
 	print("  run distance in meters: median %d | 90%% %d" % [meters[runs / 2], meters[runs * 9 / 10]])
 	print(bl)
 	print("  run length in skips: median %d | 25%% %d | 75%% %d | 90%% %d   (score median %d, 90%% %d)" % [
@@ -207,6 +222,11 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 	var starved := 0
 	var requested := 0
 	var score_at := {}
+	var quiet_run := 0
+	var quiet_n := 0
+	var quiet_max := 0
+	var coins_left := 0
+	var last_coins := -1000
 	var ev_at := []
 	var meters := Main.FIRST_HOP_DIST / Main.PX_PER_METER
 	var sd0: float = p["sd"]
@@ -322,6 +342,10 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 			if calm:
 				pending = pattern_kind
 			running = pending != 0
+		# Coins only hang over the landing spots: they never block or delay another event
+		var coin_hop := coins_left > 0
+		if coins_left > 0:
+			coins_left -= 1
 		var busy := running or pattern_due > 0
 		d.advance(skips, base, busy, 0.0)
 		if landed_flight:
@@ -352,11 +376,23 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 					event = "gust"
 				"rush":
 					rush.request()
+			if pick == "" and coins_after > 0 and calm and coins_left == 0 and skips >= COIN_FROM and quiet_run >= coins_after and skips - last_coins >= COIN_SPACE and not d.speed_pending:
+				coins_left = COIN_HOPS
+				last_coins = skips
+				count["coins"] += 1
+				ev_at.append(skips)
 			if pick == "rush":
 				requested += 1
 			elif pick != "":
 				_note(count, first, pick, skips)
 				ev_at.append(skips)
+		var quiet_now := event == "" and pending == 0 and gust == 0 and not rush.busy() and coins_left == 0 and not coin_hop and breather == 0 and pattern_due == 0
+		if quiet_now:
+			quiet_run += 1
+			quiet_n += 1
+			quiet_max = maxi(quiet_max, quiet_run)
+		else:
+			quiet_run = 0
 		if breather > 0:
 			hop *= Main.BREATHER_SLOW if breather == Main.BREATHER_HOPS else 1.1
 			breather -= 1
@@ -371,7 +407,7 @@ func _run(p: Dictionary, teach: bool, unseen: Array, cap := 100000) -> Dictionar
 		meters += minf(Main.MAX_SPEED, Main.BASE_SPEED * (1.0 + 0.012 * skips)) * float(Main.DRAG[near]) * hop / Main.PX_PER_METER
 	return {"skips": skips, "score": score, "count": count, "first": first, "unseen": d.unseen,
 		"rush_gated": gated, "rush_starved": starved, "rush_asked": requested, "at": score_at,
-		"ev_at": ev_at, "meters": roundi(meters)}
+		"ev_at": ev_at, "meters": roundi(meters), "quiet": quiet_n, "quiet_max": quiet_max}
 
 
 func _note(count: Dictionary, first: Dictionary, k: String, skips: int) -> void:
