@@ -2230,11 +2230,27 @@ func _map_card(t: Dictionary) -> Control:
 	lock.rotation = 0.1
 	card.add_child(lock)
 	# What the map is about, in 1-2 words on the picture's lower edge (scripts/map_mix.gd "tag")
+	# with the map's small icon in front of the words once its art is in (art/ui/ui_maptag_<id>.png)
+	var tag_row := HBoxContainer.new()
+	tag_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	tag_row.add_theme_constant_override("separation", 10)
+	tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_row.position = Vector2(pic.position.x, pic.position.y + MAP_PIC.y - 78)
+	tag_row.size = Vector2(MAP_PIC.x, 72)
+	var tag_tex := Art.tex("ui_maptag_" + String(t["id"]))
+	if tag_tex:
+		var tag_icon := TextureRect.new()
+		tag_icon.texture = tag_tex
+		tag_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tag_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tag_icon.custom_minimum_size = Vector2(72, 72)
+		tag_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_row.add_child(tag_icon)
 	var tag_l := _label(38, Color.WHITE)
 	tag_l.text = String(MapMix.profile(String(t["id"]))["tag"])
-	tag_l.position = Vector2(pic.position.x, pic.position.y + MAP_PIC.y - 66)
-	tag_l.size = Vector2(MAP_PIC.x, 56)
-	card.add_child(tag_l)
+	tag_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag_row.add_child(tag_l)
+	card.add_child(tag_row)
 	card.set_meta("tag", tag_l)
 	var name_l := _label(60, TEXT_PANEL, false)
 	name_l.text = String(t["name"])
