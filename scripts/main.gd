@@ -79,7 +79,7 @@ const PX_PER_METER := 50.0
 ## Timing windows, in real seconds (slow motion never widens them)
 const NEAR_WINDOW := 0.12
 ## Taps earlier than this before touchdown are ignored (no penalty).
-const EARLY_GUARD := 0.3
+const EARLY_GUARD := 0.2
 
 const FIRST_HOP_TIME := 1.05
 const FIRST_HOP_DIST := 560.0

@@ -37,7 +37,7 @@ func _process(_delta: float) -> bool:
 		taps = 2
 	if main.skips == 4 and main.state == main.State.FLYING and not main.in_contact:
 		var left: float = (main.hop_time - main.hop_t) / main._judge_scale()
-		if taps == 0 and left < 0.26 and left > main._near_window() + 0.03:
+		if taps == 0 and left < 0.18 and left > main._near_window() + 0.03:
 			main._on_tap(false)
 			tapped = frames
 			taps = 1

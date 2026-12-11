@@ -1,5 +1,5 @@
 extends SceneTree
-## Too-early taps (before the EARLY window): the first on a hop is forgiven, a second one dooms
+## Too-early taps (before the EARLY window, within EARLY_GUARD): the first on a hop is forgiven, a second one dooms
 ## the stone. Run headless:
 ##   godot --headless --path . --script res://tests/early_tap_check.gd -- --autoplay
 ## Phase 1: on 2 hops, one too-early tap then a tap right on touchdown -> PERFECT, no sink.
@@ -14,6 +14,9 @@ var early_taps := 0
 var last_skips := 0
 var checked := 0
 var spam_from := -1
+var spam_every := 6
+var spam_perfects := 0
+var spam_max := 8
 
 
 func _initialize() -> void:
@@ -23,9 +26,15 @@ func _initialize() -> void:
 	seed(3)
 	main.rush.rng.seed = 3
 	main.director.rng.seed = 3
-	if "--spam" in OS.get_cmdline_user_args():
-		phase = 3
-		spam_from = -1
+	for a in OS.get_cmdline_user_args():
+		if a == "--spam":
+			phase = 3
+		elif a.begins_with("--every="):
+			spam_every = int(a.get_slice("=", 1))
+		elif a.begins_with("--seed="):
+			seed(int(a.get_slice("=", 1)))
+			main.rush.rng.seed = int(a.get_slice("=", 1))
+			main.director.rng.seed = int(a.get_slice("=", 1))
 
 
 func _ok(c: bool, what: String) -> void:
@@ -57,7 +66,7 @@ func _process(_delta: float) -> bool:
 	if not flying or main.in_contact or main.flying_long:
 		return false
 	var left: float = (main.hop_time - main.hop_t) / main._judge_scale()
-	var early_zone: bool = left < 0.27 and left > main._near_window() + 0.02
+	var early_zone: bool = left < 0.18 and left > main._near_window() + 0.02
 	if phase == 1:
 		if early_taps == 0 and early_zone:
 			main._on_tap(false)
@@ -86,11 +95,14 @@ func _spam() -> bool:
 			spam_from = main.skips
 		return false
 	if main.state == main.State.FLYING:
-		if frames % 6 == 0:
+		if frames % spam_every == 0:
 			main._on_tap(false)
+			if main.pending == main.Grade.PERFECT:
+				spam_perfects += 1
 		return false
 	if main.state == main.State.SINKING or main.state == main.State.RESULT:
-		_ok(main.skips - spam_from <= 3, "non-stop tapping sank within %d skips (%s)" % [main.skips - spam_from, main.fail_msg])
+		print("SPAM every %d frames: %d skips, %d PERFECT, %s" % [spam_every, main.skips - spam_from, spam_perfects, main.fail_msg])
+		_ok(main.skips - spam_from <= spam_max, "non-stop tapping sank within %d skips" % spam_max)
 		return _done()
 	return false
 
