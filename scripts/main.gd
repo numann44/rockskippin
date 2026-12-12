@@ -1604,9 +1604,10 @@ func _build_menu() -> void:
 	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 224, -10, 284))
 	card.add_child(stone_name)
 	_build_mastery_row(card)
-	# Not bought yet: the throwable shows as a dark silhouette with a padlock
-	card_lock = _lock_icon(130)
-	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(70, 120, 200, 250))
+	# Not bought yet: the throwable shows in full colour, so the player sees what they save for,
+	# with a small padlock on its top right corner (clear of the name)
+	card_lock = _lock_icon(96)
+	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(64, 8, 160, 104))
 	card_lock.rotation = 0.12
 	card.add_child(card_lock)
 	stone_prev = _button("ui_button_next", "<", 110)
@@ -2882,7 +2883,7 @@ func _refresh_menu_best() -> void:
 ## its price (a faded button while the player cannot afford it yet).
 func _refresh_lock() -> void:
 	var own := is_owned(thr)
-	stone_img.self_modulate = Color.WHITE if own else Color(0.17, 0.13, 0.22, 0.92)
+	stone_img.self_modulate = Color.WHITE
 	card_lock.visible = not own
 	_refresh_mastery_card()
 	card_lock.scale = Vector2.ONE
@@ -2916,7 +2917,7 @@ func _try_buy() -> void:
 	_play("perfect", 1.2)
 	_play_thr("perfect", 1.0, -3.0)
 	Input.vibrate_handheld(60)
-	# The padlock pops off and the silhouette fills in with colour
+	# The padlock pops off and the throwable gives a little bounce
 	var burst_tex := Art.tex("ui_unlock_burst")
 	if burst_tex:
 		var b := _image(burst_tex)
@@ -2932,7 +2933,6 @@ func _try_buy() -> void:
 	var tw := create_tween()
 	tw.tween_property(card_lock, "scale", Vector2(1.5, 1.5), 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(card_lock, "modulate:a", 0.0, 0.25)
-	tw.parallel().tween_property(stone_img, "self_modulate", Color.WHITE, 0.35)
 	stone_img.scale = Vector2(0.8, 0.8)
 	tw.parallel().tween_property(stone_img, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(_refresh_lock)

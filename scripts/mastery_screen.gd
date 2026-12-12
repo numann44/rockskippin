@@ -2,8 +2,9 @@ extends Control
 ## The mastery screen of one throwable: its name and its picked look large (gently bobbing) over
 ## the lake, a hop trail showing the way to the next level ("612 / 1000 PERFECT"), then its looks
 ## as a path of stepping stones across the water: the base look, levels 1-4, and the big carved
-## MASTER stone at the end, joined by hop trails (gold up to the current level). Reached steps show
-## their look in colour, the next one half revealed, later ones as dark silhouettes with a "?".
+## MASTER stone at the end, joined by hop trails (gold up to the current level). Every step shows
+## its look in full colour, so the player sees what each level will look like; steps not reached
+## yet stand on the locked step art with a small padlock beside their level number.
 ## Arrows switch throwables. Opens from the menu stone card.
 ##
 ## Tapping any reached step (base included) picks that look for the throwable: it is saved
@@ -27,12 +28,13 @@ const PANEL_TEXT := Color("#4a3328")
 const CREAM := Color("#f7e4c3")
 const GOLD_TEXT := Color("#c98a12")
 const TEAL := Color("#5bb8b0")
-const NEXT_TINT := Color(0.42, 0.36, 0.5, 1.0)
-const LOCK_TINT := Color(0.17, 0.13, 0.22, 0.92)
+## A small padlock beside the level number of each step not reached yet (false: the locked step art is
+## the only cue)
+var lock_marks := true
 ## Path of steps (in _stops coordinates): where each step's top face centre is, base first,
 ## MASTER last. The look stands on that point.
 const STEP_AT := [Vector2(150, 110), Vector2(420, 240), Vector2(700, 150), Vector2(930, 330),
-		Vector2(690, 500), Vector2(340, 640)]
+		Vector2(670, 510), Vector2(340, 640)]
 const STEP_W := 220.0
 const MASTER_W := 400.0
 ## Point on each art canvas that is the top face centre (canvas pixels)
@@ -154,7 +156,6 @@ func refresh() -> void:
 	var own: bool = main.is_owned(t)
 	_name.text = String(t["name"])
 	_big.texture = Art.tex(Mastery.art_id(tid, main.progress.look_level(tid) if own else lv))
-	_big.self_modulate = Color.WHITE if own else LOCK_TINT
 	var frac := 1.0 if lv >= Mastery.MAX else Mastery.frac(per)
 	if lv >= Mastery.MAX:
 		_bar_text.text = "%d PERFECT" % per
@@ -239,17 +240,9 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		var ls := LOOK_MASTER if master else LOOK
 		var lr := Rect2(p.x - ls / 2.0, p.y - ls * 0.82, ls, ls)
 		var pic := _tex_rect_fit(Art.tex(Mastery.art_id(tid, n)), lr)
-		if not reached:
-			pic.self_modulate = NEXT_TINT if (own and n == lv + 1) else LOCK_TINT
 		_stops.add_child(pic)
 		if n == picked:
 			_stops.add_child(_check(lr))
-		if not reached and not (own and n == lv + 1):
-			var q: Label = main._label(int(ls * 0.42), Color(1, 1, 1, 0.9))
-			q.text = "?"
-			q.position = lr.position
-			q.size = lr.size
-			_stops.add_child(q)
 		# Level caption under the step; steps not reached also say what they need and pay
 		var below := p.y + (r.end.y - p.y) * 0.62
 		var cap: Label = main._label(44 if master else 38, Color("#ffd166") if master else Color.WHITE)
@@ -257,6 +250,13 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		cap.position = Vector2(p.x - 160, below)
 		cap.size = Vector2(320, 54)
 		_stops.add_child(cap)
+		if not reached and lock_marks:
+			# A small padlock just right of the level number, clear of the look
+			var ld := 46.0 if master else 40.0
+			var lk: Control = main.call("_lock_icon", ld)
+			lk.position = Vector2(p.x + (92.0 if master else (66.0 if n == 0 else 24.0)), below + 54 / 2.0 - ld / 2.0 - 2.0)
+			lk.rotation = 0.12
+			_stops.add_child(lk)
 		if n == 0 or reached:
 			continue
 		var g := HBoxContainer.new()
@@ -266,6 +266,9 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		# Wide enough for 5-digit needs; kept inside the screen for steps near its edges
 		g.size = Vector2(440, 44)
 		g.position = Vector2(clampf(p.x - 220.0, 16.0, _stops.size.x - 16.0 - 440.0), below + 50)
+		# A step near the right edge keeps its line against that edge, away from the next step's look
+		if p.x + 220.0 > _stops.size.x - 16.0:
+			g.alignment = BoxContainer.ALIGNMENT_END
 		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
 		need.text = "%d PERFECT " % int(Mastery.LEVELS[n - 1])
 		g.add_child(need)
