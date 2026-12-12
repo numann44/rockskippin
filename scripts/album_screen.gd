@@ -41,6 +41,8 @@ var _back: Control
 var _scroll: ScrollContainer
 var _list: VBoxContainer
 var _big: Control
+## The grid card whose big view is open
+var _big_holder: Control
 ## Set-complete stamp next to the count (album_stamp_complete), only on a finished map page
 var _stamp: TextureRect
 var _dots: Array = []
@@ -269,22 +271,48 @@ func _scroll_to_new(news: Array) -> void:
 func _mark_new(holder: Control) -> void:
 	var sz := holder.custom_minimum_size
 	var frame_tex := Art.tex("album_new_frame")
+	var ring: Control
 	if frame_tex:
-		holder.add_child(_tex_rect(frame_tex, Rect2(Vector2(-30, -30) * SMALL, Vector2(760, 1060) * SMALL)))
+		ring = _tex_rect(frame_tex, Rect2(Vector2(-30, -30) * SMALL, Vector2(760, 1060) * SMALL))
 	else:
-		holder.add_child(_panel(Rect2(Vector2(-5, -5), sz + Vector2(10, 10)), Color(0, 0, 0, 0), NEW_RED, 7, 22))
+		ring = _panel(Rect2(Vector2(-5, -5), sz + Vector2(10, 10)), Color(0, 0, 0, 0), NEW_RED, 7, 22)
+	ring.set_meta("new_mark", true)
+	holder.add_child(ring)
 	var tag_r := Rect2(Vector2(sz.x - 86, -17), Vector2(98, 42))
 	var tag_tex := Art.tex("album_new_tag")
 	if tag_tex:
-		holder.add_child(_tex_rect(tag_tex, tag_r))
+		var t := _tex_rect(tag_tex, tag_r)
+		t.set_meta("new_mark", true)
+		holder.add_child(t)
 		return
 	var tag := _panel(tag_r, NEW_RED, INK, 4, 21)
+	tag.set_meta("new_mark", true)
 	holder.add_child(tag)
 	var l: Label = main._label(26, Color.WHITE, false)
 	l.text = "NEW"
 	l.position = Vector2.ZERO
 	l.size = tag.size
 	tag.add_child(l)
+
+
+## The big card of a NEW creature was looked at and closed (user, 2026-12-12): its NEW frame and
+## tag go away at once, and its map's page dot and the menu mark follow
+func _seen_big() -> void:
+	var h := _big_holder
+	_big_holder = null
+	if h == null or not is_instance_valid(h):
+		return
+	var id := String((h.get_meta("entry") as Dictionary)["id"])
+	if not main.album.seen_one(id):
+		return
+	for c in h.get_children():
+		if c.has_meta("new_mark"):
+			c.queue_free()
+	var maps := Themes.all()
+	for i in _dots.size():
+		_dots[i].set_meta("new", not main.album.fresh_on(String(maps[i]["id"])).is_empty())
+		_dots[i].queue_redraw()
+	main._save()
 
 
 ## Leaving a page (another map or out of the album): its NEW creatures have been seen
@@ -561,6 +589,7 @@ func _input(event: InputEvent) -> void:
 	if _big.visible:
 		if not _moved:
 			_big.visible = false
+			_seen_big()
 		return
 	if absf(d.x) > SWIPE and absf(d.x) > absf(d.y) * 1.5:
 		_go(-1 if d.x > 0 else 1)
@@ -584,6 +613,7 @@ func _input(event: InputEvent) -> void:
 				if _hit(h, pos) and _hit(_scroll, pos):
 					var e: Dictionary = h.get_meta("entry")
 					if main.album.is_found(String(e["id"])):
+						_big_holder = h
 						_open_big(e)
 					else:
 						main._play("click", 0.8, -6.0)

@@ -445,6 +445,11 @@ func seen_page(map_id: String) -> bool:
 	return not ids.is_empty()
 
 
+## The player opened this creature's big card: it is not NEW any more. True if it was.
+func seen_one(id: String) -> bool:
+	return fresh.erase(id)
+
+
 func load_from(cf: ConfigFile) -> void:
 	fresh = cf.get_value("album", "fresh", {})
 	seen = cf.get_value("album", "seen", {})
