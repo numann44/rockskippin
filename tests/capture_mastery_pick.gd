@@ -50,7 +50,7 @@ func _process(_delta: float) -> bool:
 			main.set("first_game_done", true)
 			main.set("owned", {"stone_classic": true, "stone_pebble_small": true, "obj_pancake": true})
 			main.get("missions").auto_opened = "2026-12-07"
-			pr.throwable_perfects = {"stone_classic": 612, "stone_pebble_small": 2140, "obj_pancake": 30}
+			pr.throwable_perfects = {"stone_classic": 3060, "stone_pebble_small": 11700, "obj_pancake": 30}
 			pr.mastery_paid = {"stone_classic": 3, "stone_pebble_small": 5}
 			pr.mastery_look = {}
 			main.call("_show_screen", "menu")
@@ -103,7 +103,7 @@ func _process(_delta: float) -> bool:
 			assert(pr.look_level("stone_classic") == 1)
 			assert(pr.look_level("stone_pebble_small") == 3)
 			# Reaching a new level clears the pick
-			var sum := {"throwable": "stone_classic", "perfects": 400, "map": "lake", "score": 10}
+			var sum := {"throwable": "stone_classic", "perfects": 2500, "map": "lake", "score": 10}
 			pr.call("end_run", sum, true) if pr.has_method("end_run") else null
 			print("after level up: ", pr.look_level("stone_classic"), " picks ", pr.mastery_look)
 			print("ALL OK")

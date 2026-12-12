@@ -263,8 +263,9 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		g.alignment = BoxContainer.ALIGNMENT_CENTER
 		g.add_theme_constant_override("separation", 6)
-		g.position = Vector2(p.x - 180, below + 50)
-		g.size = Vector2(360, 44)
+		# Wide enough for 5-digit needs; kept inside the screen for steps near its edges
+		g.size = Vector2(440, 44)
+		g.position = Vector2(clampf(p.x - 220.0, 16.0, _stops.size.x - 16.0 - 440.0), below + 50)
 		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
 		need.text = "%d PERFECT " % int(Mastery.LEVELS[n - 1])
 		g.add_child(need)

@@ -76,7 +76,13 @@ func _run_gold_prop(r: Dictionary) -> int:
 	return prop_gold(int(r["score"]))
 
 
+func _own_main() -> bool:
+	return true
+
+
 func _init() -> void:
+	if not _own_main():
+		return
 	var players := 20
 	var days := 365
 	var kind := "average"

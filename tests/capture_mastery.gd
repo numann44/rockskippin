@@ -44,7 +44,7 @@ func _process(_delta: float) -> bool:
 			var ms = main.get("missions")
 			ms.auto_opened = "2026-12-07"
 			var pr = main.get("progress")
-			pr.throwable_perfects = {"stone_classic": 312, "stone_pebble_small": 2140, "obj_pancake": 30}
+			pr.throwable_perfects = {"stone_classic": 1560, "stone_pebble_small": 11700, "obj_pancake": 30}
 			pr.mastery_paid = {"stone_classic": 2, "stone_pebble_small": 5}
 			main.call("_show_screen", "menu")
 			wait = 40
@@ -70,8 +70,8 @@ func _process(_delta: float) -> bool:
 		6:
 			_snap("5_screen_new")
 			main.get("mastery_root").closed.emit()
-			# A run that crosses level 3 (500) with the Classic Stone
-			main.get("progress").throwable_perfects["stone_classic"] = 498
+			# A run that crosses level 3 (2500) with the Classic Stone
+			main.get("progress").throwable_perfects["stone_classic"] = 2498
 			main.set("autoplay", true)
 			main.set("screen", "play")
 			main.call("_show_screen", "play")
