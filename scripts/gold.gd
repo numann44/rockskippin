@@ -5,16 +5,16 @@ extends RefCounted
 ## Shared by the game (main.gd) and the economy simulations (tests/gold_sim.gd, tests/economy_sim.gd).
 ##
 ## - SCORE: the run's gold comes from its score, in bands that pay less per point the higher the
-##   score goes (first 500 points 1 gold per 8, up to 2000 1 per 15, above that 1 per 25), so a
+##   score goes (first 500 points 1 gold per 10, up to 2000 1 per 35, above that 1 per 70), so a
 ##   short run still pays something and a long run pays more without running away. PERFECT, RUSH
 ##   and FLY already raise the score, so they are not paid again on their own.
 ## - NEW BEST: a big one-off for beating the record (records are rare and paced by the hidden
 ##   adaptive system, so this can be generous without breaking the prices)
 
 ## [score up to, points per gold] from low to high; the last band has no top
-const SCORE_BANDS := [[500, 8.0], [2000, 15.0], [1000000000, 25.0]]
+const SCORE_BANDS := [[500, 10.0], [2000, 35.0], [1000000000, 70.0]]
 const MIN_RUN_GOLD := 2
-const NEW_BEST := 50
+const NEW_BEST := 25
 
 
 ## Gold for a run's score (without NEW BEST).

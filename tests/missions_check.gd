@@ -106,7 +106,7 @@ func _init() -> void:
 	_ok(lines.size() == 1 and lines[0]["label"] == "GOAL" and lines[0]["gold"] == 0, "GOAL line without gold %s" % str(lines))
 	_ok(ms.can_collect(0) and ms.to_collect() == 1 and ms.rank() == 1, "reward waits for COLLECT, rank not yet")
 	var got: Dictionary = ms.collect(0)
-	_ok(got["gold"] == 30 + Missions.rank_gold(2) and got["rank_up"] == 2 and ms.rank() == 2, "COLLECT pays mission + rank gold %s" % str(got))
+	_ok(got["gold"] == int(Missions.GOLD["general"]) + Missions.rank_gold(2) and got["rank_up"] == 2 and ms.rank() == 2, "COLLECT pays mission + rank gold %s" % str(got))
 	_ok(not ms.can_collect(0) and int(ms.collect(0)["gold"]) == 0, "collected once")
 	# Test run changes nothing
 	ms.start_run("swamp", "obj_pancake")
@@ -137,7 +137,10 @@ func _init() -> void:
 	for k in 3:
 		_ok(not cs.can_collect_bonus(), "bonus hidden before mission %d is collected" % k)
 		sum += int(cs.collect(k)["gold"])
-	_ok(cs.can_collect_bonus() and cs.collect_bonus() == Missions.ALL_DONE_BONUS and cs.collect_bonus() == 0, "bonus after all 3, once")
+	if Missions.ALL_DONE_BONUS > 0:
+		_ok(cs.can_collect_bonus() and cs.collect_bonus() == Missions.ALL_DONE_BONUS and cs.collect_bonus() == 0, "bonus after all 3, once")
+	else:
+		_ok(not cs.can_collect_bonus() and cs.collect_bonus() == 0 and cs.to_collect() == 0, "no all-3 bonus")
 	_ok(cs.done_total == 3 and cs.to_collect() == 0, "done_total counts each mission once")
 
 	# Save and load

@@ -21,8 +21,8 @@ const STEP := {
 }
 
 ## Gold for reaching level n: BASE_GOLD + n / GOLD_EVERY
-const BASE_GOLD := 10
-const GOLD_EVERY := 2
+const BASE_GOLD := 5
+const GOLD_EVERY := 4
 
 
 static func step(map_id: String) -> int:

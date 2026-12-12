@@ -63,7 +63,7 @@ func _run() -> void:
 	cf.set_value("gold", "owned", [thr_id])
 	cf.set_value("gold", "coins", 0)
 	# 600 PERFECTs with the paid throwable (mastery 3): it must wear that level's look again
-	cf.set_value("progress", "throwable_perfects", {thr_id: 600})
+	cf.set_value("progress", "throwable_perfects", {thr_id: 3500})
 	cf.save(SAVE)
 
 	# 1. Pick them the way a player does: the menu arrows for the throwable, PLAY on the map card
@@ -81,7 +81,7 @@ func _run() -> void:
 	_check(String(main.get("theme_cfg")["id"]) == map_id, "picked map is still picked after reopening (%s)" % main.get("theme_cfg")["id"])
 	_check(String(main.get("thr")["id"]) == thr_id, "picked throwable is still picked after reopening (%s)" % main.get("thr")["id"])
 	var art := String((main.get("stone") as Node).get("art_id"))
-	_check(art == Mastery.art_id(thr_id, Mastery.level(600)) and art != thr_id, "stone wears its own mastery look (%s)" % art)
+	_check(art == Mastery.art_id(thr_id, Mastery.level(3500)) and art != thr_id, "stone wears its own mastery look (%s)" % art)
 
 	# 2. Browsing to a locked throwable and closing the game keeps the last owned pick
 	main.call("_change_throwable", _index_of(things, locked_thr) - int(main.get("throwable_index")))
