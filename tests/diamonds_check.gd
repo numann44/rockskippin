@@ -124,9 +124,33 @@ func _process(_delta: float) -> bool:
 		6:
 			if main.get("state") == 3:
 				_ok(int(main.get("dia").count) == 15, "timed out: no diamonds spent")
-				step = 9
+				# Daily gift: X closes it without claiming, it comes back after the next run
+				main.call("_reset")
+				main.get("dia").login_date = "2998-12-31"
+				main.call("_show_screen", "menu")
+				step = 7
+				t_mark = frames
 			elif frames - t_mark > 1200:
 				_ok(false, "time out ends the run")
+				step = 9
+		7:
+			if frames - t_mark == 10:
+				_ok(main.get("login_open"), "gift opens on the day's first menu visit")
+				main.call("_snooze_login")
+			elif frames - t_mark == 40:
+				_ok(not main.get("login_open"), "X closes the gift")
+				_ok(main.get("dia").can_claim_login("2999-01-01"), "X keeps today's gift claimable")
+				if main.get("missions_root").visible:
+					main.call("_show_screen", "menu")
+				_ok(not main.get("login_open"), "not again on the same menu stay")
+				main.call("_show_screen", "play")
+				main.call("_show_screen", "menu")
+			elif frames - t_mark == 60:
+				_ok(main.get("login_open"), "gift back after a run")
+				var c0: int = main.get("dia").count
+				var g0: int = main.get("gold")
+				main.call("_claim_login")
+				_ok(not main.get("dia").can_claim_login("2999-01-01") and (main.get("dia").count > c0 or int(main.get("gold")) > g0), "COLLECT pays after a snooze")
 				step = 9
 		9:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))

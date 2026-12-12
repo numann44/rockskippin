@@ -412,6 +412,11 @@ var cont_ad_btn: Control
 ## x2 on the game over card (ad only): doubles the SCORE gold line once
 var x2_btn: Control
 var x2_left_label: Label
+## Where x2 sits on the card (being chosen): "pill" a wide gold button under the total (the card
+## grows), "row" a big round gold button between HOME and RETRY, "total" the total itself on a
+## gold pill with an x2 tag. Tests pick one with --x2-style=
+var result_btn_row: HBoxContainer
+const X2_PILL_GROW := 160.0
 var result_score_gold := 0
 var result_score_row: Control
 var x2_busy := false
@@ -421,6 +426,10 @@ var login_open := false
 var login_tiles: Control
 var login_collect: Control
 var login_claimed := false
+## X pressed on today's gift: it stays claimable and opens again the next time a run ends on the menu
+var login_snoozed := false
+var login_close: Control
+var login_panel: Control
 ## The cycle day (0..6) the open window is about
 var login_day_i := 0
 ## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
@@ -1464,6 +1473,7 @@ func _build_hud() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(row, Vector4(0, 0, 1, 0), Vector4(40, RESULT_BUTTONS_Y.x, -40, RESULT_BUTTONS_Y.y))
 	result_panel.add_child(row)
+	result_btn_row = row
 	btn_home = _button("ui_button_home", "HOME", 170)
 	btn_retry = _button("ui_button_retry", "RETRY", 200)
 	btn_home.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1488,22 +1498,7 @@ func _build_hud() -> void:
 	result_ribbon.rotation = -0.05
 	result_root.add_child(result_ribbon)
 
-	# x2 on the card, right of the total: a small round button (art ui_button_x2, 170x170) with the
-	# day's uses left in a small dot (ui_badge_dot). Shown only when the SCORE gold can be doubled.
-	# Near the card's right edge, clear of the centred total
-	x2_btn = _wide_button("ui_button_x2", "x2", Color("#58c4a8"), 150, 150)
-	var x2_mid := RESULT_TOTAL_Y.x + (RESULT_TOTAL_Y.y - RESULT_TOTAL_Y.x) / 2.0
-	_anchor(x2_btn, Vector4(1, 0, 1, 0), Vector4(-205, x2_mid - 75, -55, x2_mid + 75))
-	result_panel.add_child(x2_btn)
-	var x2_dot: Control = _image(Art.tex("ui_badge_dot")) if Art.tex("ui_badge_dot") else _chip("", Color("#e63946"), 30)
-	x2_dot.custom_minimum_size = Vector2(70, 70)
-	x2_dot.size = Vector2(70, 70)
-	x2_dot.position = Vector2(100, -20)
-	x2_btn.add_child(x2_dot)
-	x2_left_label = _label(40, Color.WHITE)
-	x2_left_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	x2_dot.add_child(x2_left_label)
-	x2_btn.visible = false
+	_build_x2(total_row)
 
 	# --- pause screen
 	pause_root = _full(Control.new())
@@ -1556,11 +1551,15 @@ func _build_hud() -> void:
 	hud_root.move_child(gold_root, -1)
 
 
-## Daily login window: the 7 days of the cycle as tiles (login_tile / login_tile_today /
-## login_tile_done, day 7 wide: login_tile_big / _big_today / _big_done) on the dimmed menu, no
-## panel around them, and one COLLECT. Opens on the first menu visit of a day, before the missions.
-const LOGIN_TILE := Vector2(220, 260)
-const LOGIN_GAP := 24.0
+## Daily gift board: a framed board (login_panel, falls back to the game over card art) with a
+## DAILY GIFT ribbon over its top edge (login_banner, falls back to the NEW BEST ribbon), a close X
+## at its top-right corner (ui_button_close), the 7 days as tiles (login_tile / _today / _done,
+## day 7 wide: login_tile_big / _big_today / _big_done) and one COLLECT. Opens on the first menu
+## visit of a day, before the missions; X closes it without claiming (the gift waits).
+const LOGIN_TILE := Vector2(190, 260)
+const LOGIN_GAP := 18.0
+const LOGIN_W := 960.0
+const LOGIN_H := 1120.0
 
 func _build_login() -> void:
 	login_root = _full(Control.new())
@@ -1569,17 +1568,55 @@ func _build_login() -> void:
 	var dim := _full(ColorRect.new()) as ColorRect
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	login_root.add_child(dim)
-	var title := _label(110, Color.WHITE)
-	title.text = "DAILY GIFT"
-	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 430, 0, 580))
-	login_root.add_child(title)
+	var ptex: Texture2D = Art.tex("login_panel")
+	if ptex == null:
+		ptex = Art.tex("ui_panel_level_complete")
+	if ptex:
+		var np := NinePatchRect.new()
+		np.texture = ptex
+		np.patch_margin_left = 110
+		np.patch_margin_right = 110
+		np.patch_margin_top = 120
+		np.patch_margin_bottom = 150
+		login_panel = np
+	else:
+		login_panel = _wide_button("", "", Color("#f7e4c3"), LOGIN_W, LOGIN_H)
+	login_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(login_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-LOGIN_W / 2.0, -LOGIN_H / 2.0, LOGIN_W / 2.0, LOGIN_H / 2.0))
+	login_panel.pivot_offset = Vector2(LOGIN_W, LOGIN_H) / 2.0
+	login_root.add_child(login_panel)
 	login_tiles = Control.new()
 	login_tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(login_tiles, Vector4(0.5, 0, 0.5, 0), Vector4(-476, 640, 476, 1184))
-	login_root.add_child(login_tiles)
-	login_collect = _wide_button("missions_button_collect", "COLLECT", Color("#58c4a8"), 400, 200)
-	_anchor(login_collect, Vector4(0.5, 0, 0.5, 0), Vector4(-200, 1270, 200, 1470))
-	login_root.add_child(login_collect)
+	login_tiles.position = Vector2((LOGIN_W - (LOGIN_TILE.x * 4.0 + LOGIN_GAP * 3.0)) / 2.0, 200.0)
+	login_tiles.size = Vector2(LOGIN_TILE.x * 4.0 + LOGIN_GAP * 3.0, LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0)
+	login_panel.add_child(login_tiles)
+	login_collect = _wide_button("missions_button_collect", "COLLECT", Color("#58c4a8"), 420, 190)
+	login_collect.position = Vector2((LOGIN_W - 420.0) / 2.0, 810.0)
+	login_panel.add_child(login_collect)
+	# DAILY GIFT ribbon over the board's top edge (blank art; the game writes the words)
+	var btex: Texture2D = Art.tex("login_banner")
+	if btex == null:
+		btex = Art.tex("ui_ribbon_new_best")
+	var banner: Control
+	if btex:
+		banner = _image(btex)
+		var bl := _label(80, TEXT_DARK, false)
+		bl.text = "DAILY GIFT"
+		bl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bl.offset_bottom = -14
+		banner.add_child(bl)
+	else:
+		banner = _chip("DAILY GIFT", GOLD, 80)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.size = Vector2(760, 230)
+	banner.position = Vector2((LOGIN_W - 760.0) / 2.0, -140.0)
+	login_panel.add_child(banner)
+	# Close X on the board's top-right corner
+	login_close = _wide_button("ui_button_close", "X", Color("#e76f51"), 130, 130)
+	if login_close is Panel:
+		((login_close as Panel).get_theme_stylebox("panel") as StyleBoxFlat).set_corner_radius_all(65)
+	login_close.position = Vector2(LOGIN_W - 100.0, -36.0)
+	login_panel.add_child(login_close)
 	login_root.visible = false
 
 
@@ -1589,7 +1626,6 @@ func _fill_login() -> void:
 		login_tiles.remove_child(c)
 		c.queue_free()
 	var today_i := login_day_i
-	# Claimed in this round of the cycle: every day before today's (or today too once collected)
 	for i in Diamonds.LOGIN.size():
 		var big := i == 6
 		var st := "done" if i < today_i or (i == today_i and login_claimed) else ("today" if i == today_i else "next")
@@ -1604,24 +1640,31 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 	if t is Panel:
 		var sb := (t as Panel).get_theme_stylebox("panel") as StyleBoxFlat
 		sb.border_color = GOLD if st == "today" else TEXT_DARK
-		sb.set_corner_radius_all(40)
+		sb.set_corner_radius_all(36)
 	t.position = pos
 	t.size = sz
 	var r: Dictionary = Diamonds.LOGIN[i]
-	var day := _label(34, Color(TEXT_PANEL, 0.75), false)
+	var day := _label(32, Color(TEXT_PANEL, 0.75), false)
 	day.text = "DAY %d" % (i + 1)
 	day.position = Vector2(0, 14)
 	day.size = Vector2(sz.x, 44)
 	t.add_child(day)
 	var is_dia := r.has("dia")
-	var icon_px := 104.0
+	var icon_px := 140.0 if big else 96.0
 	var ic := _diamond_icon(icon_px) if is_dia else _coin_icon(icon_px)
-	ic.position = Vector2((sz.x - icon_px) / 2.0, 70.0)
-	t.add_child(ic)
-	var amt := _label(52, DIA_TEXT if is_dia else GOLD_TEXT, false)
+	var amt := _label(72 if big else 50, DIA_TEXT if is_dia else GOLD_TEXT, false)
 	amt.text = "+%d" % int(r.get("dia", r.get("gold", 0)))
-	amt.position = Vector2(0, sz.y - 84.0)
-	amt.size = Vector2(sz.x, 64)
+	if big:
+		# Day 7: a big diamond with its amount beside it
+		ic.position = Vector2(sz.x / 2.0 - icon_px - 10.0, 76.0)
+		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		amt.position = Vector2(sz.x / 2.0 + 10.0, 76.0 + icon_px / 2.0 - 46.0)
+		amt.size = Vector2(sz.x / 2.0 - 20.0, 92)
+	else:
+		ic.position = Vector2((sz.x - icon_px) / 2.0, 70.0)
+		amt.position = Vector2(0, sz.y - 84.0)
+		amt.size = Vector2(sz.x, 64)
+	t.add_child(ic)
 	t.add_child(amt)
 	if st == "done":
 		ic.modulate.a = 0.45
@@ -1629,8 +1672,9 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 		var tick_tex := Art.tex("missions_check")
 		if tick_tex:
 			var tick := _image(tick_tex)
-			tick.size = Vector2(96, 96)
-			tick.position = Vector2(sz.x - 96.0, sz.y - 96.0) - Vector2(6, 6)
+			# Stamped over the reward it paid
+			tick.size = Vector2(100, 100)
+			tick.position = ic.position + Vector2(icon_px, icon_px) / 2.0 - Vector2(50, 50) + Vector2(0, 14)
 			t.add_child(tick)
 	elif st == "today":
 		t.pivot_offset = sz / 2.0
@@ -1650,9 +1694,9 @@ func _open_login() -> void:
 	login_collect.visible = true
 	var tw := create_tween()
 	tw.tween_property(login_root, "modulate:a", 1.0, 0.25)
-	login_tiles.scale = Vector2(0.9, 0.9)
-	login_tiles.pivot_offset = login_tiles.size / 2.0
-	tw.parallel().tween_property(login_tiles, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	login_close.visible = true
+	login_panel.scale = Vector2(0.85, 0.85)
+	tw.parallel().tween_property(login_panel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## COLLECT: today's reward flies to its counter, the tile turns claimed, then the window closes and
@@ -1680,7 +1724,18 @@ func _claim_login() -> void:
 	_save()
 	_fill_login()
 	login_collect.visible = false
+	login_close.visible = false
 	get_tree().create_timer(1.1).timeout.connect(_close_login)
+
+
+## X: closes without claiming; the gift stays for today and comes back after the next run
+func _snooze_login() -> void:
+	if login_claimed:
+		return
+	login_snoozed = true
+	_press(login_close)
+	_play("click", 1.0, -4.0)
+	_close_login()
 
 
 func _close_login() -> void:
@@ -1693,6 +1748,73 @@ func _close_login() -> void:
 		login_root.visible = false
 		menu_root.visible = screen == "menu"
 		_maybe_auto_open_missions())
+
+
+## x2 on the game over card: a wide warm-gold pill (ui_button_x2_wide, 440x140) right under the
+## total, with a coin, "x2" and the ad TV; the day's uses left sit in a small red dot (ui_badge_dot).
+## The card grows to fit it; without x2 the card is exactly as before.
+func _build_x2(_total_row: Control) -> void:
+	x2_btn = _wide_button("ui_button_x2_wide", "", GOLD, 440, 140)
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 12)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.offset_bottom = -8
+	x2_btn.add_child(r)
+	var c := _coin_icon(72.0)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.add_child(c)
+	var l := _label(80, Color.WHITE)
+	l.text = "x2"
+	r.add_child(l)
+	var tv: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _ad_icon_placeholder(56.0)
+	tv.custom_minimum_size = Vector2(60, 60)
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.add_child(tv)
+	_anchor(x2_btn, Vector4(0.5, 0, 0.5, 0), Vector4(-220, RESULT_TOTAL_Y.y + 6, 220, RESULT_TOTAL_Y.y + 146))
+	result_panel.add_child(x2_btn)
+	var x2_dot: Control = _image(Art.tex("ui_badge_dot")) if Art.tex("ui_badge_dot") else _chip("", Color("#e63946"), 30)
+	x2_dot.custom_minimum_size = Vector2(66, 66)
+	x2_dot.size = Vector2(66, 66)
+	x2_dot.position = Vector2(390, -22)
+	x2_btn.add_child(x2_dot)
+	x2_left_label = _label(38, Color.WHITE)
+	x2_left_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	x2_dot.add_child(x2_left_label)
+	_set_x2(false)
+
+
+## Placeholder for ui_icon_ad until the art arrives: a small white TV with a play triangle
+func _ad_icon_placeholder(px: float) -> Control:
+	var tv := Control.new()
+	tv.custom_minimum_size = Vector2(px, px)
+	tv.size = Vector2(px, px)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.draw.connect(func() -> void:
+		var w := tv.size.x
+		var body := Rect2(w * 0.04, w * 0.18, w * 0.92, w * 0.68)
+		tv.draw_rect(body, Color.WHITE)
+		tv.draw_rect(body, TEXT_DARK, false, maxf(2.0, w * 0.05))
+		tv.draw_line(Vector2(w * 0.35, w * 0.04), Vector2(w * 0.5, w * 0.18), Color.WHITE, maxf(2.0, w * 0.05))
+		tv.draw_line(Vector2(w * 0.65, w * 0.04), Vector2(w * 0.5, w * 0.18), Color.WHITE, maxf(2.0, w * 0.05))
+		var c := body.get_center()
+		var s := w * 0.17
+		tv.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.7, -s), c + Vector2(-s * 0.7, s), c + Vector2(s, 0)]), Color("#e76f51")))
+	return tv
+
+
+## Shows or hides x2 and lays the card out for it; hidden = the card exactly as without x2
+func _set_x2(on: bool) -> void:
+	x2_btn.visible = on
+	var grow := X2_PILL_GROW if on else 0.0
+	result_panel.offset_top = -RESULT_H / 2.0 - grow / 2.0
+	result_panel.offset_bottom = RESULT_H / 2.0 + grow / 2.0
+	result_panel.pivot_offset = Vector2(RESULT_W, RESULT_H + grow) / 2.0
+	result_btn_row.offset_top = RESULT_BUTTONS_Y.x + grow
+	result_btn_row.offset_bottom = RESULT_BUTTONS_Y.y + grow
+	result_ribbon.offset_top = -RESULT_H / 2.0 - 95 - grow / 2.0
+	result_ribbon.offset_bottom = -RESULT_H / 2.0 + 45 - grow / 2.0
 
 
 ## CONTINUE? after the stone sinks: the word in the free lettering of the run, a ring that runs
@@ -1764,17 +1886,22 @@ func _build_continue() -> void:
 	dl.text = str(Diamonds.REVIVE_COST)
 	drow.add_child(dl)
 	row.add_child(cont_dia_btn)
-	cont_ad_btn = _wide_button("ui_button_continue_ad", "", Color("#58c4a8"), 380, 200)
-	var ad_icon: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _label(96, Color.WHITE)
-	if ad_icon is Label:
-		(ad_icon as Label).text = ">"
-	ad_icon.custom_minimum_size = Vector2(110, 110)
-	ad_icon.set_anchors_preset(Control.PRESET_CENTER)
-	ad_icon.offset_left = -55
-	ad_icon.offset_right = 55
-	ad_icon.offset_top = -61
-	ad_icon.offset_bottom = 49
-	cont_ad_btn.add_child(ad_icon)
+	# Ad choice: leaf green (clearly not the diamond's aqua), the ad TV and the word FREE
+	cont_ad_btn = _wide_button("ui_button_continue_ad", "", Color("#7cc142"), 380, 200)
+	var arow := HBoxContainer.new()
+	arow.alignment = BoxContainer.ALIGNMENT_CENTER
+	arow.add_theme_constant_override("separation", 14)
+	arow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	arow.offset_bottom = -12
+	cont_ad_btn.add_child(arow)
+	var ad_icon: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _ad_icon_placeholder(88.0)
+	ad_icon.custom_minimum_size = Vector2(88, 88)
+	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arow.add_child(ad_icon)
+	var al := _label(72, Color.WHITE)
+	al.text = "FREE"
+	arow.add_child(al)
 	row.add_child(cont_ad_btn)
 	cont_root.visible = false
 
@@ -2470,7 +2597,7 @@ func _maybe_auto_open_missions() -> void:
 	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY or login_open:
 		return
 	# The day's login gift comes first; closing it opens the missions (one flow)
-	if dia.can_claim_login(_today()):
+	if dia.can_claim_login(_today()) and not login_snoozed:
 		_open_login()
 		return
 	if missions.should_auto_open(_today()):
@@ -3197,6 +3324,8 @@ func _build_howto() -> void:
 func _show_screen(which: String) -> void:
 	var was := screen
 	screen = which
+	if which == "play":
+		login_snoozed = false
 	if (was == "play") != (which == "play") or (was == "maps") != (which == "maps"):
 		_prefetch_neighbors()
 	title_root.visible = which == "title"
@@ -3713,9 +3842,12 @@ func _hit(c: Control, pos: Vector2) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if login_open:
-		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and login_collect.visible \
-				and _hit(login_collect, (event as InputEventScreenTouch).position):
-			_claim_login()
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			var lp := (event as InputEventScreenTouch).position
+			if login_collect.visible and _hit(login_collect, lp):
+				_claim_login()
+			elif login_close.visible and _hit(login_close, lp):
+				_snooze_login()
 		return
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
@@ -3813,7 +3945,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not result_settled:
 				_finish_result()
 				return
-			if x2_btn.visible and _hit(x2_btn, pos):
+			if x2_btn.visible and (_hit(x2_btn, pos)):
 				_use_x2()
 				return
 			if x2_busy:
@@ -6072,7 +6204,7 @@ func _show_result() -> void:
 			dia.add(dn)
 	# x2 can double the SCORE line (the first line) once, ad only, a few times a day
 	result_score_gold = int(lines[0]["gold"])
-	x2_btn.visible = false
+	_set_x2(false)
 	x2_busy = false
 	var earned := Gold.total(lines)
 	result_earned = earned
@@ -6185,7 +6317,7 @@ func _finish_result() -> void:
 
 func _show_x2() -> void:
 	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold)
-	x2_btn.visible = ok
+	_set_x2(ok)
 	if not ok:
 		return
 	x2_left_label.text = str(dia.x2_left(_today()))
@@ -6209,6 +6341,7 @@ func _use_x2() -> void:
 		var extra := result_score_gold
 		gold += extra
 		_save()
+		# The x2 goes; the card keeps its size until it closes (no jump)
 		x2_btn.visible = false
 		if is_instance_valid(result_score_row):
 			var gl := result_score_row.get_child(result_score_row.get_child_count() - 1) as Label
@@ -6408,7 +6541,7 @@ func _reset() -> void:
 	revived = false
 	cont_active = false
 	cont_root.visible = false
-	x2_btn.visible = false
+	_set_x2(false)
 	x2_busy = false
 	_refresh_lock()
 	perfect_win = PERFECT_WINDOW
