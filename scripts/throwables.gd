@@ -19,16 +19,16 @@ static func all() -> Array:
 	return [
 		{"id": "stone_classic", "price": 0, "name": "Classic Stone", "rx": 22.0, "ry": 9.5, "color": Color("#8d929c"), "detail": Color("#c4c8cf"), "wobble": 0.10},
 		{"id": "stone_pebble_small", "price": 500, "name": "Tiny Pebble", "rx": 14.0, "ry": 8.0, "color": Color("#b0a493"), "detail": Color("#e3d8c6"), "wobble": 0.06},
-		{"id": "obj_pancake", "price": 1500, "name": "Pancake", "rx": 26.0, "ry": 8.0, "color": Color("#e8b064"), "detail": Color("#fff1a8"), "wobble": 0.04},
-		{"id": "stone_heart", "price": 4000, "name": "Heart Stone", "rx": 21.0, "ry": 10.0, "color": Color("#f28fb0"), "detail": Color("#ffd1e0"), "wobble": 0.14},
-		{"id": "obj_cookie", "price": 4000, "name": "Cookie", "rx": 20.0, "ry": 7.5, "color": Color("#c98a4b"), "detail": Color("#4a2c17"), "wobble": 0.08},
-		{"id": "obj_pizza_slice", "price": 4000, "name": "Pizza Slice", "rx": 25.0, "ry": 7.0, "color": Color("#f4a259"), "detail": Color("#d62828"), "wobble": 0.12},
-		{"id": "stone_heavy", "price": 5500, "name": "Grumpy Rock", "rx": 30.0, "ry": 13.0, "color": Color("#6d6a75"), "detail": Color("#9a97a3"), "wobble": 0.18},
-		{"id": "obj_frisbee", "price": 5500, "name": "Frisbee", "rx": 27.0, "ry": 6.0, "color": Color("#4cc9f0"), "detail": Color("#ffffff"), "wobble": 0.0},
-		{"id": "obj_rubber_duck_flat", "price": 5500, "name": "Squashed Duck", "rx": 24.0, "ry": 11.0, "color": Color("#ffd60a"), "detail": Color("#ff8c00"), "wobble": 0.15},
-		{"id": "obj_vinyl", "price": 5500, "name": "Vinyl Record", "rx": 28.0, "ry": 4.5, "color": Color("#23232b"), "detail": Color("#e63946"), "wobble": 0.0},
-		{"id": "obj_crystal_shard", "price": 5500, "name": "Crystal Shard", "rx": 22.0, "ry": 8.0, "color": Color("#7ae7ff"), "detail": Color("#ffffff"), "wobble": 0.2},
-		{"id": "obj_golden_stone", "price": 8000, "name": "Golden Stone", "rx": 22.0, "ry": 9.5, "color": Color("#ffc94a"), "detail": Color("#fff3c4"), "wobble": 0.10},
+		{"id": "obj_pancake", "price": 2000, "name": "Pancake", "rx": 26.0, "ry": 8.0, "color": Color("#e8b064"), "detail": Color("#fff1a8"), "wobble": 0.04},
+		{"id": "stone_heart", "price": 5000, "name": "Heart Stone", "rx": 21.0, "ry": 10.0, "color": Color("#f28fb0"), "detail": Color("#ffd1e0"), "wobble": 0.14},
+		{"id": "obj_cookie", "price": 5000, "name": "Cookie", "rx": 20.0, "ry": 7.5, "color": Color("#c98a4b"), "detail": Color("#4a2c17"), "wobble": 0.08},
+		{"id": "obj_pizza_slice", "price": 5000, "name": "Pizza Slice", "rx": 25.0, "ry": 7.0, "color": Color("#f4a259"), "detail": Color("#d62828"), "wobble": 0.12},
+		{"id": "stone_heavy", "price": 7000, "name": "Grumpy Rock", "rx": 30.0, "ry": 13.0, "color": Color("#6d6a75"), "detail": Color("#9a97a3"), "wobble": 0.18},
+		{"id": "obj_frisbee", "price": 7000, "name": "Frisbee", "rx": 27.0, "ry": 6.0, "color": Color("#4cc9f0"), "detail": Color("#ffffff"), "wobble": 0.0},
+		{"id": "obj_rubber_duck_flat", "price": 7000, "name": "Squashed Duck", "rx": 24.0, "ry": 11.0, "color": Color("#ffd60a"), "detail": Color("#ff8c00"), "wobble": 0.15},
+		{"id": "obj_vinyl", "price": 7000, "name": "Vinyl Record", "rx": 28.0, "ry": 4.5, "color": Color("#23232b"), "detail": Color("#e63946"), "wobble": 0.0},
+		{"id": "obj_crystal_shard", "price": 7000, "name": "Crystal Shard", "rx": 22.0, "ry": 8.0, "color": Color("#7ae7ff"), "detail": Color("#ffffff"), "wobble": 0.2},
+		{"id": "obj_golden_stone", "price": 10000, "name": "Golden Stone", "rx": 22.0, "ry": 9.5, "color": Color("#ffc94a"), "detail": Color("#fff3c4"), "wobble": 0.10},
 	]
 
 
