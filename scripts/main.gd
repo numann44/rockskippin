@@ -1559,7 +1559,7 @@ func _build_hud() -> void:
 const LOGIN_TILE := Vector2(190, 260)
 const LOGIN_GAP := 18.0
 const LOGIN_W := 960.0
-const LOGIN_H := 1090.0
+const LOGIN_H := 1066.0
 const LOGIN_TILES_Y := 150.0
 const LOGIN_BTN := Vector2(396, 242)
 
@@ -1597,7 +1597,7 @@ func _build_login() -> void:
 	var has_cb := Art.tex("missions_button_collect") != null
 	login_collect = _wide_button("missions_button_collect", "" if has_cb else "COLLECT", Color("#58c4a8"), LOGIN_BTN.x, LOGIN_BTN.y)
 	login_collect.size = LOGIN_BTN
-	login_collect.position = Vector2((LOGIN_W - LOGIN_BTN.x) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 40.0)
+	login_collect.position = Vector2((LOGIN_W - LOGIN_BTN.x) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 16.0)
 	if has_cb:
 		var k := LOGIN_BTN.x / 360.0
 		var cl := _label(int(58 * k), Color.WHITE)
