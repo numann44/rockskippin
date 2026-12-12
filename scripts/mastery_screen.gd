@@ -34,7 +34,7 @@ var lock_marks := true
 ## Path of steps (in _stops coordinates): where each step's top face centre is, base first,
 ## MASTER last. The look stands on that point.
 const STEP_AT := [Vector2(150, 110), Vector2(420, 240), Vector2(700, 150), Vector2(930, 330),
-		Vector2(690, 500), Vector2(340, 640)]
+		Vector2(670, 510), Vector2(340, 640)]
 const STEP_W := 220.0
 const MASTER_W := 400.0
 ## Point on each art canvas that is the top face centre (canvas pixels)
@@ -266,6 +266,9 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		# Wide enough for 5-digit needs; kept inside the screen for steps near its edges
 		g.size = Vector2(440, 44)
 		g.position = Vector2(clampf(p.x - 220.0, 16.0, _stops.size.x - 16.0 - 440.0), below + 50)
+		# A step near the right edge keeps its line against that edge, away from the next step's look
+		if p.x + 220.0 > _stops.size.x - 16.0:
+			g.alignment = BoxContainer.ALIGNMENT_END
 		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
 		need.text = "%d PERFECT " % int(Mastery.LEVELS[n - 1])
 		g.add_child(need)
