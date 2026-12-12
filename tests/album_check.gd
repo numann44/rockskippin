@@ -7,7 +7,7 @@ extends SceneTree
 ##   spaced at least SLOT_GAP obstacles apart, at most one Rare/Epic/Legendary, never a long wait;
 ## - picking draws only from the album's own random stream, never from the global one the game's
 ##   rhythm events use;
-## - found / SEEN / set bonus bookkeeping.
+## - found / SEEN bookkeeping; a complete set's 2000 gold waits to be collected, once.
 ## Presentation only, end to end: run tests/feel_timing_check.gd twice, with and without --no-album,
 ## and diff the outputs: hop times, distances, speeds and scores must match (only the drawn arc
 ## height may differ, as it already does between maps, because the arc clears the creature's art).
@@ -16,6 +16,7 @@ extends SceneTree
 const Album := preload("res://scripts/album.gd")
 const Roster := preload("res://scripts/album_roster.gd")
 const Themes := preload("res://scripts/themes.gd")
+const Gold := preload("res://scripts/gold.gd")
 
 var fails := 0
 
@@ -161,17 +162,20 @@ func _initialize() -> void:
 	_check(not b.passed(String(first["id"]), 99), "second pass is not new")
 	_check(int(b.seen[first["id"]]) == 2 and int(b.first[first["id"]]) == 42, "SEEN count and first score")
 	var lines := b.reward_lines()
-	_check(lines.size() == 1 and int(lines[0]["gold"]) == Album.GOLD[first["tier"]], "gold line for one find")
+	_check(lines.size() == 1 and Gold.total(lines) == 0 and bool(lines[0]["no_gold"]), "a find pays no gold at game over")
+	_check(not b.can_collect_set("lake_morning") and b.collect_set("lake_morning") == 0, "no set gold before the set is complete")
 	for e in Album.of_map("lake_morning"):
 		b.passed(String(e["id"]), 10)
 	_check(b.sets_done.has("lake_morning"), "set complete")
-	var total := 0
-	for l in b.reward_lines():
-		total += int(l["gold"])
-	var expect := Album.SET_GOLD
-	for e in Album.of_map("lake_morning"):
-		expect += int(Album.GOLD[e["tier"]])
-	_check(total == expect, "set gold %d (expected %d)" % [total, expect])
+	_check(Gold.total(b.reward_lines()) == 0, "set complete pays nothing at game over")
+	_check(b.set_waiting() and b.can_collect_set("lake_morning"), "set gold waits to be collected")
+	_check(b.collect_set("lake_morning") == Album.SET_GOLD and Album.SET_GOLD == 2000, "set gold 2000 on collect")
+	_check(b.collect_set("lake_morning") == 0 and not b.set_waiting(), "set gold only once")
+	var cf := ConfigFile.new()
+	b.save_to(cf)
+	var b2 := Album.new()
+	b2.load_from(cf)
+	_check(not b2.can_collect_set("lake_morning") and b2.sets_done.has("lake_morning"), "collected set saved")
 
 	print("album check: ", "OK" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails > 0 else 0)

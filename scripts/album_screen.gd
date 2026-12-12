@@ -43,6 +43,8 @@ var _list: VBoxContainer
 var _big: Control
 ## The grid card whose big view is open
 var _big_holder: Control
+## The COLLECT button of a completed album's gold (null when nothing waits on this page)
+var _collect: Control
 ## Set-complete stamp next to the count (album_stamp_complete), only on a finished map page
 var _stamp: TextureRect
 var _dots: Array = []
@@ -157,6 +159,13 @@ func open(map_id: String) -> void:
 	_fill()
 
 
+## Rebuilds the page (after its album gold was collected) and keeps the scroll where it was
+func refill_keep_scroll() -> void:
+	var at := _scroll.scroll_vertical
+	_fill()
+	_scroll.set_deferred("scroll_vertical", at)
+
+
 func _go(step: int) -> void:
 	# Goes round: right on the last map brings the first, left on the first the last
 	var n := Themes.all().size()
@@ -192,6 +201,25 @@ func _fill() -> void:
 		_list.remove_child(c)
 		c.queue_free()
 	var news := []
+	_collect = null
+	if main.album.can_collect_set(map_id):
+		# A completed album's gold waits here, collected like a mission's (same button and coins)
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 26)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.custom_minimum_size = Vector2(0, 130)
+		var amount: Label = main._label(56, Color("#ffd166"))
+		amount.text = "+%d" % Album.SET_GOLD
+		row.add_child(amount)
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(250, 116)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_collect = main.missions_root._pill_button("COLLECT", Vector2(250, 116), "missions_button_collect")
+		holder.add_child(_collect)
+		row.add_child(holder)
+		_list.add_child(row)
 	for tier in ["legendary", "epic", "rare", "common"]:
 		var entries := Album.of_map(map_id, "", tier)
 		if entries.is_empty():
@@ -601,6 +629,9 @@ func _input(event: InputEvent) -> void:
 		_leave_page()
 		release()
 		closed.emit()
+	elif _collect and _hit(_collect, pos):
+		main._press(_collect)
+		main._collect_album_set(String(Themes.all()[page]["id"]), _collect)
 	elif _hit(_prev, pos):
 		_go(-1)
 	elif _hit(_next, pos):

@@ -66,9 +66,9 @@ const RECENT_RUNS := 10
 const STALE_LEAN := 0.5
 ## How often each found creature comes back, by tier
 const FAMILIAR := {"common": 1.0, "rare": 0.5, "epic": 0.25, "legendary": 0.1}
-## Gold for each creature found, by tier, and for completing a map's whole set
-const GOLD := {"common": 5, "rare": 15, "epic": 40, "legendary": 100}
-const SET_GOLD := 300
+## Gold for completing a map's whole album (user, 2026-12-12: one reward per map, none per
+## creature). Not paid at game over: the player collects it on that map's album page.
+const SET_GOLD := 2000
 ## Rarity colors (cards, the NEW! word)
 const COLOR := {"common": Color("#8fc77a"), "rare": Color("#6fb7e0"), "epic": Color("#a98be0"), "legendary": Color("#ffd166")}
 const QUICK_SCALE := {"common": 0.8, "rare": 0.82, "epic": 0.86, "legendary": 0.95}
@@ -372,17 +372,40 @@ func passed(id: String, score: int) -> bool:
 	return is_new
 
 
-## This run's album gold, as game over lines: {"label", "count", "gold", "icons"}
+## This run's album lines for the game over card: {"label", "count", "gold", "icons", "no_gold"}.
+## They pay nothing there; a completed set's gold waits on its album page (collect_set).
 func reward_lines() -> Array:
 	var out := []
 	if not run_found.is_empty():
-		var g := 0
-		for id in run_found:
-			g += int(GOLD[entry(id)["tier"]])
-		out.append({"label": "NEW", "count": run_found.size(), "gold": g, "icons": run_found.duplicate()})
+		out.append({"label": "NEW", "count": run_found.size(), "gold": 0, "no_gold": true, "icons": run_found.duplicate()})
 	for m in run_sets:
-		out.append({"label": "SET COMPLETE", "count": 0, "gold": SET_GOLD})
+		out.append({"label": "SET COMPLETE", "count": 0, "gold": 0, "no_gold": true})
 	return out
+
+
+## Maps whose completed album gold was collected
+var sets_paid := {}
+
+
+## A map's album is complete and its gold not collected yet
+func can_collect_set(map_id: String) -> bool:
+	return sets_done.has(map_id) and not sets_paid.has(map_id)
+
+
+## Any completed album with gold waiting (the menu's album mark)
+func set_waiting() -> bool:
+	for m in sets_done:
+		if not sets_paid.has(m):
+			return true
+	return false
+
+
+## Takes a completed album's gold once: SET_GOLD, then 0
+func collect_set(map_id: String) -> int:
+	if not can_collect_set(map_id):
+		return 0
+	sets_paid[map_id] = true
+	return SET_GOLD
 
 
 ## Creatures found but not looked at in the album yet (id -> order of the find), over any number of runs. Their
@@ -451,6 +474,9 @@ func load_from(cf: ConfigFile) -> void:
 	sets_done = {}
 	for m in cf.get_value("album", "sets", []):
 		sets_done[String(m)] = true
+	sets_paid = {}
+	for m in cf.get_value("album", "sets_paid", []):
+		sets_paid[String(m)] = true
 
 
 func save_to(cf: ConfigFile) -> void:
@@ -462,3 +488,4 @@ func save_to(cf: ConfigFile) -> void:
 	cf.set_value("album", "run_no", run_no)
 	cf.set_value("album", "shown_at", shown_at)
 	cf.set_value("album", "sets", sets_done.keys())
+	cf.set_value("album", "sets_paid", sets_paid.keys())
