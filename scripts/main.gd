@@ -1559,7 +1559,9 @@ func _build_hud() -> void:
 const LOGIN_TILE := Vector2(190, 260)
 const LOGIN_GAP := 18.0
 const LOGIN_W := 960.0
-const LOGIN_H := 1120.0
+const LOGIN_H := 1090.0
+const LOGIN_TILES_Y := 150.0
+const LOGIN_BTN := Vector2(396, 242)
 
 func _build_login() -> void:
 	login_root = _full(Control.new())
@@ -1587,11 +1589,23 @@ func _build_login() -> void:
 	login_root.add_child(login_panel)
 	login_tiles = Control.new()
 	login_tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	login_tiles.position = Vector2((LOGIN_W - (LOGIN_TILE.x * 4.0 + LOGIN_GAP * 3.0)) / 2.0, 200.0)
+	login_tiles.position = Vector2((LOGIN_W - (LOGIN_TILE.x * 4.0 + LOGIN_GAP * 3.0)) / 2.0, LOGIN_TILES_Y)
 	login_tiles.size = Vector2(LOGIN_TILE.x * 4.0 + LOGIN_GAP * 3.0, LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0)
 	login_panel.add_child(login_tiles)
-	login_collect = _wide_button("missions_button_collect", "COLLECT", Color("#58c4a8"), 420, 190)
-	login_collect.position = Vector2((LOGIN_W - 420.0) / 2.0, 810.0)
+	# COLLECT: the missions button art (360x220, its coin on the top-right corner) at its own
+	# proportions; the word sits on the green face, clear of the coin
+	var has_cb := Art.tex("missions_button_collect") != null
+	login_collect = _wide_button("missions_button_collect", "" if has_cb else "COLLECT", Color("#58c4a8"), LOGIN_BTN.x, LOGIN_BTN.y)
+	login_collect.size = LOGIN_BTN
+	login_collect.position = Vector2((LOGIN_W - LOGIN_BTN.x) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 40.0)
+	if has_cb:
+		var k := LOGIN_BTN.x / 360.0
+		var cl := _label(int(58 * k), Color.WHITE)
+		cl.text = "COLLECT"
+		# Centred on the green face (x 30..330, y 56..188 of the 360x220 art); the coin stays above
+		cl.position = Vector2(30, 56) * k
+		cl.size = Vector2(300, 132) * k
+		login_collect.add_child(cl)
 	login_panel.add_child(login_collect)
 	# DAILY GIFT ribbon over the board's top edge (blank art; the game writes the words)
 	var btex: Texture2D = Art.tex("login_banner")
@@ -1654,28 +1668,36 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 	var ic := _diamond_icon(icon_px) if is_dia else _coin_icon(icon_px)
 	var amt := _label(72 if big else 50, DIA_TEXT if is_dia else GOLD_TEXT, false)
 	amt.text = "+%d" % int(r.get("dia", r.get("gold", 0)))
+	var done := st == "done"
+	var tick_tex := Art.tex("missions_check") if done else null
+	if tick_tex:
+		# Collected: the green tick takes the reward's place (no faded icon behind it)
+		ic = _image(tick_tex)
+		ic.custom_minimum_size = Vector2(icon_px, icon_px)
+		ic.size = Vector2(icon_px, icon_px)
 	if big:
-		# Day 7: a big diamond with its amount beside it
-		ic.position = Vector2(sz.x / 2.0 - icon_px - 10.0, 76.0)
-		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		amt.position = Vector2(sz.x / 2.0 + 10.0, 76.0 + icon_px / 2.0 - 46.0)
-		amt.size = Vector2(sz.x / 2.0 - 20.0, 92)
+		# Day 7: the big reward and its amount as one centred group
+		var g := HBoxContainer.new()
+		g.alignment = BoxContainer.ALIGNMENT_CENTER
+		g.add_theme_constant_override("separation", 18)
+		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.position = Vector2(0, 66)
+		g.size = Vector2(sz.x, icon_px + 20.0)
+		ic.custom_minimum_size = Vector2(icon_px, icon_px)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g.add_child(ic)
+		g.add_child(amt)
+		t.add_child(g)
 	else:
 		ic.position = Vector2((sz.x - icon_px) / 2.0, 70.0)
 		amt.position = Vector2(0, sz.y - 84.0)
 		amt.size = Vector2(sz.x, 64)
-	t.add_child(ic)
-	t.add_child(amt)
-	if st == "done":
-		ic.modulate.a = 0.45
+		t.add_child(ic)
+		t.add_child(amt)
+	if done:
 		amt.modulate.a = 0.45
-		var tick_tex := Art.tex("missions_check")
-		if tick_tex:
-			var tick := _image(tick_tex)
-			# Stamped over the reward it paid
-			tick.size = Vector2(100, 100)
-			tick.position = ic.position + Vector2(icon_px, icon_px) / 2.0 - Vector2(50, 50) + Vector2(0, 14)
-			t.add_child(tick)
+		if tick_tex == null:
+			ic.modulate.a = 0.45
 	elif st == "today":
 		t.pivot_offset = sz / 2.0
 		t.set_meta("today", true)
