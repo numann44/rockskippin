@@ -1490,13 +1490,15 @@ func _build_hud() -> void:
 
 	# x2 on the card, right of the total: a small round button (art ui_button_x2, 170x170) with the
 	# day's uses left in a small dot (ui_badge_dot). Shown only when the SCORE gold can be doubled.
-	x2_btn = _wide_button("ui_button_x2", "x2", Color("#58c4a8"), 170, 170)
-	_anchor(x2_btn, Vector4(1, 0, 1, 0), Vector4(-250, RESULT_TOTAL_Y.x + (RESULT_TOTAL_Y.y - RESULT_TOTAL_Y.x) / 2.0 - 85, -80, RESULT_TOTAL_Y.x + (RESULT_TOTAL_Y.y - RESULT_TOTAL_Y.x) / 2.0 + 85))
+	# Near the card's right edge, clear of the centred total
+	x2_btn = _wide_button("ui_button_x2", "x2", Color("#58c4a8"), 150, 150)
+	var x2_mid := RESULT_TOTAL_Y.x + (RESULT_TOTAL_Y.y - RESULT_TOTAL_Y.x) / 2.0
+	_anchor(x2_btn, Vector4(1, 0, 1, 0), Vector4(-205, x2_mid - 75, -55, x2_mid + 75))
 	result_panel.add_child(x2_btn)
 	var x2_dot: Control = _image(Art.tex("ui_badge_dot")) if Art.tex("ui_badge_dot") else _chip("", Color("#e63946"), 30)
 	x2_dot.custom_minimum_size = Vector2(70, 70)
 	x2_dot.size = Vector2(70, 70)
-	x2_dot.position = Vector2(118, -18)
+	x2_dot.position = Vector2(100, -20)
 	x2_btn.add_child(x2_dot)
 	x2_left_label = _label(40, Color.WHITE)
 	x2_left_label.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1642,6 +1644,8 @@ func _open_login() -> void:
 	_fill_login()
 	login_open = true
 	login_root.visible = true
+	# The menu (logo, BEST, card) hides behind the window so its title stays clean
+	menu_root.visible = false
 	login_root.modulate.a = 0.0
 	login_collect.visible = true
 	var tw := create_tween()
@@ -1687,6 +1691,7 @@ func _close_login() -> void:
 	tw.tween_property(login_root, "modulate:a", 0.0, 0.2)
 	tw.tween_callback(func() -> void:
 		login_root.visible = false
+		menu_root.visible = screen == "menu"
 		_maybe_auto_open_missions())
 
 
