@@ -1490,7 +1490,7 @@ func _build_hud() -> void:
 
 	# x2 on the card, right of the total: a small round button (art ui_button_x2, 170x170) with the
 	# day's uses left in a small dot (ui_badge_dot). Shown only when the SCORE gold can be doubled.
-	x2_btn = _wide_button("ui_button_x2", "" if Art.tex("ui_button_x2") else "x2", Color("#58c4a8"), 170, 170)
+	x2_btn = _wide_button("ui_button_x2", "x2", Color("#58c4a8"), 170, 170)
 	_anchor(x2_btn, Vector4(1, 0, 1, 0), Vector4(-250, RESULT_TOTAL_Y.x + (RESULT_TOTAL_Y.y - RESULT_TOTAL_Y.x) / 2.0 - 85, -80, RESULT_TOTAL_Y.x + (RESULT_TOTAL_Y.y - RESULT_TOTAL_Y.x) / 2.0 + 85))
 	result_panel.add_child(x2_btn)
 	var x2_dot: Control = _image(Art.tex("ui_badge_dot")) if Art.tex("ui_badge_dot") else _chip("", Color("#e63946"), 30)
@@ -1612,7 +1612,7 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 	day.size = Vector2(sz.x, 44)
 	t.add_child(day)
 	var is_dia := r.has("dia")
-	var icon_px := 104.0 if not big else 128.0
+	var icon_px := 104.0
 	var ic := _diamond_icon(icon_px) if is_dia else _coin_icon(icon_px)
 	ic.position = Vector2((sz.x - icon_px) / 2.0, 70.0)
 	t.add_child(ic)
@@ -1709,6 +1709,8 @@ func _build_continue() -> void:
 	cont_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(cont_ring, Vector4(0.5, 0, 0.5, 0), Vector4(-150, 1000, 150, 1300))
 	cont_ring.draw.connect(func() -> void:
+		if cont_ring.has_meta("bar"):
+			return
 		var o := cont_ring.size / 2.0
 		var r := cont_ring.size.x * 0.42
 		var k := clampf(cont_left / Diamonds.REVIVE_WAIT, 0.0, 1.0)
@@ -1716,6 +1718,22 @@ func _build_continue() -> void:
 		if k > 0.0:
 			cont_ring.draw_arc(o, r, -PI / 2.0, -PI / 2.0 + TAU * k, 64, Color.WHITE, 22.0, true))
 	cont_root.add_child(cont_ring)
+	# With the art: the ring's track (ui_continue_ring_back) and its fill (ui_continue_ring_fill),
+	# which runs down clockwise from the top
+	var rb := Art.tex("ui_continue_ring_back")
+	var rf := Art.tex("ui_continue_ring_fill")
+	if rb and rf:
+		var bar := TextureProgressBar.new()
+		bar.texture_under = rb
+		bar.texture_progress = rf
+		bar.fill_mode = TextureProgressBar.FILL_CLOCKWISE
+		bar.max_value = 1000.0
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# 600x600 art drawn at half size inside the 300x300 ring spot
+		bar.size = Vector2(600, 600)
+		bar.scale = Vector2(0.5, 0.5)
+		cont_ring.add_child(bar)
+		cont_ring.set_meta("bar", bar)
 	cont_num = _label(150, Color.WHITE)
 	cont_num.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cont_ring.add_child(cont_num)
@@ -1780,6 +1798,8 @@ func _offer_continue() -> void:
 func _update_continue(dt: float) -> void:
 	cont_left -= dt
 	cont_num.text = str(maxi(1, int(ceil(cont_left))))
+	if cont_ring.has_meta("bar"):
+		(cont_ring.get_meta("bar") as TextureProgressBar).value = 1000.0 * clampf(cont_left / Diamonds.REVIVE_WAIT, 0.0, 1.0)
 	cont_ring.queue_redraw()
 	if cont_left <= 0.0:
 		_end_continue()
