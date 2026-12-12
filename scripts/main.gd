@@ -38,6 +38,8 @@ const AlbumScreen := preload("res://scripts/album_screen.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
+const Diamonds := preload("res://scripts/diamonds.gd")
+const Ads := preload("res://scripts/ads.gd")
 const LandmarksScript := preload("res://scripts/landmarks.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
@@ -218,6 +220,9 @@ const TEXT_PANEL := Color("#4a3328")
 const GOLD := Color("#ffd166")
 ## Gold amounts written on the cream card (GOLD itself is too light there)
 const GOLD_TEXT := Color("#c98a12")
+## Diamond numbers (counter, rewards); placeholder colour until the art sets the look
+const DIA_COLOR := Color("#8fe3ff")
+const DIA_TEXT := Color("#2f8fb8")
 const MINT := Color("#b9f6ca")
 const RED := Color("#ff8a80")
 ## In-run lettering: every floating word gets its own hue so it reads at a glance.
@@ -390,6 +395,43 @@ var album_mark: Control
 var album_mark_style := "dot"
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
 var day_override := ""
+## Diamonds, the daily login and the x2 uses (scripts/diamonds.gd); counter next to the gold
+var dia = Diamonds.new()
+var dia_icon: Control
+var dia_label: Label
+var shown_dia := 0
+## CONTINUE? after a sink: once per run, 10 diamonds or an ad, a few seconds to choose
+var revived := false
+var cont_active := false
+var cont_left := 0.0
+var cont_root: Control
+var cont_ring: Control
+var cont_num: Label
+var cont_dia_btn: Control
+var cont_ad_btn: Control
+## x2 on the game over card (ad only): doubles the SCORE gold line once
+var x2_btn: Control
+var x2_left_label: Label
+## Where x2 sits on the card (being chosen): "pill" a wide gold button under the total (the card
+## grows), "row" a big round gold button between HOME and RETRY, "total" the total itself on a
+## gold pill with an x2 tag. Tests pick one with --x2-style=
+var result_btn_row: HBoxContainer
+const X2_PILL_GROW := 160.0
+var result_score_gold := 0
+var result_score_row: Control
+var x2_busy := false
+## Daily login window (7-day cycle), shown on the first menu visit of a day before the missions
+var login_root: Control
+var login_open := false
+var login_tiles: Control
+var login_collect: Control
+var login_claimed := false
+## X pressed on today's gift: it stays claimable and opens again the next time a run ends on the menu
+var login_snoozed := false
+var login_close: Control
+var login_panel: Control
+## The cycle day (0..6) the open window is about
+var login_day_i := 0
 ## Tests only: creature ids the next breaks wear, in order (overrides the album pick)
 var force_skins: Array = []
 ## Shuffle bags per break kind, so a map's obstacles take turns
@@ -1130,6 +1172,63 @@ func _coin_icon(size_px: float) -> Control:
 	return c
 
 
+## The diamond (art: ui_diamond, same family as the coin). Until the art arrives a plain
+## placeholder gem is drawn.
+func _diamond_icon(size_px: float) -> Control:
+	var tex := Art.tex("ui_diamond")
+	var c: Control
+	if tex:
+		c = _image(tex)
+	else:
+		c = Control.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.draw.connect(func() -> void:
+			var w := c.size.x
+			var o := c.size / 2.0
+			var top := PackedVector2Array([o + Vector2(-0.42, -0.12) * w, o + Vector2(-0.22, -0.34) * w,
+				o + Vector2(0.22, -0.34) * w, o + Vector2(0.42, -0.12) * w])
+			var gem := PackedVector2Array([o + Vector2(-0.42, -0.12) * w, o + Vector2(-0.22, -0.34) * w,
+				o + Vector2(0.22, -0.34) * w, o + Vector2(0.42, -0.12) * w, o + Vector2(0.0, 0.40) * w])
+			c.draw_colored_polygon(gem, DIA_COLOR)
+			c.draw_colored_polygon(top, Color("#d4f6ff"))
+			gem.append(gem[0])
+			c.draw_polyline(gem, TEXT_DARK, maxf(2.0, w * 0.06), true))
+	c.custom_minimum_size = Vector2(size_px, size_px)
+	c.size = Vector2(size_px, size_px)
+	c.pivot_offset = Vector2(size_px, size_px) / 2.0
+	return c
+
+
+## Diamonds fly from `from` to the counter, which then counts up and pops.
+func _fly_diamonds(n: int, from: Vector2) -> void:
+	var to := dia_icon.get_global_rect().get_center()
+	var k := clampi(n, 2, 6)
+	for i in k:
+		var d := _diamond_icon(64)
+		d.top_level = true
+		hud_root.add_child(d)
+		d.global_position = from - d.size / 2.0
+		var mid := from.lerp(to, 0.5) + Vector2(fx_rng.randf_range(-140.0, 140.0), fx_rng.randf_range(-70.0, 70.0))
+		var tw := create_tween()
+		tw.tween_interval(i * 0.06)
+		tw.tween_method(func(t: float) -> void:
+			d.global_position = from.lerp(mid, t).lerp(mid.lerp(to, t), t) - d.size / 2.0
+			d.scale = Vector2.ONE * lerpf(1.0, 0.7, t), 0.0, 1.0, 0.5).set_ease(Tween.EASE_IN)
+		tw.tween_callback(d.queue_free)
+	get_tree().create_timer(0.55).timeout.connect(_count_dia)
+
+
+## The diamond counter catches up with the real count
+func _count_dia() -> void:
+	if shown_dia == dia.count:
+		dia_label.text = str(dia.count)
+		return
+	shown_dia = dia.count
+	dia_label.text = str(dia.count)
+	_pop(dia_icon, 1.3)
+	_play("perfect", 1.8, -8.0)
+
+
 ## The padlock on a locked throwable (art pack 12: ui_lock), placeholder drawn until the art arrives.
 func _lock_icon(size_px: float) -> Control:
 	var tex := Art.tex("ui_lock")
@@ -1374,6 +1473,7 @@ func _build_hud() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(row, Vector4(0, 0, 1, 0), Vector4(40, RESULT_BUTTONS_Y.x, -40, RESULT_BUTTONS_Y.y))
 	result_panel.add_child(row)
+	result_btn_row = row
 	btn_home = _button("ui_button_home", "HOME", 170)
 	btn_retry = _button("ui_button_retry", "RETRY", 200)
 	btn_home.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1398,6 +1498,8 @@ func _build_hud() -> void:
 	result_ribbon.rotation = -0.05
 	result_root.add_child(result_ribbon)
 
+	_build_x2(total_row)
+
 	# --- pause screen
 	pause_root = _full(Control.new())
 	hud_root.add_child(pause_root)
@@ -1421,8 +1523,20 @@ func _build_hud() -> void:
 	(gold_root as HBoxContainer).alignment = BoxContainer.ALIGNMENT_END
 	gold_root.add_theme_constant_override("separation", 14)
 	gold_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(gold_root, Vector4(1, 0, 1, 0), Vector4(-460, 56, -48, 146))
+	_anchor(gold_root, Vector4(1, 0, 1, 0), Vector4(-760, 56, -48, 146))
 	hud_root.add_child(gold_root)
+	# Diamonds first (smaller number, rarer), then a gap, then the gold
+	dia_icon = _diamond_icon(76)
+	dia_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gold_root.add_child(dia_icon)
+	dia_label = _label(68, Color.WHITE)
+	dia_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	dia_label.text = str(dia.count)
+	gold_root.add_child(dia_label)
+	var cgap := Control.new()
+	cgap.custom_minimum_size = Vector2(26, 0)
+	cgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gold_root.add_child(cgap)
 	gold_coin = _coin_icon(84)
 	gold_root.add_child(gold_coin)
 	gold_label = _label(68, Color.WHITE)
@@ -1430,6 +1544,490 @@ func _build_hud() -> void:
 	gold_root.add_child(gold_label)
 	gold_label.text = str(gold)
 	gold_root.visible = false
+
+	_build_continue()
+	_build_login()
+	# The counters stay on top of the login window, so its reward is seen landing
+	hud_root.move_child(gold_root, -1)
+
+
+## Daily gift board: a framed board (login_panel, falls back to the game over card art) with a
+## DAILY GIFT ribbon over its top edge (login_banner, falls back to the NEW BEST ribbon), a close X
+## at its top-right corner (ui_button_close), the 7 days as tiles (login_tile / _today / _done,
+## day 7 wide: login_tile_big / _big_today / _big_done) and one COLLECT. Opens on the first menu
+## visit of a day, before the missions; X closes it without claiming (the gift waits).
+const LOGIN_TILE := Vector2(190, 260)
+const LOGIN_GAP := 18.0
+const LOGIN_W := 960.0
+const LOGIN_H := 1066.0
+const LOGIN_TILES_Y := 150.0
+const LOGIN_BTN := Vector2(396, 242)
+
+func _build_login() -> void:
+	login_root = _full(Control.new())
+	login_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(login_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.6)
+	login_root.add_child(dim)
+	var ptex: Texture2D = Art.tex("login_panel")
+	if ptex == null:
+		ptex = Art.tex("ui_panel_level_complete")
+	if ptex:
+		var np := NinePatchRect.new()
+		np.texture = ptex
+		np.patch_margin_left = 110
+		np.patch_margin_right = 110
+		np.patch_margin_top = 120
+		np.patch_margin_bottom = 150
+		login_panel = np
+	else:
+		login_panel = _wide_button("", "", Color("#f7e4c3"), LOGIN_W, LOGIN_H)
+	login_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(login_panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-LOGIN_W / 2.0, -LOGIN_H / 2.0, LOGIN_W / 2.0, LOGIN_H / 2.0))
+	login_panel.pivot_offset = Vector2(LOGIN_W, LOGIN_H) / 2.0
+	login_root.add_child(login_panel)
+	login_tiles = Control.new()
+	login_tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	login_tiles.position = Vector2((LOGIN_W - (LOGIN_TILE.x * 4.0 + LOGIN_GAP * 3.0)) / 2.0, LOGIN_TILES_Y)
+	login_tiles.size = Vector2(LOGIN_TILE.x * 4.0 + LOGIN_GAP * 3.0, LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0)
+	login_panel.add_child(login_tiles)
+	# COLLECT: the missions button art (360x220, its coin on the top-right corner) at its own
+	# proportions; the word sits on the green face, clear of the coin
+	var has_cb := Art.tex("missions_button_collect") != null
+	login_collect = _wide_button("missions_button_collect", "" if has_cb else "COLLECT", Color("#58c4a8"), LOGIN_BTN.x, LOGIN_BTN.y)
+	login_collect.size = LOGIN_BTN
+	login_collect.position = Vector2((LOGIN_W - LOGIN_BTN.x) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 16.0)
+	if has_cb:
+		var k := LOGIN_BTN.x / 360.0
+		var cl := _label(int(58 * k), Color.WHITE)
+		cl.text = "COLLECT"
+		# Centred on the green face (x 30..330, y 56..188 of the 360x220 art); the coin stays above
+		cl.position = Vector2(30, 56) * k
+		cl.size = Vector2(300, 132) * k
+		login_collect.add_child(cl)
+	login_panel.add_child(login_collect)
+	# DAILY GIFT ribbon over the board's top edge (blank art; the game writes the words)
+	var btex: Texture2D = Art.tex("login_banner")
+	if btex == null:
+		btex = Art.tex("ui_ribbon_new_best")
+	var banner: Control
+	if btex:
+		banner = _image(btex)
+		var bl := _label(80, TEXT_DARK, false)
+		bl.text = "DAILY GIFT"
+		bl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bl.offset_bottom = -14
+		banner.add_child(bl)
+	else:
+		banner = _chip("DAILY GIFT", GOLD, 80)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.size = Vector2(760, 230)
+	banner.position = Vector2((LOGIN_W - 760.0) / 2.0, -140.0)
+	login_panel.add_child(banner)
+	# Close X on the board's top-right corner
+	login_close = _wide_button("ui_button_close", "" if Art.tex("ui_button_close") else "X", Color("#e76f51"), 130, 130)
+	if login_close is Panel:
+		((login_close as Panel).get_theme_stylebox("panel") as StyleBoxFlat).set_corner_radius_all(65)
+	login_close.position = Vector2(LOGIN_W - 100.0, -36.0)
+	login_panel.add_child(login_close)
+	login_root.visible = false
+
+
+## Rebuilds the 7 tiles for the cycle as it stands (claimed days before today's, today, upcoming)
+func _fill_login() -> void:
+	for c in login_tiles.get_children():
+		login_tiles.remove_child(c)
+		c.queue_free()
+	var today_i := login_day_i
+	for i in Diamonds.LOGIN.size():
+		var big := i == 6
+		var st := "done" if i < today_i or (i == today_i and login_claimed) else ("today" if i == today_i else "next")
+		var pos := Vector2((LOGIN_TILE.x + LOGIN_GAP) * (i % 4), 0.0) if i < 4 else Vector2((LOGIN_TILE.x + LOGIN_GAP) * (i - 4), LOGIN_TILE.y + LOGIN_GAP + 24.0)
+		var sz := Vector2(LOGIN_TILE.x * 2.0 + LOGIN_GAP, LOGIN_TILE.y) if big else LOGIN_TILE
+		login_tiles.add_child(_login_tile(i, st, pos, sz, big))
+
+
+func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Control:
+	var art := ("login_tile_big" if big else "login_tile") + ("" if st == "next" else "_" + st)
+	var t := _wide_button(art, "", Color("#f7e4c3") if st != "today" else Color("#ffe8a3"), sz.x, sz.y)
+	if t is Panel:
+		var sb := (t as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		sb.border_color = GOLD if st == "today" else TEXT_DARK
+		sb.set_corner_radius_all(36)
+	t.position = pos
+	t.size = sz
+	var r: Dictionary = Diamonds.LOGIN[i]
+	var day := _label(32, Color(TEXT_PANEL, 0.75), false)
+	day.text = "DAY %d" % (i + 1)
+	day.position = Vector2(0, 14)
+	day.size = Vector2(sz.x, 44)
+	t.add_child(day)
+	var is_dia := r.has("dia")
+	var icon_px := 140.0 if big else 96.0
+	var ic := _diamond_icon(icon_px) if is_dia else _coin_icon(icon_px)
+	var amt := _label(72 if big else 50, DIA_TEXT if is_dia else GOLD_TEXT, false)
+	amt.text = "+%d" % int(r.get("dia", r.get("gold", 0)))
+	var done := st == "done"
+	var tick_tex := Art.tex("missions_check") if done else null
+	if tick_tex:
+		# Collected: the green tick takes the reward's place (no faded icon behind it)
+		ic = _image(tick_tex)
+		ic.custom_minimum_size = Vector2(icon_px, icon_px)
+		ic.size = Vector2(icon_px, icon_px)
+	if big:
+		# Day 7: the big reward and its amount as one centred group
+		var g := HBoxContainer.new()
+		g.alignment = BoxContainer.ALIGNMENT_CENTER
+		g.add_theme_constant_override("separation", 18)
+		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.position = Vector2(0, 66)
+		g.size = Vector2(sz.x, icon_px + 20.0)
+		ic.custom_minimum_size = Vector2(icon_px, icon_px)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g.add_child(ic)
+		g.add_child(amt)
+		t.add_child(g)
+	else:
+		ic.position = Vector2((sz.x - icon_px) / 2.0, 70.0)
+		amt.position = Vector2(0, sz.y - 84.0)
+		amt.size = Vector2(sz.x, 64)
+		t.add_child(ic)
+		t.add_child(amt)
+	if done:
+		amt.modulate.a = 0.45
+		if tick_tex == null:
+			ic.modulate.a = 0.45
+	elif st == "today":
+		t.pivot_offset = sz / 2.0
+		t.set_meta("today", true)
+	return t
+
+
+func _open_login() -> void:
+	login_claimed = false
+	login_day_i = int(dia.login_today()["day"]) - 1
+	_fill_login()
+	login_open = true
+	login_root.visible = true
+	# The menu (logo, BEST, card) hides behind the window so its title stays clean
+	menu_root.visible = false
+	login_root.modulate.a = 0.0
+	login_collect.visible = true
+	var tw := create_tween()
+	tw.tween_property(login_root, "modulate:a", 1.0, 0.25)
+	login_close.visible = true
+	login_panel.scale = Vector2(0.85, 0.85)
+	tw.parallel().tween_property(login_panel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## COLLECT: today's reward flies to its counter, the tile turns claimed, then the window closes and
+## the day's missions open as before
+func _claim_login() -> void:
+	if login_claimed:
+		return
+	var r: Dictionary = dia.claim_login(_today())
+	if r.is_empty():
+		_close_login()
+		return
+	login_claimed = true
+	_press(login_collect)
+	var from := login_collect.get_global_rect().get_center()
+	for t in login_tiles.get_children():
+		if t.has_meta("today"):
+			from = (t as Control).get_global_rect().get_center()
+	if r.has("gold"):
+		gold += int(r["gold"])
+		_fly_coins(int(r["gold"]), 0.5, from)
+		get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	else:
+		_fly_diamonds(int(r["dia"]), from)
+	_play("perfect", 1.5, -4.0)
+	_save()
+	_fill_login()
+	login_collect.visible = false
+	login_close.visible = false
+	get_tree().create_timer(1.1).timeout.connect(_close_login)
+
+
+## X: closes without claiming; the gift stays for today and comes back after the next run
+func _snooze_login() -> void:
+	if login_claimed:
+		return
+	login_snoozed = true
+	_press(login_close)
+	_play("click", 1.0, -4.0)
+	_close_login()
+
+
+func _close_login() -> void:
+	if not login_open:
+		return
+	login_open = false
+	var tw := create_tween()
+	tw.tween_property(login_root, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(func() -> void:
+		login_root.visible = false
+		menu_root.visible = screen == "menu"
+		_maybe_auto_open_missions())
+
+
+## x2 on the game over card: a wide warm-gold pill (ui_button_x2_wide, 440x140) right under the
+## total, with a coin, "x2" and the ad TV; the day's uses left sit in a small red dot (ui_badge_dot).
+## The card grows to fit it; without x2 the card is exactly as before.
+func _build_x2(_total_row: Control) -> void:
+	x2_btn = _wide_button("ui_button_x2_wide", "", GOLD, 440, 140)
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 12)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.offset_bottom = -8
+	x2_btn.add_child(r)
+	var c := _coin_icon(72.0)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.add_child(c)
+	var l := _label(80, Color.WHITE)
+	l.text = "x2"
+	r.add_child(l)
+	var tv: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _ad_icon_placeholder(56.0)
+	tv.custom_minimum_size = Vector2(60, 60)
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.add_child(tv)
+	_anchor(x2_btn, Vector4(0.5, 0, 0.5, 0), Vector4(-220, RESULT_TOTAL_Y.y + 6, 220, RESULT_TOTAL_Y.y + 146))
+	result_panel.add_child(x2_btn)
+	var x2_dot: Control = _image(Art.tex("ui_badge_dot")) if Art.tex("ui_badge_dot") else _chip("", Color("#e63946"), 30)
+	x2_dot.custom_minimum_size = Vector2(66, 66)
+	x2_dot.size = Vector2(66, 66)
+	x2_dot.position = Vector2(390, -22)
+	x2_btn.add_child(x2_dot)
+	x2_left_label = _label(38, Color.WHITE)
+	x2_left_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	x2_dot.add_child(x2_left_label)
+	_set_x2(false)
+
+
+## Placeholder for ui_icon_ad until the art arrives: a small white TV with a play triangle
+func _ad_icon_placeholder(px: float) -> Control:
+	var tv := Control.new()
+	tv.custom_minimum_size = Vector2(px, px)
+	tv.size = Vector2(px, px)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.draw.connect(func() -> void:
+		var w := tv.size.x
+		var body := Rect2(w * 0.04, w * 0.18, w * 0.92, w * 0.68)
+		tv.draw_rect(body, Color.WHITE)
+		tv.draw_rect(body, TEXT_DARK, false, maxf(2.0, w * 0.05))
+		tv.draw_line(Vector2(w * 0.35, w * 0.04), Vector2(w * 0.5, w * 0.18), Color.WHITE, maxf(2.0, w * 0.05))
+		tv.draw_line(Vector2(w * 0.65, w * 0.04), Vector2(w * 0.5, w * 0.18), Color.WHITE, maxf(2.0, w * 0.05))
+		var c := body.get_center()
+		var s := w * 0.17
+		tv.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.7, -s), c + Vector2(-s * 0.7, s), c + Vector2(s, 0)]), Color("#e76f51")))
+	return tv
+
+
+## Shows or hides x2 and lays the card out for it; hidden = the card exactly as without x2
+func _set_x2(on: bool) -> void:
+	x2_btn.visible = on
+	var grow := X2_PILL_GROW if on else 0.0
+	result_panel.offset_top = -RESULT_H / 2.0 - grow / 2.0
+	result_panel.offset_bottom = RESULT_H / 2.0 + grow / 2.0
+	result_panel.pivot_offset = Vector2(RESULT_W, RESULT_H + grow) / 2.0
+	result_btn_row.offset_top = RESULT_BUTTONS_Y.x + grow
+	result_btn_row.offset_bottom = RESULT_BUTTONS_Y.y + grow
+	result_ribbon.offset_top = -RESULT_H / 2.0 - 95 - grow / 2.0
+	result_ribbon.offset_bottom = -RESULT_H / 2.0 + 45 - grow / 2.0
+
+
+## CONTINUE? after the stone sinks: the word in the free lettering of the run, a ring that runs
+## down with the seconds left, and two choices: diamonds (ui_button_continue_diamond) or an ad
+## (ui_button_continue_ad with ui_icon_ad). Nothing else on screen; no tap = the run ends.
+func _build_continue() -> void:
+	cont_root = _full(Control.new())
+	cont_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(cont_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.35)
+	cont_root.add_child(dim)
+	var word := _label(130, Color.WHITE)
+	word.text = "CONTINUE?"
+	_anchor(word, Vector4(0, 0, 1, 0), Vector4(0, 780, 0, 960))
+	cont_root.add_child(word)
+	# The ring (art ui_continue_ring, 300x300, a light ring the game wipes round) with the seconds
+	cont_ring = Control.new()
+	cont_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(cont_ring, Vector4(0.5, 0, 0.5, 0), Vector4(-150, 1000, 150, 1300))
+	cont_ring.draw.connect(func() -> void:
+		if cont_ring.has_meta("bar"):
+			return
+		var o := cont_ring.size / 2.0
+		var r := cont_ring.size.x * 0.42
+		var k := clampf(cont_left / Diamonds.REVIVE_WAIT, 0.0, 1.0)
+		cont_ring.draw_arc(o, r, 0.0, TAU, 64, Color(TEXT_DARK, 0.45), 30.0, true)
+		if k > 0.0:
+			cont_ring.draw_arc(o, r, -PI / 2.0, -PI / 2.0 + TAU * k, 64, Color.WHITE, 22.0, true))
+	cont_root.add_child(cont_ring)
+	# With the art: the ring's track (ui_continue_ring_back) and its fill (ui_continue_ring_fill),
+	# which runs down clockwise from the top
+	var rb := Art.tex("ui_continue_ring_back")
+	var rf := Art.tex("ui_continue_ring_fill")
+	if rb and rf:
+		var bar := TextureProgressBar.new()
+		bar.texture_under = rb
+		bar.texture_progress = rf
+		bar.fill_mode = TextureProgressBar.FILL_CLOCKWISE
+		bar.max_value = 1000.0
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# 600x600 art drawn at half size inside the 300x300 ring spot
+		bar.size = Vector2(600, 600)
+		bar.scale = Vector2(0.5, 0.5)
+		cont_ring.add_child(bar)
+		cont_ring.set_meta("bar", bar)
+	cont_num = _label(150, Color.WHITE)
+	cont_num.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cont_ring.add_child(cont_num)
+	# The two choices side by side
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 40)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(row, Vector4(0, 0, 1, 0), Vector4(0, 1380, 0, 1590))
+	cont_root.add_child(row)
+	cont_dia_btn = _wide_button("ui_button_continue_diamond", "", Color("#4fb3d9"), 380, 200)
+	var drow := HBoxContainer.new()
+	drow.alignment = BoxContainer.ALIGNMENT_CENTER
+	drow.add_theme_constant_override("separation", 12)
+	drow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	drow.offset_bottom = -12
+	cont_dia_btn.add_child(drow)
+	var dic := _diamond_icon(84)
+	dic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	drow.add_child(dic)
+	var dl := _label(84, Color.WHITE)
+	dl.text = str(Diamonds.REVIVE_COST)
+	drow.add_child(dl)
+	row.add_child(cont_dia_btn)
+	# Ad choice: leaf green (clearly not the diamond's aqua), the ad TV and the word FREE
+	cont_ad_btn = _wide_button("ui_button_continue_ad", "", Color("#7cc142"), 380, 200)
+	var arow := HBoxContainer.new()
+	arow.alignment = BoxContainer.ALIGNMENT_CENTER
+	arow.add_theme_constant_override("separation", 14)
+	arow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	arow.offset_bottom = -12
+	cont_ad_btn.add_child(arow)
+	var ad_icon: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _ad_icon_placeholder(88.0)
+	ad_icon.custom_minimum_size = Vector2(88, 88)
+	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arow.add_child(ad_icon)
+	var al := _label(72, Color.WHITE)
+	al.text = "FREE"
+	arow.add_child(al)
+	row.add_child(cont_ad_btn)
+	cont_root.visible = false
+
+
+## A sink may be undone once per run, only on a run worth it (scripts/diamonds.gd revive_ok)
+func _revive_offer_ok() -> bool:
+	return not (demo or autoplay) and not revived and not first_run and Diamonds.revive_ok(score, best_score)
+
+
+func _offer_continue() -> void:
+	cont_active = true
+	cont_left = Diamonds.REVIVE_WAIT
+	cont_root.visible = true
+	cont_root.modulate.a = 0.0
+	var can := dia.can_spend(Diamonds.REVIVE_COST)
+	cont_dia_btn.modulate = Color.WHITE if can else Color(1, 1, 1, 0.45)
+	var tw := create_tween()
+	tw.tween_property(cont_root, "modulate:a", 1.0, 0.2)
+	cont_dia_btn.scale = Vector2(0.6, 0.6)
+	cont_ad_btn.scale = Vector2(0.6, 0.6)
+	tw.parallel().tween_property(cont_dia_btn, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(cont_ad_btn, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_update_continue(0.0)
+
+
+func _update_continue(dt: float) -> void:
+	cont_left -= dt
+	cont_num.text = str(maxi(1, int(ceil(cont_left))))
+	if cont_ring.has_meta("bar"):
+		(cont_ring.get_meta("bar") as TextureProgressBar).value = 1000.0 * clampf(cont_left / Diamonds.REVIVE_WAIT, 0.0, 1.0)
+	cont_ring.queue_redraw()
+	if cont_left <= 0.0:
+		_end_continue()
+
+
+## No choice (time ran out): the run ends as before
+func _end_continue() -> void:
+	cont_active = false
+	cont_root.visible = false
+	_show_result()
+
+
+func _continue_with(kind: String) -> void:
+	if not cont_active:
+		return
+	if kind == "dia":
+		if not dia.spend(Diamonds.REVIVE_COST):
+			return
+		_press(cont_dia_btn)
+		shown_dia = dia.count
+		dia_label.text = str(dia.count)
+		_save()
+		_revive()
+	else:
+		_press(cont_ad_btn)
+		cont_active = false
+		# STUB ad (scripts/ads.gd): the reward is granted at once until AdMob is in
+		Ads.show_rewarded(get_tree(), "revive", func(ok: bool) -> void:
+			if ok:
+				_revive()
+			else:
+				_end_continue())
+
+
+## Back on the surface where it went under: the run goes on after the 3-2-1 countdown, with its
+## score; the multiplier and the events start over as after a sink.
+func _revive() -> void:
+	cont_active = false
+	cont_root.visible = false
+	revived = true
+	state = State.FLYING
+	for o in obstacles:
+		if is_instance_valid(o):
+			o.queue_free()
+	obstacles.clear()
+	break_obstacle = null
+	stone.reset_feel()
+	stone.modulate = Color.WHITE
+	stone.z_index = 0
+	stone.spin_speed = 26.0
+	stone.position = Vector2(stone.position.x, WATER_Y)
+	hop_from = stone.position
+	hop_time = FIRST_HOP_TIME
+	hop_height = FIRST_HOP_HEIGHT
+	hop_to_x = hop_from.x + FIRST_HOP_DIST
+	hop_t = 0.0
+	in_contact = false
+	pending = Grade.NONE
+	early_spent = false
+	trail.clear_points()
+	trail.modulate.a = 1.0
+	pause_btn.visible = true
+	music.run_start()
+	stone.on_throw()
+	_puff(stone.position, float(feel["puff"]))
+	# One frame of the stone's own drawing now, so it shows on the surface during the countdown
+	# (the world is frozen until then and would keep the sunk picture)
+	stone._process(0.0)
+	stone.queue_redraw()
+	# Frozen until the countdown ends, like resuming from pause
+	_set_paused(true)
+	pause_root.visible = false
+	_countdown(func() -> void: _set_paused(false))
+
 
 
 # ================================================================= title / menu
@@ -2018,7 +2616,11 @@ func _teach_chip(key: String) -> void:
 
 ## The first menu visit of a day opens the missions by themselves (not before the very first run)
 func _maybe_auto_open_missions() -> void:
-	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY:
+	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY or login_open:
+		return
+	# The day's login gift comes first; closing it opens the missions (one flow)
+	if dia.can_claim_login(_today()) and not login_snoozed:
+		_open_login()
 		return
 	if missions.should_auto_open(_today()):
 		_open_missions()
@@ -2083,13 +2685,21 @@ func _mission_lines(lines: Array) -> Array:
 ## button into the counter, which counts up; a rank reached on this tap pays its gold with it
 func _collect_mission(i: int, button: Control) -> void:
 	var g := 0
+	var rank_up := 0
 	if i < 0:
 		g = missions.collect_bonus()
 	else:
-		g = int(missions.collect(i)["gold"])
+		var got: Dictionary = missions.collect(i)
+		g = int(got["gold"])
+		rank_up = int(got.get("rank_up", 0))
 	if g <= 0:
 		return
 	gold += g
+	# Every 5th rank also brings diamonds
+	var dn := Diamonds.for_rank(rank_up)
+	if dn > 0:
+		dia.add(dn)
+		_fly_diamonds(dn, button.get_global_rect().get_center())
 	_save()
 	_play("perfect", 1.5, -4.0)
 	_fly_coins(g, 0.5, button.get_global_rect().get_center())
@@ -2104,6 +2714,9 @@ func _collect_album_set(map_id: String, button: Control) -> void:
 	if g <= 0:
 		return
 	gold += g
+	# A completed map album also brings diamonds
+	dia.add(Diamonds.ALBUM_MAP)
+	_fly_diamonds(Diamonds.ALBUM_MAP, button.get_global_rect().get_center())
 	_save()
 	_play("perfect", 1.5, -4.0)
 	_fly_coins(g, 0.5, button.get_global_rect().get_center())
@@ -2733,6 +3346,8 @@ func _build_howto() -> void:
 func _show_screen(which: String) -> void:
 	var was := screen
 	screen = which
+	if which == "play":
+		login_snoozed = false
 	if (was == "play") != (which == "play") or (was == "maps") != (which == "maps"):
 		_prefetch_neighbors()
 	title_root.visible = which == "title"
@@ -3138,6 +3753,11 @@ func _load_save() -> void:
 	album.load_from(cf)
 	progress.load_from(cf)
 	missions.load_from(cf)
+	dia.load_from(cf)
+	# Diamonds to start with (players from before diamonds get them once too)
+	if not (demo or autoplay):
+		dia.ensure_start()
+	shown_dia = dia.count
 	latency.load_from(cf)
 	if adaptive == null:
 		adaptive = AdaptiveScript.new()
@@ -3229,6 +3849,7 @@ func _save() -> void:
 		album.save_to(cf)
 		progress.save_to(cf)
 		missions.save_to(cf)
+		dia.save_to(cf)
 	latency.save_to(cf)
 	if cf.has_section("run_bank"):
 		cf.erase_section("run_bank")
@@ -3242,6 +3863,14 @@ func _hit(c: Control, pos: Vector2) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if login_open:
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			var lp := (event as InputEventScreenTouch).position
+			if login_collect.visible and _hit(login_collect, lp):
+				_claim_login()
+			elif login_close.visible and _hit(login_close, lp):
+				_snooze_login()
+		return
 	if state == State.READY and screen == "maps" and not paused and not howto_root.visible:
 		_maps_input(event)
 		return
@@ -3325,12 +3954,23 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_paused(true)
 			else:
 				_on_tap()
+		State.SINKING:
+			if cont_active:
+				if _hit(cont_dia_btn, pos) and dia.can_spend(Diamonds.REVIVE_COST):
+					_continue_with("dia")
+				elif _hit(cont_ad_btn, pos):
+					_continue_with("ad")
 		State.RESULT:
 			if _now() < result_ready_at:
 				return
 			# Still counting: any tap (buttons included) just shows everything at once
 			if not result_settled:
 				_finish_result()
+				return
+			if x2_btn.visible and (_hit(x2_btn, pos)):
+				_use_x2()
+				return
+			if x2_busy:
 				return
 			if _hit(btn_home, pos) or not btn_retry.visible:
 				if adaptive_on:
@@ -4645,9 +5285,14 @@ func _update_sink(delta: float) -> void:
 	# The stone draws its own way of going under (tilt, fade, floating...): see stone.gd
 	if trail.get_point_count() > 0:
 		trail.remove_point(0)
+	if cont_active:
+		return
 	sink_timer -= delta
 	if sink_timer <= 0.0:
-		_show_result()
+		if _revive_offer_ok():
+			_offer_continue()
+		else:
+			_show_result()
 
 
 # ================================================================= loop
@@ -4657,6 +5302,12 @@ func _process(delta: float) -> void:
 	ui_time += real_dt
 	_update_time_scale(real_dt)
 	_pulse_unopened()
+	if login_open and not login_claimed:
+		for t in login_tiles.get_children():
+			if t.has_meta("today"):
+				(t as Control).scale = Vector2.ONE * (1.0 + 0.03 * sin(ui_time * 4.0))
+	if cont_active and not paused:
+		_update_continue(real_dt)
 	if paused:
 		return
 	music.set_heavy(state == State.FLYING and near_streak >= 2)
@@ -5554,6 +6205,29 @@ func _show_result() -> void:
 	lines.append_array(album.reward_lines())
 	# Daily missions finished by this run, the all-3 bonus and rank ups (kept only by real runs)
 	lines.append_array(_mission_lines(missions.end_run(_mission_stats(), not test_run)))
+	# Diamonds this run brought (a MASTER reached, legendary creatures): one line, its words naming
+	# what paid, like the GOAL line
+	var dwords := []
+	var dn := 0
+	for l in lines:
+		if String(l["label"]) == Mastery.title(Mastery.MAX):
+			dwords.append("MASTER")
+			dn += Diamonds.MASTER
+	var legend := 0
+	for id in album.run_found:
+		if String(AlbumScript.entry(id).get("tier", "")) == "legendary":
+			legend += 1
+	if legend > 0:
+		dwords.append("LEGENDARY" if legend == 1 else "LEGENDARY x%d" % legend)
+		dn += Diamonds.LEGENDARY * legend
+	if dn > 0:
+		lines.append({"label": "  ".join(dwords), "count": 0, "gold": 0, "dia": dn})
+		if not test_run:
+			dia.add(dn)
+	# x2 can double the SCORE line (the first line) once, ad only, a few times a day
+	result_score_gold = int(lines[0]["gold"])
+	_set_x2(false)
+	x2_busy = false
 	var earned := Gold.total(lines)
 	result_earned = earned
 	result_settled = false
@@ -5630,6 +6304,8 @@ func _result_coins(delay: float, duration: float) -> void:
 		shown_gold = to
 		gold_label.text = str(int(round(to)))
 		_pop(gold_coin, 1.3)
+		if shown_dia != dia.count:
+			_count_dia()
 		_play("perfect", 1.5, -8.0))
 
 
@@ -5658,6 +6334,52 @@ func _finish_result() -> void:
 	result_total_label.text = "+%d" % result_earned
 	_result_coins(0.05, 0.2)
 	result_ready_at = _now() + RESULT_CLOSE_GUARD
+	_show_x2()
+
+
+func _show_x2() -> void:
+	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold)
+	_set_x2(ok)
+	if not ok:
+		return
+	x2_left_label.text = str(dia.x2_left(_today()))
+	x2_btn.scale = Vector2(0.4, 0.4)
+	var tw := create_tween()
+	tw.tween_property(x2_btn, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## x2 tapped: an ad (STUB, scripts/ads.gd), then the SCORE line doubles, the total counts up and
+## the extra coins fly to the counter. Once per card.
+func _use_x2() -> void:
+	if x2_busy or not x2_btn.visible:
+		return
+	x2_busy = true
+	_press(x2_btn)
+	Ads.show_rewarded(get_tree(), "double_gold", func(ok: bool) -> void:
+		if not ok or state != State.RESULT:
+			x2_busy = false
+			return
+		dia.use_x2(_today())
+		var extra := result_score_gold
+		gold += extra
+		_save()
+		# The x2 goes; the card keeps its size until it closes (no jump)
+		x2_btn.visible = false
+		if is_instance_valid(result_score_row):
+			var gl := result_score_row.get_child(result_score_row.get_child_count() - 1) as Label
+			if gl:
+				gl.text = "+%d" % (result_score_gold * 2)
+				_pop(result_score_row, 1.15)
+		var from_total := result_earned
+		result_earned += extra
+		var tw := create_tween()
+		tw.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), float(from_total), float(result_earned), 0.4)
+		tw.tween_callback(func() -> void:
+			result_total_label.text = "+%d" % result_earned
+			_pop(result_total, 1.2)
+			_fly_coins(extra, 0.4)
+			get_tree().create_timer(0.3).timeout.connect(func() -> void: _count_gold(0.5)))
+		result_ready_at = _now() + RESULT_CLOSE_GUARD)
 
 
 ## The run's gold lines on the game over card, e.g. "SCORE ... +27". Hidden until the count reaches them.
@@ -5694,10 +6416,22 @@ func _fill_result_lines(lines: Array) -> void:
 			row.add_child(icons)
 		else:
 			row.add_child(name_l)
-		var gold_l := _label(font, GOLD_TEXT, false)
-		gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		gold_l.text = "" if l.get("no_gold", false) else "+%d" % int(l["gold"])
-		row.add_child(gold_l)
+		if l.has("dia"):
+			# Diamonds: the gem, then the number in the diamond colour
+			var dic := _diamond_icon(line_h * 0.8)
+			dic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(dic)
+			var dl := _label(font, DIA_TEXT, false)
+			dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			dl.text = "+%d" % int(l["dia"])
+			row.add_child(dl)
+		else:
+			var gold_l := _label(font, GOLD_TEXT, false)
+			gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			gold_l.text = "" if l.get("no_gold", false) else "+%d" % int(l["gold"])
+			row.add_child(gold_l)
+		if result_lines.get_child_count() == 0:
+			result_score_row = row
 		row.modulate.a = 0.0
 		result_lines.add_child(row)
 	result_total_label.text = "+0"
@@ -5824,6 +6558,13 @@ func _reset() -> void:
 	shown_gold = gold
 	gold_label.text = str(gold)
 	gold_label.modulate = Color.WHITE
+	shown_dia = dia.count
+	dia_label.text = str(dia.count)
+	revived = false
+	cont_active = false
+	cont_root.visible = false
+	_set_x2(false)
+	x2_busy = false
 	_refresh_lock()
 	perfect_win = PERFECT_WINDOW
 	tighten_count = 0
