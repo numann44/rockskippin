@@ -5,31 +5,29 @@ extends RefCounted
 ## hard it is; this only picks WHICH creature of the map shows up for it, with its own random stream
 ## (rng), so the game plays exactly the same whatever creature appears (tests/album_check.gd).
 ##
-## Discovery is slow on purpose (user, 2026-12-07: ten NEW in one run was far too fast). Most
-## obstacles wear a creature the player has already found on that map (FAMILIAR weights). A new
-## one only comes through a small per-run allowance (user, 2026-12-07: the first run brings 2-3,
-## then creatures already met come back more and new ones trickle in after some runs; Rare with low
-## odds, Epic and Legendary very, very rare and only after some distance, odds growing slowly the
-## more the map is played):
-## - Common: NEW_COMMON_FIRST in the first run on a map (half LONG, half QUICK). After that a run gets one new Common with
-##   odds COMMON_RUN (lower the more Commons are found, never under COMMON_RUN_MIN), growing by
-##   COMMON_GROW x for every run since the last new Common, and for sure once COMMON_GAP runs (+1
-##   per 5 Commons found) have passed without one. Each obstacle rolls COMMON_CHANCE while the
-##   allowance lasts. A run that goes far earns one more (user, 2026-12-11): past BONUS_USUAL x the
-##   player's usual score on that map (median of the last runs there, at least BONUS_MIN) or past
-##   the shared BEST, at most one extra a run.
-## - Rare, Epic, Legendary: at most one per run. Each tier is rolled ONCE per run, when the score
-##   passes the point where it opens (TIER_OPEN, rolled per run) and the map already has GATE[tier]
-##   creatures found. Odds start at SPECIAL[tier] and grow by GROW[tier] x SPECIAL for every run
-##   played on the map since that tier's last find (saved in pity), up to CAP[tier].
+## Discovery (user, 2026-12-12: some runs bring 2-3 new ones, spread through the run and down to
+## chance; Epic and Legendary may come before the Commons are done, but stay truly rare). Most
+## obstacles wear a creature the player has already found on that map (FAMILIAR weights). New ones
+## come through a few "new slots" per run:
+## - The first run on a map has NEW_FIRST slots, all Common, one LONG and one QUICK.
+## - Every later run rolls its slot count from NEW_SLOTS (0, 1, 2 or 3). After DRY_RUNS runs on the
+##   map without a find, a run rolled 0 gets 1.
+## - A slot fills the next obstacle from SLOT_START on, and new ones stay SLOT_GAP obstacles apart,
+##   so they spread through the run and never come back to back.
+## - Each slot rolls its tier by how far the run is: tier_odds() grows from ODDS_BASE to
+##   ODDS_BASE + ODDS_TOP as the score nears ODDS_FULL (soft curve, ODDS_CURVE), so long runs are
+##   where rare things live but any run can get lucky. Epic odds shrink as the map's Epics are found
+##   (EPIC_LEFT). Runs on the map since that tier's last find add a slow pity (PITY_GROW, PITY_POW,
+##   up to PITY_CAP x). At most one Rare/Epic/Legendary per run. Nothing depends on how full the
+##   album is. A slot whose tier has nobody left for that kind stays open for a later obstacle.
+## Tuned with an album simulation on the game's own score data (_generator/albumsim13_depth.py,
+## median runs on one map): an average player finds its Commons in ~35 runs, a first Epic in ~30,
+## a first Legendary in ~100 and the whole map in ~245 (10% have a Legendary within 50 runs); a
+## strong one ~25 / ~26 / ~70 / ~195; a beginner the whole map in ~380.
 ## Variety (user, 2026-12-11: the same creature kept coming back in one run): the creatures already
 ## found are dealt from a shuffled deck per kind, so none comes twice before the deck is used up;
 ## ones not shown for a few runs lean to the front, and a creature found in this run is left out
-## of the deck for the rest of it while there is anyone else.
-## Tuned with an album simulation on the game's own score data (_generator/albumsim5_variety.py,
-## median runs on one map): an average player finds its commons in ~34 runs, a first Legendary in
-## ~110 and the whole map in ~290; a strong one ~38 / ~70 / ~180. A
-## beginner who never passes ~700 does not meet a Legendary. One kind (LONG or QUICK) with nothing
+## of the deck for the rest of it while there is anyone else. One kind (LONG or QUICK) with nothing
 ## found yet always gets a new Common, so the album never starts empty.
 ##
 ## Found: a creature counts once the stone has passed over or under it and landed the skip after
@@ -43,38 +41,35 @@ const Art := preload("res://scripts/art.gd")
 const Sizes := preload("res://scripts/album_sizes.gd")
 
 const TIERS := ["common", "rare", "epic", "legendary"]
-## Score range in a run where each rarer tier gets its one discovery roll (rolled once per run)
-const TIER_OPEN := {"common": [0, 0], "rare": [100, 250], "epic": [350, 600], "legendary": [700, 1000]}
-## Creatures already found on the map before a tier can be discovered (commons come first)
-const GATE := {"rare": 6, "epic": 12, "legendary": 16}
-## Starting odds of the one roll per run for each rarer tier, what each run on the map without a
-## find of that tier adds (x starting odds), and the most the odds can reach
-const SPECIAL := {"rare": 0.10, "epic": 0.012, "legendary": 0.004}
-const GROW := {"rare": 0.05, "epic": 0.06, "legendary": 0.06}
-const CAP := {"rare": 0.4, "epic": 0.15, "legendary": 0.1}
-## New Commons per run (the first run on a map, then later runs), and per obstacle while that
-## allowance lasts
-const NEW_COMMON := 1
-const NEW_COMMON_FIRST := 4
-## A run that goes far: one more new Common past this x the usual score on the map (or past BEST)
-const BONUS_USUAL := 1.5
-const BONUS_MIN := 250.0
+## New slots: the first run on a map, then the odds of 0, 1, 2 or 3 in a later run
+const NEW_FIRST := 2
+const NEW_SLOTS := [0.40, 0.40, 0.15, 0.05]
+## Runs on a map without a find before a run is sure to get one slot
+const DRY_RUNS := 4
+## First obstacle of a run (per map) a slot may fill, and obstacles between two new ones
+const SLOT_START := 1
+const SLOT_GAP := 2
+## Odds per slot for each rarer tier: ODDS_BASE + ODDS_TOP x (score / ODDS_FULL)^ODDS_CURVE
+const ODDS_BASE := {"rare": 0.025, "epic": 0.022, "legendary": 0.0003}
+const ODDS_TOP := {"rare": 0.10, "epic": 0.010, "legendary": 0.0007}
+const ODDS_FULL := {"rare": 1500.0, "epic": 2500.0, "legendary": 4000.0}
+const ODDS_CURVE := 1.5
+## Epic odds x (share of the map's Epics still missing)^EPIC_LEFT
+const EPIC_LEFT := 1.4
+## Pity per run on the map since that tier's last find: x (1 + GROW x runs^POW), at most CAP
+const PITY_GROW := {"rare": 0.03, "epic": 0.015, "legendary": 0.0015}
+const PITY_POW := {"rare": 1.0, "epic": 1.0, "legendary": 2.0}
+const PITY_CAP := {"rare": 2.0, "epic": 2.0, "legendary": 25.0}
 ## Runs per map the usual score is taken from
 const RECENT_RUNS := 10
 ## How much a creature not shown for a while leans to the front of the deck (per run, up to 6)
 const STALE_LEAN := 0.5
-const COMMON_CHANCE := 0.85
-## Odds that a later run gets its new Common (see the top of the file)
-const COMMON_RUN := 0.5
-const COMMON_RUN_DROP := 0.02
-const COMMON_RUN_MIN := 0.12
-const COMMON_GROW := 0.4
-const COMMON_GAP := 3
 ## How often each found creature comes back, by tier
 const FAMILIAR := {"common": 1.0, "rare": 0.5, "epic": 0.25, "legendary": 0.1}
-## Gold for each creature found, by tier, and for completing a map's whole set
+## Gold for each creature found, by tier (paid at game over), and for completing a map's whole
+## album (2026-12-12: not paid at game over, the player collects it on that map's album page)
 const GOLD := {"common": 5, "rare": 15, "epic": 40, "legendary": 100}
-const SET_GOLD := 300
+const SET_GOLD := 2000
 ## Rarity colors (cards, the NEW! word)
 const COLOR := {"common": Color("#8fc77a"), "rare": Color("#6fb7e0"), "epic": Color("#a98be0"), "legendary": Color("#ffd166")}
 const QUICK_SCALE := {"common": 0.8, "rare": 0.82, "epic": 0.86, "legendary": 0.95}
@@ -98,8 +93,7 @@ var seen := {}
 var first := {}
 ## Maps whose whole set is found (set bonus paid)
 var sets_done := {}
-## This run: where each tier opens, ids found, sets completed, the last pick per kind
-var opens := {}
+## This run: ids found, sets completed, the last pick per kind
 ## The shared BEST when this run started, and this run's decks (map:kind -> ids left)
 var run_best := 0
 var decks := {}
@@ -199,10 +193,6 @@ func start_run(best := 0) -> void:
 	run_best = best
 	run_no += 1
 	decks.clear()
-	opens.clear()
-	for t in TIERS:
-		var r: Array = TIER_OPEN[t]
-		opens[t] = rng.randf_range(float(r[0]), float(r[1]))
 	budget.clear()
 	run_found.clear()
 	run_sets.clear()
@@ -212,29 +202,42 @@ func start_run(best := 0) -> void:
 func _budget(map_id: String) -> Dictionary:
 	if not budget.has(map_id):
 		var fresh_map := found_count(map_id) == 0
-		budget[map_id] = {"common": NEW_COMMON_FIRST if fresh_map else _common_roll(map_id),
-			"special": 0 if fresh_map else 1, "rolled": {}, "bonus": false,
-			# The first run on a map shares its finds between LONG and QUICK
-			"per_kind": {"long": NEW_COMMON_FIRST / 2, "quick": NEW_COMMON_FIRST - NEW_COMMON_FIRST / 2} if fresh_map else {}}
-		for t in ["rare", "epic", "legendary"]:
+		for t in ["new", "rare", "epic", "legendary"]:
 			var key: String = map_id + ":" + t
 			pity[key] = int(pity.get(key, 0)) + 1
+		var slots := NEW_FIRST
+		if not fresh_map:
+			slots = 0
+			var x := rng.randf()
+			var acc := 0.0
+			for n in NEW_SLOTS.size():
+				acc += float(NEW_SLOTS[n])
+				if x < acc:
+					slots = n
+					break
+			if slots == 0 and int(pity[map_id + ":new"]) - 1 >= DRY_RUNS:
+				slots = 1
+		budget[map_id] = {"slots": slots, "special": not fresh_map, "n": 0, "last_new": -99,
+			# The first run on a map shares its finds between LONG and QUICK
+			"per_kind": {"long": NEW_FIRST / 2, "quick": NEW_FIRST - NEW_FIRST / 2} if fresh_map else {}}
 	return budget[map_id]
 
 
-## 0 or NEW_COMMON: whether this run (not the first on the map) may bring a new Common
-func _common_roll(map_id: String) -> int:
-	var key: String = map_id + ":common"
-	var runs: int = int(pity.get(key, 0)) + 1
-	pity[key] = runs
-	var have := 0
-	for e in of_map(map_id, "", "common"):
-		if seen.has(String(e["id"])):
-			have += 1
-	var odds: float = maxf(COMMON_RUN - COMMON_RUN_DROP * have, COMMON_RUN_MIN) * (1.0 + COMMON_GROW * (runs - 1))
-	if runs >= COMMON_GAP + floori(have / 5.0):
-		odds = 1.0
-	return NEW_COMMON if rng.randf() < odds else 0
+## Odds that a new slot at this score is of a rarer tier (see the top of the file)
+func tier_odds(map_id: String, tier: String, score: int) -> float:
+	var x := pow(clampf(float(score) / float(ODDS_FULL[tier]), 0.0, 1.0), ODDS_CURVE)
+	var odds: float = float(ODDS_BASE[tier]) + float(ODDS_TOP[tier]) * x
+	var runs: int = maxi(int(pity.get(map_id + ":" + tier, 1)) - 1, 0)
+	odds *= minf(1.0 + float(PITY_GROW[tier]) * pow(float(runs), float(PITY_POW[tier])), float(PITY_CAP[tier]))
+	if tier == "epic":
+		var all := of_map(map_id, "", "epic").size()
+		var left := 0
+		for e in of_map(map_id, "", "epic"):
+			if not seen.has(String(e["id"])):
+				left += 1
+		if all > 0:
+			odds *= pow(float(left) / float(all), EPIC_LEFT)
+	return odds
 
 
 ## The player's usual score on a map: the median of its last runs (0 until there are 3)
@@ -253,18 +256,6 @@ func end_run(map_id: String, score: int) -> void:
 	while a.size() > RECENT_RUNS:
 		a.pop_front()
 	recent[map_id] = a
-
-
-## One more new Common once a run goes far (at most once a run)
-func _maybe_bonus(map_id: String, b: Dictionary, score: int) -> void:
-	if bool(b["bonus"]) or found_count(map_id) == 0:
-		return
-	var u := usual(map_id)
-	var far := u > 0.0 and float(score) >= maxf(u * BONUS_USUAL, BONUS_MIN)
-	var record := run_best > 0 and score > run_best
-	if far or record:
-		b["bonus"] = true
-		b["common"] = int(b["common"]) + 1
 
 
 ## The next found creature from this run's shuffled deck for a kind
@@ -319,35 +310,31 @@ func pick(map_id: String, kind: String, score: int) -> String:
 			fam.append(id)
 			fam_w.append(float(FAMILIAR[t]))
 	var id := ""
-	_maybe_bonus(map_id, b, score)
-	# One discovery roll per rarer tier per run, rarest first
-	if int(b["special"]) > 0:
-		var have := found_count(map_id)
-		for t in ["legendary", "epic", "rare"]:
-			if b["rolled"].has(t) or float(score) < float(opens[t]) or have < int(GATE[t]):
-				continue
-			var fresh := _with_art(map_id, kind, t, false)
-			if fresh.is_empty():
-				continue
-			b["rolled"][t] = true
-			var key: String = map_id + ":" + t
-			var runs_since: int = maxi(int(pity.get(key, 1)) - 1, 0)
-			var odds: float = minf(float(SPECIAL[t]) * (1.0 + float(GROW[t]) * runs_since), float(CAP[t]))
-			if rng.randf() < odds:
-				id = fresh[rng.randi_range(0, fresh.size() - 1)]
-				b["special"] = int(b["special"]) - 1
-				pity[key] = 0
-				break
-	# A new Common now and then
+	var idx: int = int(b["n"])
+	b["n"] = idx + 1
 	var kind_left: bool = int((b["per_kind"] as Dictionary).get(kind, 1)) > 0
-	if id == "" and (int(b["common"]) > 0 and kind_left and rng.randf() < COMMON_CHANCE or fam.is_empty()):
-		var fresh := _with_art(map_id, kind, "common", false)
+	var slot_open: bool = int(b["slots"]) > 0 and kind_left and idx >= SLOT_START and idx - int(b["last_new"]) >= SLOT_GAP
+	if slot_open or fam.is_empty():
+		var tier := "common"
+		if bool(b["special"]) and not fam.is_empty():
+			var x := rng.randf()
+			var acc := 0.0
+			for t in ["legendary", "epic", "rare"]:
+				acc += tier_odds(map_id, t, score)
+				if x < acc:
+					tier = t
+					break
+		var fresh := _with_art(map_id, kind, tier, false)
+		if fresh.is_empty() and fam.is_empty():
+			fresh = _with_art(map_id, kind, "common", false)
 		if not fresh.is_empty():
 			id = fresh[rng.randi_range(0, fresh.size() - 1)]
-			b["common"] = int(b["common"]) - 1
+			b["slots"] = maxi(int(b["slots"]) - 1, 0)
+			b["last_new"] = idx
+			if tier != "common":
+				b["special"] = false
 			if (b["per_kind"] as Dictionary).has(kind):
 				b["per_kind"][kind] = int(b["per_kind"][kind]) - 1
-			pity[map_id + ":common"] = 0
 	# Otherwise someone already found, dealt from the run's shuffled deck
 	if id == "" and not fam.is_empty():
 		id = _deal(map_id, kind, fam, fam_w)
@@ -376,13 +363,18 @@ func passed(id: String, score: int) -> bool:
 		first[id] = score
 		run_found.append(id)
 		var map_id := String(entry(id)["map"])
+		pity[map_id + ":new"] = 0
+		var tier := String(entry(id)["tier"])
+		if tier != "common":
+			pity[map_id + ":" + tier] = 0
 		if not sets_done.has(map_id) and found_count(map_id) >= of_map(map_id).size():
 			sets_done[map_id] = true
 			run_sets.append(map_id)
 	return is_new
 
 
-## This run's album gold, as game over lines: {"label", "count", "gold", "icons"}
+## This run's album lines for the game over card: {"label", "count", "gold", "icons", "no_gold"}.
+## Finds pay there by tier; a completed set's gold waits on its album page (collect_set).
 func reward_lines() -> Array:
 	var out := []
 	if not run_found.is_empty():
@@ -391,8 +383,33 @@ func reward_lines() -> Array:
 			g += int(GOLD[entry(id)["tier"]])
 		out.append({"label": "NEW", "count": run_found.size(), "gold": g, "icons": run_found.duplicate()})
 	for m in run_sets:
-		out.append({"label": "SET COMPLETE", "count": 0, "gold": SET_GOLD})
+		out.append({"label": "SET COMPLETE", "count": 0, "gold": 0, "no_gold": true})
 	return out
+
+
+## Maps whose completed album gold was collected
+var sets_paid := {}
+
+
+## A map's album is complete and its gold not collected yet
+func can_collect_set(map_id: String) -> bool:
+	return sets_done.has(map_id) and not sets_paid.has(map_id)
+
+
+## Any completed album with gold waiting (the menu's album mark)
+func set_waiting() -> bool:
+	for m in sets_done:
+		if not sets_paid.has(m):
+			return true
+	return false
+
+
+## Takes a completed album's gold once: SET_GOLD, then 0
+func collect_set(map_id: String) -> int:
+	if not can_collect_set(map_id):
+		return 0
+	sets_paid[map_id] = true
+	return SET_GOLD
 
 
 ## Creatures found but not looked at in the album yet (id -> order of the find), over any number of runs. Their
@@ -445,6 +462,11 @@ func seen_page(map_id: String) -> bool:
 	return not ids.is_empty()
 
 
+## The player opened this creature's big card: it is not NEW any more. True if it was.
+func seen_one(id: String) -> bool:
+	return fresh.erase(id)
+
+
 func load_from(cf: ConfigFile) -> void:
 	fresh = cf.get_value("album", "fresh", {})
 	seen = cf.get_value("album", "seen", {})
@@ -456,6 +478,9 @@ func load_from(cf: ConfigFile) -> void:
 	sets_done = {}
 	for m in cf.get_value("album", "sets", []):
 		sets_done[String(m)] = true
+	sets_paid = {}
+	for m in cf.get_value("album", "sets_paid", []):
+		sets_paid[String(m)] = true
 
 
 func save_to(cf: ConfigFile) -> void:
@@ -467,3 +492,4 @@ func save_to(cf: ConfigFile) -> void:
 	cf.set_value("album", "run_no", run_no)
 	cf.set_value("album", "shown_at", shown_at)
 	cf.set_value("album", "sets", sets_done.keys())
+	cf.set_value("album", "sets_paid", sets_paid.keys())

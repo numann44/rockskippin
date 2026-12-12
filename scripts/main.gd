@@ -2098,6 +2098,20 @@ func _collect_mission(i: int, button: Control) -> void:
 	_refresh_menu_marks()
 
 
+## A completed album's gold, collected on its album page: coins fly from the button to the counter
+func _collect_album_set(map_id: String, button: Control) -> void:
+	var g: int = album.collect_set(map_id)
+	if g <= 0:
+		return
+	gold += g
+	_save()
+	_play("perfect", 1.5, -4.0)
+	_fly_coins(g, 0.5, button.get_global_rect().get_center())
+	get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	album_root.refill_keep_scroll()
+	_refresh_menu_marks()
+
+
 func _open_album() -> void:
 	album_root.open(String(theme_cfg["id"]))
 	_show_screen("album")
@@ -2728,9 +2742,9 @@ func _show_screen(which: String) -> void:
 	missions_root.visible = which == "missions"
 	mastery_root.visible = which == "mastery"
 	hint_root.visible = which == "play"
-	gold_root.visible = which == "menu" or which == "maps" or which == "missions"
-	# On WORLDS and missions the coin row comes down with the back button (the menu keeps its spot)
-	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" else 0.0)
+	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album"
+	# On WORLDS, missions and the album the coin row comes down with the back button (the menu keeps its spot)
+	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" else 0.0)
 	gold_root.offset_top = gold_y
 	gold_root.offset_bottom = gold_y + 90.0
 	if which == "menu":
@@ -3009,7 +3023,7 @@ func _refresh_menu_marks() -> void:
 			open += 1
 	var n := waiting if waiting > 0 else open
 	_set_mark(missions_mark, n if n > 0 else null)
-	if album.has_fresh():
+	if album.has_fresh() or album.set_waiting():
 		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
 	else:
 		_set_mark(album_mark, null)

@@ -2,11 +2,12 @@ extends SceneTree
 ## Checks the creature album (scripts/album.gd, scripts/album_roster.gd):
 ## - every map has 20 Common, 8 Rare, 4 Epic and 2 Legendary creatures, half LONG and half QUICK in
 ##   every tier, and no id appears twice;
-## - a pick only ever returns a creature of the asked map and kind whose art is in the game, and
-##   never a tier before its score opens it;
+## - a pick only ever returns a creature of the asked map and kind whose art is in the game;
+## - new slots: the first run on a map brings 1 LONG + 1 QUICK Common, later runs at most 3 new,
+##   spaced at least SLOT_GAP obstacles apart, at most one Rare/Epic/Legendary, never a long wait;
 ## - picking draws only from the album's own random stream, never from the global one the game's
 ##   rhythm events use;
-## - found / SEEN / set bonus bookkeeping.
+## - found / SEEN bookkeeping; a complete set's 2000 gold waits to be collected, once.
 ## Presentation only, end to end: run tests/feel_timing_check.gd twice, with and without --no-album,
 ## and diff the outputs: hop times, distances, speeds and scores must match (only the drawn arc
 ## height may differ, as it already does between maps, because the arc clears the creature's art).
@@ -15,6 +16,7 @@ extends SceneTree
 const Album := preload("res://scripts/album.gd")
 const Roster := preload("res://scripts/album_roster.gd")
 const Themes := preload("res://scripts/themes.gd")
+const Gold := preload("res://scripts/gold.gd")
 
 var fails := 0
 
@@ -62,39 +64,54 @@ func _initialize() -> void:
 					var e := Album.entry(id)
 					_check(e["map"] == m and e["kind"] == kind, "pick %s for %s %s" % [id, m, kind])
 					_check(Album.has_art(id), "pick without art: " + id)
-					if not a.seen.has(id) and e["tier"] != "common":
-						_check(float(s) >= float(a.opens[e["tier"]]), "new %s before it opened (score %d)" % [e["tier"], s])
-						_check(Album.of_map(m).filter(func(x): return a.seen.has(String(x["id"]))).size() >= int(Album.GATE[e["tier"]]), "new %s before its gate" % e["tier"])
 					tiers_seen[e["tier"]] = true
 					if run % 3 == 0:
 						a.passed(id, s)
 	_check(randi() == before, "album picks touched the global random stream")
 	print("tiers picked: ", tiers_seen.keys())
 
-	# Discovery pace: never more than the per-run allowance of new creatures on a map
+	# Discovery pace: at most 3 new per later run, spaced, one rarer find at most, no long wait
 	var c := Album.new()
 	c.rng.seed = 7
 	var most := 0
 	var dry := 0
 	var longest_dry := 0
-	for run in 200:
+	var close := 0
+	var two_special := 0
+	var counts := [0, 0, 0, 0]
+	for run in 300:
 		c.start_run()
 		var news := 0
-		var commons_left := not c._with_art("space", "long", "common", false).is_empty() \
-			or not c._with_art("space", "quick", "common", false).is_empty()
+		var specials := 0
+		var last_at := -99
+		var at := 0
 		for s in range(0, 3000, 150):
 			for kind in ["long", "quick"]:
 				var id := c.pick("space", kind, s)
 				if id != "" and c.passed(id, s):
 					news += 1
+					# (a fresh map's very first finds may sit close: a kind with nobody found has to show someone new)
+					if run > 0 and at - last_at < Album.SLOT_GAP:
+						close += 1
+					last_at = at
+					if Album.entry(id)["tier"] != "common":
+						specials += 1
+				at += 1
 		if run > 0:
 			most = maxi(most, news)
+			counts[mini(news, 3)] += 1
+		if specials > 1:
+			two_special += 1
+		# Once the Commons are all found, only the rare tiers' odds are left: long waits are normal then
+		var commons_left := c.found_count("space") < Album.of_map("space").size() and \
+			not (c._with_art("space", "long", "common", false).is_empty() and c._with_art("space", "quick", "common", false).is_empty())
 		dry = 0 if news > 0 or not commons_left else dry + 1
 		longest_dry = maxi(longest_dry, dry)
-	_check(most <= Album.NEW_COMMON + 2, "at most %d new per run after the first (got %d)" % [Album.NEW_COMMON + 2, most])
-	_check(longest_dry < Album.COMMON_GAP + 4, "a new Common at least every %d runs (longest wait %d)" % [Album.COMMON_GAP + 4, longest_dry])
-	print("longest wait for a new Common: ", longest_dry, " runs")
-	print("most new in one run: ", most, ", space found after 200 long runs: ", c.found_count("space"))
+	_check(most <= 3, "at most 3 new per run after the first (got %d)" % most)
+	_check(close == 0, "new ones at least %d obstacles apart (%d too close)" % [Album.SLOT_GAP, close])
+	_check(two_special == 0, "at most one Rare/Epic/Legendary per run (%d runs with more)" % two_special)
+	_check(longest_dry <= Album.DRY_RUNS + 1, "a new one at least every %d runs (longest wait %d)" % [Album.DRY_RUNS + 1, longest_dry])
+	print("new per run 0/1/2/3: ", counts, ", longest wait ", longest_dry, ", space found after 300 long runs: ", c.found_count("space"))
 
 	# Variety: with 8 creatures of a kind found, a run deals all 8 before any comes back
 	var v := Album.new()
@@ -107,7 +124,7 @@ func _initialize() -> void:
 	var worst_gap := 99
 	for run in 30:
 		v.start_run()
-		v.budget["lake_morning"] = {"common": 0, "special": 0, "rolled": {}, "bonus": true, "per_kind": {}}
+		v.budget["lake_morning"] = {"slots": 0, "special": false, "n": 0, "last_new": -99, "per_kind": {}}
 		var got := []
 		for i in 8:
 			got.append(v.pick("lake_morning", "long", 50 + i * 40))
@@ -118,7 +135,7 @@ func _initialize() -> void:
 	_check(worst_gap == 8, "8 LONG picks in a run show 8 different creatures (worst %d)" % worst_gap)
 	print("variety: 8 LONG picks over 8 found -> ", worst_gap, " different at worst")
 
-	# First run on a map: 4 finds, 2 LONG + 2 QUICK
+	# First run on a map: 2 Common finds, 1 LONG + 1 QUICK
 	var f := Album.new()
 	f.rng.seed = 5
 	f.start_run()
@@ -128,24 +145,14 @@ func _initialize() -> void:
 			var id := f.pick("swamp", kind, 20 + i * 30)
 			if id != "" and f.passed(id, 20 + i * 30):
 				kinds[kind] += 1
-	_check(kinds["long"] == 2 and kinds["quick"] == 2, "first run: 2 LONG + 2 QUICK finds (got %s)" % str(kinds))
+				_check(Album.entry(id)["tier"] == "common", "first run finds are Common")
+	_check(kinds["long"] == 1 and kinds["quick"] == 1, "first run: 1 LONG + 1 QUICK find (got %s)" % str(kinds))
 
-	# A run past the shared BEST (or far past the usual score) earns one more new Common
-	var g := Album.new()
-	g.rng.seed = 9
-	for e in Album.of_map("swamp", "", "common").slice(0, 4):
-		g.seen[String(e["id"])] = 1
-	for sc in [200, 220, 240]:
-		g.end_run("swamp", sc)
-	g.start_run(900)
-	g.budget["swamp"] = {"common": 0, "special": 0, "rolled": {}, "bonus": false, "per_kind": {}}
-	g.pick("swamp", "long", 300)
-	_check(int(g.budget["swamp"]["common"]) == 0, "no bonus below 1.5x usual and BEST")
-	g.pick("swamp", "long", 340)
-	_check(int(g.budget["swamp"]["common"]) == 1 or g.run_found.size() > 0 or bool(g.budget["swamp"]["bonus"]), "bonus past 1.5x usual")
-	var bonus_before := bool(g.budget["swamp"]["bonus"])
-	g.pick("swamp", "long", 950)
-	_check(bonus_before and int(g.budget["swamp"]["common"]) <= 1, "at most one bonus a run")
+	# Rarer odds grow with the run's distance and stay small
+	var o := Album.new()
+	for t in ["rare", "epic", "legendary"]:
+		_check(o.tier_odds("lava_volcano", t, 50) < o.tier_odds("lava_volcano", t, 2000), "%s odds grow with distance" % t)
+	_check(o.tier_odds("lava_volcano", "legendary", 9999) < 0.002, "Legendary odds per slot stay tiny without pity")
 
 	# Bookkeeping
 	var b := Album.new()
@@ -155,17 +162,23 @@ func _initialize() -> void:
 	_check(not b.passed(String(first["id"]), 99), "second pass is not new")
 	_check(int(b.seen[first["id"]]) == 2 and int(b.first[first["id"]]) == 42, "SEEN count and first score")
 	var lines := b.reward_lines()
-	_check(lines.size() == 1 and int(lines[0]["gold"]) == Album.GOLD[first["tier"]], "gold line for one find")
+	_check(lines.size() == 1 and Gold.total(lines) == Album.GOLD[first["tier"]], "gold line for one find")
+	_check(not b.can_collect_set("lake_morning") and b.collect_set("lake_morning") == 0, "no set gold before the set is complete")
 	for e in Album.of_map("lake_morning"):
 		b.passed(String(e["id"]), 10)
 	_check(b.sets_done.has("lake_morning"), "set complete")
-	var total := 0
-	for l in b.reward_lines():
-		total += int(l["gold"])
-	var expect := Album.SET_GOLD
+	var expect := 0
 	for e in Album.of_map("lake_morning"):
 		expect += int(Album.GOLD[e["tier"]])
-	_check(total == expect, "set gold %d (expected %d)" % [total, expect])
+	_check(Gold.total(b.reward_lines()) == expect, "finds pay %d at game over, the set itself nothing (got %d)" % [expect, Gold.total(b.reward_lines())])
+	_check(b.set_waiting() and b.can_collect_set("lake_morning"), "set gold waits to be collected")
+	_check(b.collect_set("lake_morning") == Album.SET_GOLD and Album.SET_GOLD == 2000, "set gold 2000 on collect")
+	_check(b.collect_set("lake_morning") == 0 and not b.set_waiting(), "set gold only once")
+	var cf := ConfigFile.new()
+	b.save_to(cf)
+	var b2 := Album.new()
+	b2.load_from(cf)
+	_check(not b2.can_collect_set("lake_morning") and b2.sets_done.has("lake_morning"), "collected set saved")
 
 	print("album check: ", "OK" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails > 0 else 0)
