@@ -162,12 +162,15 @@ func _initialize() -> void:
 	_check(not b.passed(String(first["id"]), 99), "second pass is not new")
 	_check(int(b.seen[first["id"]]) == 2 and int(b.first[first["id"]]) == 42, "SEEN count and first score")
 	var lines := b.reward_lines()
-	_check(lines.size() == 1 and Gold.total(lines) == 0 and bool(lines[0]["no_gold"]), "a find pays no gold at game over")
+	_check(lines.size() == 1 and Gold.total(lines) == Album.GOLD[first["tier"]], "gold line for one find")
 	_check(not b.can_collect_set("lake_morning") and b.collect_set("lake_morning") == 0, "no set gold before the set is complete")
 	for e in Album.of_map("lake_morning"):
 		b.passed(String(e["id"]), 10)
 	_check(b.sets_done.has("lake_morning"), "set complete")
-	_check(Gold.total(b.reward_lines()) == 0, "set complete pays nothing at game over")
+	var expect := 0
+	for e in Album.of_map("lake_morning"):
+		expect += int(Album.GOLD[e["tier"]])
+	_check(Gold.total(b.reward_lines()) == expect, "finds pay %d at game over, the set itself nothing (got %d)" % [expect, Gold.total(b.reward_lines())])
 	_check(b.set_waiting() and b.can_collect_set("lake_morning"), "set gold waits to be collected")
 	_check(b.collect_set("lake_morning") == Album.SET_GOLD and Album.SET_GOLD == 2000, "set gold 2000 on collect")
 	_check(b.collect_set("lake_morning") == 0 and not b.set_waiting(), "set gold only once")
