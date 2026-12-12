@@ -1,0 +1,136 @@
+extends SceneTree
+## Diamonds, CONTINUE?, x2 and the daily login. Logic of scripts/diamonds.gd, then the game itself
+## with a throwaway save: a revive offer once per run and only on a run worth it, diamonds spent
+## once, the run going on after the countdown, time running out ending the run, x2 doubling the
+## SCORE gold once and counting the day's uses. Run headless:
+##   godot --headless --path . --script res://tests/diamonds_check.gd
+
+const Diamonds := preload("res://scripts/diamonds.gd")
+
+var fails := 0
+var main: Node
+var frames := 0
+var step := 0
+var t_mark := 0
+var gold_before := 0
+
+
+func _ok(c: bool, what: String) -> void:
+	print(("PASS  " if c else "FAIL  ") + what)
+	if not c:
+		fails += 1
+
+
+func _initialize() -> void:
+	# --- logic
+	var d = Diamonds.new()
+	d.ensure_start()
+	d.ensure_start()
+	_ok(d.count == Diamonds.START, "start diamonds once")
+	var got := []
+	for day in ["2027-01-01", "2027-01-02", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"]:
+		got.append(d.claim_login(day))
+		_ok(d.claim_login(day).is_empty(), "one claim per day (%s)" % day)
+	_ok(int(got[0].get("gold", 0)) == 50 and int(got[1].get("dia", 0)) == 1 and int(got[2].get("gold", 0)) == 75, "cycle order, a missed day does not reset")
+	_ok(int(got[6].get("dia", 0)) == 5 and int(got[7].get("gold", 0)) == 50, "day 7 then back to day 1")
+	_ok(d.count == Diamonds.START + 1 + 1 + 2 + 5, "login diamonds counted: %d" % d.count)
+	_ok(Diamonds.for_rank(5) == Diamonds.RANK and Diamonds.for_rank(10) == Diamonds.RANK and Diamonds.for_rank(4) == 0, "rank diamonds every 5th")
+	_ok(not Diamonds.revive_ok(250, 0) and Diamonds.revive_ok(300, 0) and not Diamonds.revive_ok(900, 2000) and Diamonds.revive_ok(1000, 2000), "revive only on a run worth it")
+	_ok(d.can_x2("2027-02-01", 40) and not d.can_x2("2027-02-01", 39), "x2 needs 40 gold")
+	for i in 3:
+		d.use_x2("2027-02-01")
+	_ok(not d.can_x2("2027-02-01", 100) and d.x2_left("2027-02-02") == 3, "x2 3 a day, back next day")
+	var cf := ConfigFile.new()
+	d.save_to(cf)
+	var e = Diamonds.new()
+	e.load_from(cf)
+	_ok(e.count == d.count and e.login_step == d.login_step and e.x2_used == 3 and e.started, "save and load")
+
+	# --- the game
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	var sc := ConfigFile.new()
+	sc.set_value("progress", "first_game_done", true)
+	sc.set_value("record", "score", 2000)
+	sc.set_value("diamonds", "count", 25)
+	sc.set_value("diamonds", "started", true)
+	sc.set_value("diamonds", "login_date", "2999-01-01")
+	sc.save("user://save.cfg")
+	main = load("res://scenes/main.tscn").instantiate()
+	main.set("screen", "play")
+	main.set("day_override", "2999-01-01")
+	root.add_child(main)
+	current_scene = main
+
+
+func _process(_delta: float) -> bool:
+	frames += 1
+	match step:
+		0:
+			if frames < 20:
+				return false
+			main.call("_throw")
+			main.set("score", 1500)
+			main.call("_sink", "SPLASH!")
+			step = 1
+		1:
+			if main.get("cont_active"):
+				_ok(true, "CONTINUE? offered on a run worth it")
+				main.call("_continue_with", "dia")
+				_ok(int(main.get("dia").count) == 15, "10 diamonds spent: %d" % main.get("dia").count)
+				_ok(main.get("revived") and main.get("counting"), "revived, countdown runs")
+				step = 2
+				t_mark = frames
+			elif frames > 400:
+				_ok(false, "CONTINUE? offered")
+				step = 9
+		2:
+			if not main.get("paused"):
+				_ok(main.get("state") == 1 and int(main.get("score")) == 1500, "run goes on with its score")
+				main.call("_sink", "SPLASH!")
+				step = 3
+				t_mark = frames
+			elif frames - t_mark > 600:
+				_ok(false, "countdown ends")
+				step = 9
+		3:
+			if main.get("state") == 3:
+				_ok(not main.get("cont_active"), "second sink: no offer, the run ends")
+				main.call("_finish_result")
+				gold_before = int(main.get("gold"))
+				step = 4
+			elif main.get("cont_active"):
+				_ok(false, "second sink offered again")
+				step = 9
+		4:
+			var sg: int = main.get("result_score_gold")
+			_ok(main.get("x2_btn").visible == (sg >= 40), "x2 shown when SCORE gold >= 40 (%d)" % sg)
+			main.call("_use_x2")
+			step = 5
+			t_mark = frames
+		5:
+			if frames - t_mark > 60:
+				var sg: int = main.get("result_score_gold")
+				_ok(int(main.get("gold")) == gold_before + sg, "x2 adds the SCORE gold once: %d -> %d" % [gold_before, main.get("gold")])
+				_ok(main.get("dia").x2_left("2999-01-01") == 2 and not main.get("x2_btn").visible, "one use counted, button gone")
+				main.call("_use_x2")
+				_ok(int(main.get("gold")) == gold_before + sg, "no second x2 on the same card")
+				# Time running out ends the run
+				main.call("_reset")
+				main.call("_throw")
+				main.set("score", 1500)
+				main.call("_sink", "SPLASH!")
+				step = 6
+				t_mark = frames
+		6:
+			if main.get("state") == 3:
+				_ok(int(main.get("dia").count) == 15, "timed out: no diamonds spent")
+				step = 9
+			elif frames - t_mark > 1200:
+				_ok(false, "time out ends the run")
+				step = 9
+		9:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+			print("diamonds_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
+			quit(1 if fails > 0 else 0)
+			return true
+	return false
