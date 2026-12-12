@@ -171,9 +171,9 @@ const POINTS_NEAR := 1
 const CLUTCH_BONUS := 5
 ## PERFECT streak needed for x2, x3, x4 and x5
 const MULT_STEPS := [3, 6, 10, 15]
-## Real seconds of the short slow motion when the multiplier steps up (and every 5th PERFECT at the top
-## multiplier). 0.1.34: 0.7 -> 0.6 (players found it a little long at high speed)
-const MULT_SLOWMO := 0.6
+## A multiplier step (and every 5th PERFECT at the top multiplier) never touches game time: it used to
+## start a 0.6 s slow motion, which pushed the next touchdown ~0.2 s late and broke the player's tapping
+## rhythm (playtest 0.1.37). The moment is now presentation only: badge pop, burst, chime, flash, punch.
 const MULT_COLORS := [Color("#ffffff"), Color("#b9f6ca"), Color("#7ad7ff"), Color("#ffd166"), Color("#ff7ae0")]
 ## EARLY/LATE risk, indexed by how many in a row: 2 = heavy, 3 = last chance, HEAVY_SINK = sinks
 const HEAVY_SINK := 4
@@ -4108,13 +4108,15 @@ func _skip(grade: Grade, leftover: float) -> void:
 			_start_slowmo(0.5, 0.4)
 		if mult > old_mult:
 			_pop(mult_badge, 1.8)
+			_pop(score_label, 1.6)
 			_burst(MULT_COLORS[mult - 1])
-			_start_slowmo(MULT_SLOWMO, 0.35)
 			_play("perfect", 1.45, -2.0)
 			flash_alpha = 0.3
+			zoom_punch = 0.08
+			_shake(0.2)
 		elif mult == MULT_STEPS.size() + 1 and combo % 5 == 0:
 			_pop(mult_badge, 1.5)
-			_start_slowmo(MULT_SLOWMO, 0.35)
+			zoom_punch = 0.06
 		else:
 			_pop(mult_badge, 1.25)
 	else:

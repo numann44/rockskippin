@@ -178,6 +178,7 @@ godot --headless --path . -s tests/record_ease_sim.gd -- --runs=3000 --sd=22 --t
 - `tests/capture_cues.gd`: saves screenshots of the in-run cues and the game over card
 - `tests/capture_feel.gd`: records one throwable's throw, skips and sinking frame by frame
 - `tests/feel_timing_check.gd`: prints a seeded run's gameplay values; identical for every throwable
+- `tests/combo_rhythm_check.gd`: proves a multiplier step (x2..x5) never changes the real time between touchdowns
 - `scripts/adaptive.gd`: hidden adaptive record system (player profile and director)
 - `tests/adaptive_sim.gd`: simulation that tunes and checks it
 - `scripts/art.gd`: finds art in `art/` by file name
