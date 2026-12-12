@@ -1612,7 +1612,7 @@ func _build_login() -> void:
 	banner.position = Vector2((LOGIN_W - 760.0) / 2.0, -140.0)
 	login_panel.add_child(banner)
 	# Close X on the board's top-right corner
-	login_close = _wide_button("ui_button_close", "X", Color("#e76f51"), 130, 130)
+	login_close = _wide_button("ui_button_close", "" if Art.tex("ui_button_close") else "X", Color("#e76f51"), 130, 130)
 	if login_close is Panel:
 		((login_close as Panel).get_theme_stylebox("panel") as StyleBoxFlat).set_corner_radius_all(65)
 	login_close.position = Vector2(LOGIN_W - 100.0, -36.0)
