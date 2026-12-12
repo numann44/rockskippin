@@ -66,8 +66,9 @@ const RECENT_RUNS := 10
 const STALE_LEAN := 0.5
 ## How often each found creature comes back, by tier
 const FAMILIAR := {"common": 1.0, "rare": 0.5, "epic": 0.25, "legendary": 0.1}
-## Gold for completing a map's whole album (user, 2026-12-12: one reward per map, none per
-## creature). Not paid at game over: the player collects it on that map's album page.
+## Gold for each creature found, by tier (paid at game over), and for completing a map's whole
+## album (2026-12-12: not paid at game over, the player collects it on that map's album page)
+const GOLD := {"common": 5, "rare": 15, "epic": 40, "legendary": 100}
 const SET_GOLD := 2000
 ## Rarity colors (cards, the NEW! word)
 const COLOR := {"common": Color("#8fc77a"), "rare": Color("#6fb7e0"), "epic": Color("#a98be0"), "legendary": Color("#ffd166")}
@@ -373,11 +374,14 @@ func passed(id: String, score: int) -> bool:
 
 
 ## This run's album lines for the game over card: {"label", "count", "gold", "icons", "no_gold"}.
-## They pay nothing there; a completed set's gold waits on its album page (collect_set).
+## Finds pay there by tier; a completed set's gold waits on its album page (collect_set).
 func reward_lines() -> Array:
 	var out := []
 	if not run_found.is_empty():
-		out.append({"label": "NEW", "count": run_found.size(), "gold": 0, "no_gold": true, "icons": run_found.duplicate()})
+		var g := 0
+		for id in run_found:
+			g += int(GOLD[entry(id)["tier"]])
+		out.append({"label": "NEW", "count": run_found.size(), "gold": g, "icons": run_found.duplicate()})
 	for m in run_sets:
 		out.append({"label": "SET COMPLETE", "count": 0, "gold": 0, "no_gold": true})
 	return out
