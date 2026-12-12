@@ -154,6 +154,7 @@ func refresh() -> void:
 	_rank_badge.queue_redraw()
 	for i in _cards.size():
 		_fill_card(i)
+	_bonus.visible = Missions.ALL_DONE_BONUS > 0
 	_bonus.text = "ALL 3 DONE  +%d" % Missions.ALL_DONE_BONUS
 	_bonus.add_theme_color_override("font_color", GOLD if ms.all_done() else Color.WHITE)
 	_bonus_collect.visible = ms.can_collect_bonus()

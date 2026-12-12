@@ -16,9 +16,9 @@ extends RefCounted
 const Art := preload("res://scripts/art.gd")
 
 ## PERFECTs with the throwable needed for levels 1..5
-const LEVELS := [250, 1000, 2500, 5500, 11000]
+const LEVELS := [1000, 3000, 5000, 8000, 12000]
 ## Gold paid once for reaching levels 1..5
-const GOLD := [50, 100, 250, 500, 1000]
+const GOLD := [50, 100, 200, 300, 500]
 const MAX := 5
 
 

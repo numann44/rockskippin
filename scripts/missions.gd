@@ -31,18 +31,19 @@ const SECTION := "missions"
 
 const SLOTS := ["general", "throwable", "map"]
 ## Gold for finishing a mission, per slot
-const GOLD := {"general": 30, "throwable": 25, "map": 25}
+const GOLD := {"general": 25, "throwable": 25, "map": 25}
 ## How much more often a low-mastery throwable is picked, per level below MASTER (see _pick_thr)
 const MASTERY_TILT := 0.15
-## Gold for finishing all 3 missions of a day
-const ALL_DONE_BONUS := 40
+## Gold for finishing all 3 missions of a day (0 = no all-3 bonus: removed in 0.1.37, the line and
+## its COLLECT are hidden)
+const ALL_DONE_BONUS := 0
 ## Price of the 1st, 2nd, 3rd ... swap of a day (the last one repeats)
 const SWAP_PRICES := [0, 20, 40, 80]
 ## Finished missions per rank
 const MISSIONS_PER_RANK := 3
 ## Gold for reaching rank r: RANK_GOLD_BASE + RANK_GOLD_PER * r, at most RANK_GOLD_MAX
 ## (flat since 0.1.33: run gold now follows the score, see tests/economy_sim.gd)
-const RANK_GOLD_BASE := 25
+const RANK_GOLD_BASE := 15
 const RANK_GOLD_PER := 0
 const RANK_GOLD_MAX := 100
 ## Rank titles: the title holds from its rank on
@@ -54,7 +55,7 @@ const TITLES := [
 const HISTORY := 30
 const MIN_HISTORY := 5
 ## A "day" mission asks for about this many average runs' worth
-const DAY_RUNS := 4.0
+const DAY_RUNS := 7.0
 ## HARD missions: about one day in HARD_EVERY one of the throwable/map missions is HARD (never the
 ## general one, so an easy mission is there every day). Only "run" missions can be HARD (a skill
 ## test in one run; day totals only take more playing): it asks for the HARD_PCT percentile of
@@ -76,34 +77,34 @@ const STATS := ["meters", "score", "perfects", "streak", "flights", "rush_clears
 ## number (never HARD). Text: {n} number, {thr} throwable name, {map} map name.
 const TEMPLATES := [
 	# general
-	{"id": "g_meters", "slot": "general", "stat": "meters", "scope": "run", "text": "Reach {n} m", "start": 150, "lo": 150, "hi": 3000, "step": 50, "pct": 0.75},
-	{"id": "g_score", "slot": "general", "stat": "score", "scope": "run", "text": "Score {n}", "start": 100, "lo": 100, "hi": 9000, "step": 50, "pct": 0.75},
-	{"id": "g_streak", "slot": "general", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row", "start": 8, "lo": 8, "hi": 120, "step": 2, "pct": 0.75},
-	{"id": "g_perfects", "slot": "general", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run", "start": 15, "lo": 15, "hi": 250, "step": 5, "pct": 0.75},
-	{"id": "g_fly", "slot": "general", "stat": "flights", "scope": "run", "text": "FLY {n} times in one run", "start": 1, "lo": 1, "hi": 6, "step": 1, "pct": 0.75, "needs": "fly"},
-	{"id": "g_rush", "slot": "general", "stat": "rush_clears", "scope": "run", "text": "Clear {n} RUSH in one run", "start": 1, "lo": 1, "hi": 4, "step": 1, "pct": 0.75, "needs": "rush"},
+	{"id": "g_meters", "slot": "general", "stat": "meters", "scope": "run", "text": "Reach {n} m", "start": 150, "lo": 150, "hi": 3000, "step": 50, "pct": 0.9},
+	{"id": "g_score", "slot": "general", "stat": "score", "scope": "run", "text": "Score {n}", "start": 100, "lo": 100, "hi": 9000, "step": 50, "pct": 0.9},
+	{"id": "g_streak", "slot": "general", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row", "start": 8, "lo": 8, "hi": 120, "step": 2, "pct": 0.9},
+	{"id": "g_perfects", "slot": "general", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run", "start": 15, "lo": 15, "hi": 250, "step": 5, "pct": 0.9},
+	{"id": "g_fly", "slot": "general", "stat": "flights", "scope": "run", "text": "FLY {n} times in one run", "start": 1, "lo": 1, "hi": 6, "step": 1, "pct": 0.9, "needs": "fly"},
+	{"id": "g_rush", "slot": "general", "stat": "rush_clears", "scope": "run", "text": "Clear {n} RUSH in one run", "start": 1, "lo": 1, "hi": 4, "step": 1, "pct": 0.9, "needs": "rush"},
 	{"id": "g_day_perfects", "slot": "general", "stat": "perfects", "scope": "day", "text": "{n} PERFECT today", "start": 40, "lo": 40, "hi": 600, "step": 10},
 	{"id": "g_day_meters", "slot": "general", "stat": "meters", "scope": "day", "text": "Skip {n} m today", "start": 400, "lo": 400, "hi": 8000, "step": 100},
-	{"id": "g_skips", "slot": "general", "stat": "skips", "scope": "run", "text": "{n} skips in one run", "start": 25, "lo": 25, "hi": 400, "step": 5, "pct": 0.75},
-	{"id": "g_x5", "slot": "general", "stat": "x5_skips", "scope": "run", "text": "Stay at x5 for {n} skips", "start": 3, "lo": 3, "hi": 150, "step": 1, "pct": 0.75, "needs": "seen"},
-	{"id": "g_clean", "slot": "general", "stat": "clean_start", "scope": "run", "text": "First {n} skips all PERFECT", "start": 4, "lo": 4, "hi": 40, "step": 1, "pct": 0.75},
+	{"id": "g_skips", "slot": "general", "stat": "skips", "scope": "run", "text": "{n} skips in one run", "start": 25, "lo": 25, "hi": 400, "step": 5, "pct": 0.9},
+	{"id": "g_x5", "slot": "general", "stat": "x5_skips", "scope": "run", "text": "Stay at x5 for {n} skips", "start": 3, "lo": 3, "hi": 150, "step": 1, "pct": 0.9, "needs": "seen"},
+	{"id": "g_clean", "slot": "general", "stat": "clean_start", "scope": "run", "text": "First {n} skips all PERFECT", "start": 4, "lo": 4, "hi": 40, "step": 1, "pct": 0.9},
 	{"id": "g_day_creatures", "slot": "general", "stat": "creatures", "scope": "day", "text": "Pass {n} creatures today", "start": 8, "lo": 8, "hi": 300, "step": 1, "needs": "seen"},
 	# throwable
-	{"id": "t_meters", "slot": "throwable", "stat": "meters", "scope": "run", "text": "Reach {n} m with {thr}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.65},
-	{"id": "t_score", "slot": "throwable", "stat": "score", "scope": "run", "text": "Score {n} with {thr}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.65},
-	{"id": "t_perfects", "slot": "throwable", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run with {thr}", "start": 12, "lo": 10, "hi": 200, "step": 5, "pct": 0.65},
+	{"id": "t_meters", "slot": "throwable", "stat": "meters", "scope": "run", "text": "Reach {n} m with {thr}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.85},
+	{"id": "t_score", "slot": "throwable", "stat": "score", "scope": "run", "text": "Score {n} with {thr}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.85},
+	{"id": "t_perfects", "slot": "throwable", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run with {thr}", "start": 12, "lo": 10, "hi": 200, "step": 5, "pct": 0.85},
 	{"id": "t_day_perfects", "slot": "throwable", "stat": "perfects", "scope": "day", "text": "{n} PERFECT with {thr} today", "start": 30, "lo": 30, "hi": 500, "step": 10},
 	{"id": "t_day_fly", "slot": "throwable", "stat": "flights", "scope": "day", "text": "FLY {n} times with {thr} today", "start": 2, "lo": 2, "hi": 12, "step": 1, "needs": "fly"},
-	{"id": "t_streak", "slot": "throwable", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row with {thr}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.65},
+	{"id": "t_streak", "slot": "throwable", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row with {thr}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.85},
 	{"id": "t_day_runs", "slot": "throwable", "stat": "runs", "scope": "day", "text": "Play {n} runs with {thr} today", "start": 3, "lo": 3, "hi": 3, "step": 1, "fixed": 3},
 	# map
-	{"id": "m_meters", "slot": "map", "stat": "meters", "scope": "run", "text": "Reach {n} m at {map}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.65},
-	{"id": "m_score", "slot": "map", "stat": "score", "scope": "run", "text": "Score {n} at {map}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.65},
-	{"id": "m_streak", "slot": "map", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row at {map}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.65},
+	{"id": "m_meters", "slot": "map", "stat": "meters", "scope": "run", "text": "Reach {n} m at {map}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.85},
+	{"id": "m_score", "slot": "map", "stat": "score", "scope": "run", "text": "Score {n} at {map}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.85},
+	{"id": "m_streak", "slot": "map", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row at {map}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.85},
 	{"id": "m_day_perfects", "slot": "map", "stat": "perfects", "scope": "day", "text": "{n} PERFECT at {map} today", "start": 30, "lo": 30, "hi": 500, "step": 10},
 	{"id": "m_day_meters", "slot": "map", "stat": "meters", "scope": "day", "text": "Skip {n} m at {map} today", "start": 300, "lo": 300, "hi": 7000, "step": 100},
 	{"id": "m_day_skips", "slot": "map", "stat": "skips", "scope": "day", "text": "Skip {n} times at {map} today", "start": 60, "lo": 60, "hi": 2000, "step": 10},
-	{"id": "m_creatures", "slot": "map", "stat": "creatures", "scope": "run", "text": "Pass {n} creatures at {map}", "start": 3, "lo": 3, "hi": 100, "step": 1, "pct": 0.65, "needs": "seen"},
+	{"id": "m_creatures", "slot": "map", "stat": "creatures", "scope": "run", "text": "Pass {n} creatures at {map}", "start": 3, "lo": 3, "hi": 100, "step": 1, "pct": 0.85, "needs": "seen"},
 	{"id": "m_day_rush", "slot": "map", "stat": "rush_clears", "scope": "day", "text": "Clear {n} RUSH at {map} today", "start": 1, "lo": 1, "hi": 6, "step": 1, "needs": "rush"},
 ]
 
@@ -526,7 +527,7 @@ func collect(i: int) -> Dictionary:
 ## The all-3 bonus comes after the 3 missions themselves are collected: offered next to a mission
 ## still waiting, its COLLECT read as "collect all" (players thought it paid the other missions again)
 func can_collect_bonus() -> bool:
-	if not all_done() or all_paid:
+	if ALL_DONE_BONUS <= 0 or not all_done() or all_paid:
 		return false
 	for m in list:
 		if not bool(m.get("paid", false)):

@@ -147,6 +147,10 @@ func _process(_delta: float) -> bool:
 		wait = 5
 		return false
 	var i: int = a
+	if i < 0 and Missions.ALL_DONE_BONUS <= 0:
+		# No all-3 bonus in this build: its COLLECT must stay hidden and pay nothing
+		_check(not scr._bonus_collect.visible and not ms.can_collect_bonus(), "scenario %d: no bonus COLLECT" % scen)
+		return false
 	var btn: Control = scr._bonus_collect if i < 0 else scr._collects[i]
 	_check(btn != null and btn.is_visible_in_tree(), "scenario %d: COLLECT for %d shown" % [scen, i])
 	if btn == null:
@@ -170,7 +174,7 @@ func _process(_delta: float) -> bool:
 	for m in ms.list:
 		if not bool(m.get("paid", false)):
 			unpaid += 1
-	_check(scr._bonus_collect.visible == (unpaid == 0 and not ms.all_paid), "scenario %d after tap %d: bonus COLLECT shown only once all 3 are collected" % [scen, i])
+	_check(scr._bonus_collect.visible == (Missions.ALL_DONE_BONUS > 0 and unpaid == 0 and not ms.all_paid), "scenario %d after tap %d: bonus COLLECT shown only once all 3 are collected" % [scen, i])
 	# A tap where the bonus COLLECT would be does nothing while it is hidden
 	if unpaid > 0:
 		var g_now: int = main.get("gold")
