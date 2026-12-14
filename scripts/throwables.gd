@@ -14,6 +14,8 @@ extends RefCounted
 ## "price" is the gold it costs to unlock (scripts/gold.gd; 0 = owned from the start). The list is
 ## in price order, so the menu goes from the cheapest to the hardest to get. Prices come in a few
 ## close bands (not a ladder): a pricier stone is not a "better" one, the player picks by taste.
+## A throwable with a "dia" key is diamond-only: UNLOCK shows the diamond and that many diamonds
+## buy it (never gold; "price" is then unused and may stay 0).
 
 static func all() -> Array:
 	return [

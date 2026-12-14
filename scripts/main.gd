@@ -2684,7 +2684,7 @@ func _mission_ctx() -> Dictionary:
 	# Only what the player really unlocked (never the "everything open" of demo/autoplay runs)
 	var thrs := []
 	for t in Throwables.all():
-		if int(t.get("price", 0)) <= 0 or owned.has(String(t["id"])):
+		if (int(t.get("price", 0)) <= 0 and not t.has("dia")) or owned.has(String(t["id"])):
 			thrs.append(t["id"])
 	var maps := []
 	for t in Themes.all():
@@ -2994,14 +2994,25 @@ func _buy_button() -> Array:
 	var coin := _coin_icon(66)
 	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(coin)
+	# Diamond-only throwables ("dia" price) show the diamond in place of the coin
+	var gem := _diamond_icon(66)
+	gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gem.visible = false
+	row.add_child(gem)
+	b.set_meta("coin", coin)
+	b.set_meta("gem", gem)
 	var price := _label(62, Color.WHITE)
 	row.add_child(price)
 	return [b, price]
 
 
 ## Shows a buy button as ready (enough gold) or faded (not yet), like the throwable one.
-func _style_buy(b: Control, price_label: Label, price: int) -> void:
+## With diamonds = true the price is in diamonds (diamond icon, the diamond count decides).
+func _style_buy(b: Control, price_label: Label, price: int, diamonds := false) -> void:
 	price_label.text = str(price)
+	if b.has_meta("gem"):
+		(b.get_meta("coin") as Control).visible = not diamonds
+		(b.get_meta("gem") as Control).visible = diamonds
 	# Five-digit prices: the whole row a little smaller, so it stays inside the button
 	var fs := 62 if price < 10000 else 54
 	var row := price_label.get_parent() as HBoxContainer
@@ -3011,7 +3022,7 @@ func _style_buy(b: Control, price_label: Label, price: int) -> void:
 			(c as Label).add_theme_font_size_override("font_size", fs)
 		elif c is TextureRect:
 			c.custom_minimum_size = Vector2(66, 66) if price < 10000 else Vector2(58, 58)
-	var can := gold >= price
+	var can := dia.can_spend(price) if diamonds else gold >= price
 	var tex := Art.tex("ui_button_buy_wide" if can else "ui_button_buy_wide_off")
 	if b is TextureRect:
 		if tex:
@@ -3712,7 +3723,10 @@ func _refresh_lock() -> void:
 	btn_buy.visible = not own
 	if own:
 		return
-	_style_buy(btn_buy, buy_price, int(thr["price"]))
+	if thr.has("dia"):
+		_style_buy(btn_buy, buy_price, int(thr["dia"]), true)
+	else:
+		_style_buy(btn_buy, buy_price, int(thr["price"]))
 
 
 ## UNLOCK: buys the throwable on the card if there is enough gold, else a small "not yet" shake.
@@ -3720,14 +3734,23 @@ func _try_buy() -> void:
 	var price := int(thr["price"])
 	if is_owned(thr):
 		return
-	if gold < price:
+	if thr.has("dia"):
+		# Diamond-only throwable: never bought with gold; too few diamonds opens the SHOP
+		_press(btn_buy)
+		if not dia.spend(int(thr["dia"])):
+			_play("click")
+			_open_shop()
+			return
+		_count_dia()
+	elif gold < price:
 		# Not enough gold: offer to cover what is missing with diamonds
 		_press(btn_buy)
 		_play("click")
 		topup_root.open(price - gold, _try_buy)
 		return
-	_press(btn_buy)
-	gold -= price
+	else:
+		_press(btn_buy)
+		gold -= price
 	owned[String(thr["id"])] = true
 	_save()
 	_count_gold(0.5)
@@ -3989,7 +4012,7 @@ func _has_arg(prefix: String) -> bool:
 
 ## Free throwables (price 0) are always owned; test runs (demo, autoplay) may throw anything.
 func is_owned(t: Dictionary) -> bool:
-	return int(t.get("price", 0)) <= 0 or owned.has(String(t["id"])) or demo or autoplay
+	return (int(t.get("price", 0)) <= 0 and not t.has("dia")) or owned.has(String(t["id"])) or demo or autoplay
 
 
 ## The free map (price 0) is always open; test runs (demo, autoplay) may play on any map.
