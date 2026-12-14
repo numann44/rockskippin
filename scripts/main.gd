@@ -3775,7 +3775,7 @@ func _try_buy() -> void:
 		# Not enough gold: offer to cover what is missing with diamonds
 		_press(btn_buy)
 		_play("click")
-		topup_root.open(price - gold, _try_buy)
+		topup_root.open(price - gold, _try_buy, stone_card)
 		return
 	else:
 		_press(btn_buy)

@@ -2,8 +2,8 @@ extends Control
 ## Top-up window: UNLOCK pressed on a stone or map without enough gold. Shows the missing gold
 ## and one button that covers it with diamonds (Shop.topup_cost); with too few diamonds the
 ## button becomes SHOP instead. Close X. Items keep their single gold price everywhere else.
-## PLACEHOLDER look (plain boxes): the real window comes as one piece from the design tool
-## (pack 39: topup_panel, topup_button_dia / topup_button_shop, ui_button_close).
+## Art: pack 39 v2 (topup_panel with the baked title and coin, topup_button_topup with TOP UP
+## baked, topup_button_shop) and ui_button_close; plain boxes stand in for any that are missing.
 
 signal closed
 
@@ -11,6 +11,15 @@ const Shop := preload("res://scripts/shop.gd")
 const Art := preload("res://scripts/art.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
 const INK := Color("#2b2235")
+## Pack 39 v2 layout, measured on topup_preview_pay/_shop.png: the panel art at its own size,
+## NUM = the slot's free part right of the baked coin, PAY_NUM = the free right part of TOP UP
+const PANEL := Vector2(800, 760)
+const SLOT := Rect2(80, 313, 640, 185)
+const NUM := Rect2(280, 313, 390, 185)
+const BTN := Rect2(120, 529, 560, 180)
+const PAY_NUM := Rect2(292, 0, 240, 164)
+const CLOSE := Rect2(647, 40, 143, 143)
+const NUM_FONT := 120
 
 var main: Node
 var card: Control
@@ -34,65 +43,92 @@ func build() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
-	var w := 760.0
-	var h := 560.0
-	card = _box(Vector2(w, h), Color("#3e9a93"), 50)
-	main._anchor(card, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0, w / 2.0, h / 2.0))
-	card.pivot_offset = Vector2(w, h) / 2.0
+	# Layout from the design tool's topup_preview_pay/_shop.png (pack 39); plain boxes without the art
+	var w := PANEL.x
+	var h := PANEL.y
+	var panel_tex := Art.tex("topup_panel")
+	if panel_tex:
+		var t: TextureRect = main._image(panel_tex)
+		t.stretch_mode = TextureRect.STRETCH_SCALE
+		card = t
+	else:
+		card = _box(PANEL, Color("#3e9a93"), 50)
+		var strip := _box(SLOT.size, Color("#f7e4c3"), 40)
+		strip.position = SLOT.position
+		card.add_child(strip)
+	main._anchor(card, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0 + 26.0, w / 2.0, h / 2.0 + 26.0))
+	card.pivot_offset = PANEL / 2.0
 	add_child(card)
-	# The missing gold: coin + number on a cream strip
-	var strip := _box(Vector2(560, 170), Color("#f7e4c3"), 40)
-	strip.position = Vector2((w - 560.0) / 2.0, 90)
-	card.add_child(strip)
+	# The missing gold: the coin + the number, centred in the cream slot
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 18)
+	row.add_theme_constant_override("separation", 24)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.size = strip.size
-	strip.add_child(row)
-	var coin: Control = main._coin_icon(100)
-	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(coin)
-	missing_l = main._label(84, Color("#4a3328"), false)
+	row.position = (NUM if panel_tex else SLOT).position + Vector2(0, -4)
+	row.size = (NUM if panel_tex else SLOT).size
+	card.add_child(row)
+	if not panel_tex:
+		var coin: Control = main._coin_icon(120)
+		coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(coin)
+	missing_l = main._label(NUM_FONT, INK, false)
 	row.add_child(missing_l)
-	# Pay with diamonds (teal, like the shop's gold bundles) or, short of diamonds, go to the shop
-	btn_pay = _pill(Vector2(460, 160), Color("#5bb8b0"))
-	btn_pay.position = Vector2((w - 460.0) / 2.0, 320)
+	# Pay with diamonds (the shop's teal button) or, short of diamonds, the SHOP button
+	var pay_tex := Art.tex("topup_button_topup")
+	if pay_tex:
+		var pt: TextureRect = main._image(pay_tex)
+		pt.stretch_mode = TextureRect.STRETCH_SCALE
+		btn_pay = pt
+	else:
+		btn_pay = _pill(BTN.size, Color("#5bb8b0"))
+	btn_pay.position = BTN.position
+	btn_pay.size = BTN.size
+	btn_pay.pivot_offset = BTN.size / 2.0
 	card.add_child(btn_pay)
 	var prow := HBoxContainer.new()
 	prow.alignment = BoxContainer.ALIGNMENT_CENTER
-	prow.add_theme_constant_override("separation", 12)
+	prow.add_theme_constant_override("separation", 18)
 	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prow.position = Vector2(0, -8)
-	prow.size = btn_pay.size
+	prow.position = PAY_NUM.position if pay_tex else Vector2(0, -10)
+	prow.size = PAY_NUM.size if pay_tex else BTN.size
 	btn_pay.add_child(prow)
-	pay_icon = main._diamond_icon(92)
+	pay_icon = main._diamond_icon(100)
 	pay_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prow.add_child(pay_icon)
-	pay_l = main._label(76, Color.WHITE)
+	pay_l = main._label(94, Color.WHITE)
 	prow.add_child(pay_l)
-	btn_shop = _pill(Vector2(460, 160), Color("#57cc99"))
-	btn_shop.position = btn_pay.position
-	var sl: Label = main._label(72, Color.WHITE)
-	sl.text = "SHOP"
-	sl.position = Vector2(0, -8)
-	sl.size = btn_shop.size
-	btn_shop.add_child(sl)
+	var shop_tex := Art.tex("topup_button_shop")
+	if shop_tex:
+		var st: TextureRect = main._image(shop_tex)
+		st.stretch_mode = TextureRect.STRETCH_SCALE
+		btn_shop = st
+	else:
+		btn_shop = _pill(BTN.size, Color("#57cc99"))
+		var sl: Label = main._label(72, Color.WHITE)
+		sl.text = "SHOP"
+		sl.position = Vector2(0, -8)
+		sl.size = BTN.size
+		btn_shop.add_child(sl)
+	btn_shop.position = BTN.position
+	btn_shop.size = BTN.size
+	btn_shop.pivot_offset = BTN.size / 2.0
 	card.add_child(btn_shop)
 	btn_close = main._image(Art.tex("ui_button_close"))
-	btn_close.size = Vector2(130, 130)
-	btn_close.position = Vector2(w - 100.0, -36.0)
-	btn_close.pivot_offset = Vector2(65, 65)
+	btn_close.position = CLOSE.position
+	btn_close.size = CLOSE.size
+	btn_close.pivot_offset = CLOSE.size / 2.0
 	card.add_child(btn_close)
 	visible = false
 
 
 ## Opens for `missing` gold; on_paid runs after the diamonds were turned into exactly that gold
-func open(missing: int, on_paid: Callable) -> void:
+func open(missing: int, on_paid: Callable, over: Control = null) -> void:
+	_place(over)
 	_missing = missing
 	_cost = Shop.topup_cost(missing)
 	_on_paid = on_paid
-	missing_l.text = ShopScreen._num(missing)
+	missing_l.text = "+" + ShopScreen._num(missing)
+	_fit_number()
 	pay_l.text = str(_cost)
 	var can: bool = main.dia.can_spend(_cost)
 	btn_pay.visible = can
@@ -104,6 +140,24 @@ func open(missing: int, on_paid: Callable) -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 1.0, 0.2)
 	tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Shrinks the missing-gold number so long amounts (+10,000) stay clear of the baked coin
+func _fit_number() -> void:
+	var font := missing_l.get_theme_font("font")
+	var size := NUM_FONT
+	while size > 64 and font.get_string_size(missing_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > NUM.size.x - 30:
+		size -= 4
+	missing_l.add_theme_font_size_override("font_size", size)
+
+
+## Centres the window on `over` (the menu's stone card) so the card behind is fully covered
+func _place(over: Control) -> void:
+	var dy := 26.0
+	if over and over.is_visible_in_tree():
+		dy = over.get_global_rect().get_center().y - get_global_rect().get_center().y
+	card.offset_top = -PANEL.y / 2.0 + dy
+	card.offset_bottom = PANEL.y / 2.0 + dy
 
 
 func close() -> void:
