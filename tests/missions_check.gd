@@ -245,7 +245,7 @@ func _init() -> void:
 	_ok(not lt.has("needs"), "no FLY/creature DIAMOND mission before met: " + String(lm.long["tpl"]))
 	var per_run := {"meters": 300, "perfects": 20, "skips": 40}
 	var runs_needed := int(ceil(float(lm.long["target"]) / float(per_run[lt["stat"]])))
-	_ok(runs_needed >= 6 and runs_needed <= 10, "DIAMOND mission ~8 runs: %d (%s)" % [runs_needed, Missions.long_text(lm.long)])
+	_ok(runs_needed >= 12 and runs_needed <= 18, "DIAMOND mission ~14 runs: %d (%s)" % [runs_needed, Missions.long_text(lm.long)])
 	lm.start_run("space", "obj_golden")
 	lm.end_run({"meters": 99999, "perfects": 99999, "skips": 99999}, false)
 	_ok(int(lm.long["have"]) == 0, "test runs leave the DIAMOND mission alone")
@@ -285,6 +285,27 @@ func _init() -> void:
 			if starts.size() % 2 == 0:
 				lm.long["have"] = lm.long["target"]
 				lm.long["done"] = true
+	# Always clearly above every daily mission of the same kind that day (also after swaps)
+	var big = Missions.new()
+	big.salt = 21
+	for k in 20:
+		big.history.append({"meters": 100 + k * 30, "score": 200 + k * 50, "perfects": 10 + k, "streak": 4 + k / 2,
+			"flights": 1 + k % 3, "rush_clears": k % 2, "skips": 30 + k * 3, "x5_skips": k, "clean_start": k % 7, "creatures": 2 + k / 3})
+	var bctx := {"throwables": ["stone_classic", "obj_pancake"], "maps": ["lake_morning", "swamp"], "met": {"fly": true, "rush": true}}
+	var checked := 0
+	for d in 400:
+		big.ensure_day("2032-%03d" % (d + 1), bctx)
+		for sw in 2:
+			if big.long.is_empty():
+				break
+			var st := String(Missions.long_template(big.long)["stat"])
+			for m in big.list:
+				if String(Missions.template(m)["stat"]) == st:
+					checked += 1
+					_ok(int(big.long["target"]) >= int(ceil(int(m["target"]) * 1.5)), "DIAMOND %s %d vs daily %s %d" % [big.long["tpl"], big.long["target"], m["tpl"], m["target"]])
+			big.swaps_today = 0
+			big.swap(2, bctx)
+	_ok(checked > 10, "same-kind daily and DIAMOND seen together %d times" % checked)
 	for k in range(1, starts.size()):
 		var g: int = starts[k] - starts[k - 1]
 		_ok(g == 3 or g == 4, "DIAMOND mission every 3-4 days: %d" % g)

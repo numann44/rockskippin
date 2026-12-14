@@ -1,4 +1,5 @@
 extends SceneTree
+const Missions := preload("res://scripts/missions.gd")
 ## Screenshots of the DIAMOND mission (the 4th, one-day mission) on the DAILY screen: in progress,
 ## finished with COLLECT, and the diamonds flying to the counter after the tap. Needs a window.
 ## Never writes the real save.
@@ -47,14 +48,30 @@ func _process(_delta: float) -> bool:
 			main.set("owned", {"stone_classic": true, "obj_pancake": true})
 			main.set("owned_maps", {"frozen_lake": true})
 			ms.done_total = 4
-			ms.day = "2026-12-14"
+			# A realistic day straight from the engine: an average player's recent runs, then the
+			# first day that brings a DIAMOND mission next to a daily of the same kind
+			ms.history = []
+			for k in 15:
+				ms.history.append({"meters": 500 + k * 20, "score": 1100 + k * 40, "perfects": 35 + k, "streak": 12 + k / 2,
+					"flights": 1, "rush_clears": 1, "skips": 55 + k * 2, "x5_skips": 6, "clean_start": 4, "creatures": 6})
+			ms.salt = 4
+			var ctx: Dictionary = main.call("_mission_ctx")
+			for d in 200:
+				ms.long = {}
+				ms.long_wait = 0
+				ms.day = ""
+				ms.ensure_day("2026-12-14", ctx)
+				ms.salt += 1
+				var st := String(Missions.long_template(ms.long).get("stat", ""))
+				var same := false
+				for m in ms.list:
+					same = same or String(Missions.template(m)["stat"]) == st
+				if same:
+					break
 			ms.auto_opened = "2026-12-14"
-			ms.list = [
-				{"tpl": "g_meters", "target": 1650, "thr": "", "map": "", "have": 1100, "done": false, "paid": false},
-				{"tpl": "t_streak", "target": 34, "thr": "obj_pancake", "map": "", "have": 34, "done": true, "paid": true, "hard": true},
-				{"tpl": "m_day_skips", "target": 820, "thr": "", "map": "frozen_lake", "have": 410, "done": false, "paid": false},
-			]
-			ms.long = {"tpl": "l_skips", "target": 650, "have": 410, "done": false, "paid": false}
+			for m in ms.list:
+				m["have"] = int(m["target"]) / 2
+			ms.long["have"] = int(ms.long["target"]) / 3
 			main.call("_show_screen", "menu")
 			main.call("_open_missions")
 			wait = 25
@@ -65,7 +82,7 @@ func _process(_delta: float) -> bool:
 			wait = 20
 		2:
 			_snap("1_diamond_in_progress")
-			ms.long["have"] = 650
+			ms.long["have"] = ms.long["target"]
 			ms.long["done"] = true
 			scr.refresh()
 			wait = 10

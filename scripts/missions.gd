@@ -69,7 +69,9 @@ const HARD_GOLD := 2
 ## finished but not collected, its diamonds are paid then), cannot be swapped, counts every real run
 ## (any throwable, any map) and asks for about LONG_RUNS of the player's average runs: a day's
 ## play. Pays LONG_DIAMONDS on COLLECT. Only once there are MIN_HISTORY runs.
-const LONG_RUNS := 8.0
+const LONG_RUNS := 14.0
+## ... and always at least LONG_OVER x any daily mission of the same kind shown that day
+const LONG_OVER := 1.5
 const LONG_DIAMONDS := 3
 const LONG_GAP := [1, 2]
 const LONG_TEMPLATES := [
@@ -189,7 +191,6 @@ func ensure_day(date: String, ctx: Dictionary) -> bool:
 	swaps_today = 0
 	all_paid = false
 	rng.seed = hash("%s/%d" % [date, salt])
-	_long_day(ctx)
 	list = []
 	var hard_slot := -1
 	if rng.randi_range(1, HARD_EVERY) == 1:
@@ -206,6 +207,8 @@ func ensure_day(date: String, ctx: Dictionary) -> bool:
 			made[i] = _make(SLOTS[i], ctx, used)
 	for i in SLOTS.size():
 		list.append(made[i])
+	# After the daily 3, so the DIAMOND mission can be sized above them
+	_long_day(ctx)
 	return true
 
 
@@ -450,6 +453,7 @@ func swap(i: int, ctx: Dictionary) -> bool:
 		return false
 	list[i] = m
 	swaps_today += 1
+	_long_above_dailies()
 	return true
 
 
@@ -565,6 +569,22 @@ func _long_day(ctx: Dictionary) -> void:
 	var t: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
 	long = {"tpl": t["id"], "target": long_target(t), "have": 0, "done": false, "paid": false}
 	long_last = String(t["id"])
+	_long_above_dailies()
+
+
+## The DIAMOND mission is worth more than gold, so it always asks clearly more than any daily
+## mission of the same kind that day (also after a SWAP brings a bigger one)
+func _long_above_dailies() -> void:
+	if long.is_empty() or bool(long["done"]):
+		return
+	var t := long_template(long)
+	var top := 0
+	for m in list:
+		if String(template(m).get("stat", "")) == String(t["stat"]):
+			top = maxi(top, int(m["target"]))
+	var need := int(ceil(top * LONG_OVER / float(t["step"]))) * int(t["step"])
+	if need > int(long["target"]):
+		long["target"] = need
 
 
 ## About LONG_RUNS of the player's average runs (a day's play)
