@@ -7,11 +7,9 @@ extends SceneTree
 ##   godot --path . --resolution 1080x2340 --script res://tests/capture_dia_candidates.gd -- --out=/tmp/dia [--dir=/path/to/pngs] [--price=150]
 
 const CANDIDATES := [
-	{"id": "stone_rune", "name": "Rune Stone"},
 	{"id": "obj_ninja_star", "name": "Ninja Star"},
-	{"id": "obj_comet", "name": "Comet"},
-	{"id": "obj_viking_shield", "name": "Viking Shield"},
-	{"id": "obj_dragon_scale", "name": "Dragon Scale"},
+	{"id": "obj_shield", "name": "Shield"},
+	{"id": "obj_seashell", "name": "Seashell"},
 ]
 const Art := preload("res://scripts/art.gd")
 
