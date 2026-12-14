@@ -229,7 +229,7 @@ func _init() -> void:
 		for m in nb.list:
 			_ok(not (String(m["tpl"]) in ["g_x5", "g_day_creatures", "m_creatures"]), "no x5/creature mission before seen")
 
-	# DIAMOND mission: a one-day 4th mission about every 3-4 days (only after 5 runs), ~10 runs of
+	# DIAMOND mission: a one-day 4th mission every day (only after 5 runs), ~10 runs of
 	# any play, gone at the daily reset (diamonds paid then if finished), paid once on COLLECT
 	var lm = Missions.new()
 	lm.salt = 9
@@ -265,7 +265,7 @@ func _init() -> void:
 	_ok(str(lm2.long) == str(lm.long), "DIAMOND mission saved and loaded")
 	_ok(lm.collect_long() == Missions.LONG_DIAMONDS and lm.collect_long() == 0, "DIAMOND reward paid once")
 	_ok(not lm.long.is_empty() and not lm.can_collect_long(), "collected card stays (ticked) for the day")
-	# Every 3-4 days, gone at the reset; finished-but-uncollected pays at the reset, unfinished pays nothing
+	# Every day a new one, gone at the reset; finished-but-uncollected pays at the reset, unfinished pays nothing
 	var starts := []
 	var paid_auto := 0
 	for d in 60:
@@ -278,7 +278,6 @@ func _init() -> void:
 			_ok(lm.auto_dia == 0, "unfinished DIAMOND mission pays nothing")
 		paid_auto += lm.auto_dia
 		lm.auto_dia = 0
-		_ok(not (had and not lm.long.is_empty()), "never two days in a row")
 		if not lm.long.is_empty():
 			starts.append(d)
 			# Every other one is finished and left uncollected
@@ -306,10 +305,7 @@ func _init() -> void:
 			big.swaps_today = 0
 			big.swap(2, bctx)
 	_ok(checked > 10, "same-kind daily and DIAMOND seen together %d times" % checked)
-	for k in range(1, starts.size()):
-		var g: int = starts[k] - starts[k - 1]
-		_ok(g == 3 or g == 4, "DIAMOND mission every 3-4 days: %d" % g)
-	_ok(starts.size() >= 14 and paid_auto > 0, "DIAMOND days in 60: %d" % starts.size())
+	_ok(starts.size() == 60 and paid_auto > 0, "a DIAMOND mission every day: %d of 60" % starts.size())
 
 	print("missions_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
