@@ -4,12 +4,12 @@ extends SceneTree
 ## small padlock), plus the first one again with enough diamonds.
 ## Pictures come from --dir (the user's PNGs, <id>.png, no import needed) or else from the art
 ## folder; a missing picture leaves the card empty. Never keeps the save it writes. Run:
-##   godot --path . --resolution 1080x2340 --script res://tests/capture_dia_candidates.gd -- --out=/tmp/dia [--dir=/path/to/pngs] [--price=150]
+##   godot --path . --resolution 1080x2340 --script res://tests/capture_dia_candidates.gd -- --out=/tmp/dia [--dir=/path/to/pngs] [--price=N, only for a candidate without its own]
 
 const CANDIDATES := [
-	{"id": "obj_ninja_star", "name": "Ninja Star"},
-	{"id": "obj_shield", "name": "Shield"},
-	{"id": "obj_seashell", "name": "Seashell"},
+	{"id": "obj_seashell", "name": "Seashell", "dia": 25},
+	{"id": "obj_ninja_star", "name": "Ninja Star", "dia": 50},
+	{"id": "obj_shield", "name": "Shield", "dia": 100},
 ]
 const Art := preload("res://scripts/art.gd")
 
@@ -54,7 +54,7 @@ func _tex(id: String) -> Texture2D:
 
 ## Puts a candidate on the menu card the way _change_throwable does, without its flight look
 func _show(c: Dictionary) -> void:
-	var t := {"id": c["id"], "price": 0, "dia": price, "name": c["name"], "rx": 22.0, "ry": 9.5,
+	var t := {"id": c["id"], "price": 0, "dia": int(c.get("dia", price)), "name": c["name"], "rx": 22.0, "ry": 9.5,
 		"color": Color("#8d929c"), "detail": Color("#c4c8cf"), "wobble": 0.1}
 	main.set("thr", t)
 	main.call("_refresh_lock")
@@ -87,8 +87,8 @@ func _process(_delta: float) -> bool:
 		else:
 			_save_shot("%d_%s" % [step / 2 + 1, c["id"]])
 	elif step == n * 2:
-		main.get("dia").count = price + 20
-		(main.get("dia_label") as Label).text = str(price + 20)
+		main.get("dia").count = 120
+		(main.get("dia_label") as Label).text = "120"
 		_show(CANDIDATES[0])
 	elif step == n * 2 + 1:
 		_save_shot("0_enough_diamonds")

@@ -31,10 +31,10 @@ static func all() -> Array:
 		{"id": "obj_vinyl", "price": 7000, "name": "Vinyl Record", "rx": 28.0, "ry": 4.5, "color": Color("#23232b"), "detail": Color("#e63946"), "wobble": 0.0},
 		{"id": "obj_crystal_shard", "price": 7000, "name": "Crystal Shard", "rx": 22.0, "ry": 8.0, "color": Color("#7ae7ff"), "detail": Color("#ffffff"), "wobble": 0.2},
 		{"id": "obj_golden_stone", "price": 10000, "name": "Golden Stone", "rx": 22.0, "ry": 9.5, "color": Color("#ffc94a"), "detail": Color("#fff3c4"), "wobble": 0.10},
-		# Diamond-only (proposed prices, not final): after all the gold ones
-		{"id": "obj_seashell", "price": 0, "dia": 100, "name": "Seashell", "rx": 23.0, "ry": 10.0, "color": Color("#e9c9a0"), "detail": Color("#c46a3a"), "wobble": 0.12},
-		{"id": "obj_ninja_star", "price": 0, "dia": 150, "name": "Ninja Star", "rx": 24.0, "ry": 8.0, "color": Color("#5a6478"), "detail": Color("#9aa6bb"), "wobble": 0.0},
-		{"id": "obj_shield", "price": 0, "dia": 200, "name": "Shield", "rx": 25.0, "ry": 9.5, "color": Color("#b9773c"), "detail": Color("#6d7280"), "wobble": 0.05},
+		# Diamond-only (prices set by the user 2026-12-14): after all the gold ones
+		{"id": "obj_seashell", "price": 0, "dia": 25, "name": "Seashell", "rx": 23.0, "ry": 10.0, "color": Color("#e9c9a0"), "detail": Color("#c46a3a"), "wobble": 0.12},
+		{"id": "obj_ninja_star", "price": 0, "dia": 50, "name": "Ninja Star", "rx": 24.0, "ry": 8.0, "color": Color("#5a6478"), "detail": Color("#9aa6bb"), "wobble": 0.0},
+		{"id": "obj_shield", "price": 0, "dia": 100, "name": "Shield", "rx": 25.0, "ry": 9.5, "color": Color("#b9773c"), "detail": Color("#6d7280"), "wobble": 0.05},
 	]
 
 
