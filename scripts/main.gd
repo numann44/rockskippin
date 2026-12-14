@@ -2505,12 +2505,20 @@ func _mission_ctx() -> Dictionary:
 
 
 func _refresh_missions_day() -> void:
-	if missions.ensure_day(_today(), _mission_ctx()):
-		# Rewards the player left uncollected yesterday are paid now
-		if missions.auto_granted > 0:
-			gold += missions.auto_granted
-			missions.auto_granted = 0
-			_count_gold(0.8)
+	var changed: bool = missions.ensure_day(_today(), _mission_ctx())
+	# Rewards the player left uncollected yesterday are paid now (also when the new day began at a
+	# run's start), and a finished DIAMOND mission's diamonds
+	if missions.auto_dia > 0:
+		dia.add(missions.auto_dia)
+		missions.auto_dia = 0
+		_count_dia()
+		changed = true
+	if missions.auto_granted > 0:
+		gold += missions.auto_granted
+		missions.auto_granted = 0
+		_count_gold(0.8)
+		changed = true
+	if changed:
 		_save()
 	_refresh_menu_marks()
 
@@ -2672,9 +2680,22 @@ func _mission_lines(lines: Array) -> Array:
 	return [{"label": "GOAL" + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
 
 
-## COLLECT on a finished mission (i >= 0) or on the all-3 bonus (i = -1): the gold flies from the
+## COLLECT on a finished mission (i >= 0), the all-3 bonus (i = -1) or the DIAMOND mission (i = -2,
+## its diamonds fly to the diamond counter). For the others the gold flies from the
 ## button into the counter, which counts up; a rank reached on this tap pays its gold with it
 func _collect_mission(i: int, button: Control) -> void:
+	if i == -2:
+		# The DIAMOND mission: its diamonds fly to the diamond counter
+		var dn2: int = missions.collect_long()
+		if dn2 <= 0:
+			return
+		dia.add(dn2)
+		_fly_diamonds(dn2, button.get_global_rect().get_center())
+		_save()
+		_play("perfect", 1.5, -4.0)
+		missions_root.refresh()
+		_refresh_menu_marks()
+		return
 	var g := 0
 	var rank_up := 0
 	if i < 0:
@@ -4293,7 +4314,8 @@ func _throw() -> void:
 	progress.start_run(String(theme_cfg["id"]))
 	# Missions count real runs only (test runs leave them alone)
 	if _learning():
-		missions.ensure_day(_today(), _mission_ctx())
+		# A new day may begin here: leftovers of yesterday are paid like on the menu
+		_refresh_missions_day()
 		missions.start_run(String(theme_cfg["id"]), String(thr["id"]))
 	else:
 		missions.run_map = ""

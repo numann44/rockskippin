@@ -34,7 +34,6 @@ const CARD_Y0 := 470.0
 const CARD_GAP := 34.0
 ## Rank badge size on screen (the art's disc is about 60% of its canvas; the rest is decoration)
 const BADGE := 230.0
-const SLOT_CAPTION := {"general": "DAILY", "throwable": "STONE", "map": "WORLD"}
 
 ## main.gd, for its helpers, the gold and the missions data
 var main: Node
@@ -49,6 +48,9 @@ var _swaps: Array = []
 var _collects: Array = []
 var _bonus_collect: Control
 var _bonus: Label
+## The DIAMOND mission's card (below the daily 3, only while there is one) and its COLLECT
+var _long_card: Control
+var _long_collect: Control
 var _refresh_l: Label
 var _back: Control
 ## A touch went down while this screen was up (see _input)
@@ -110,6 +112,12 @@ func build() -> void:
 		_swaps.append(null)
 		_collects.append(null)
 
+	_long_card = Control.new()
+	_long_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_long_card.position = Vector2((1080.0 - CARD_W) / 2.0, CARD_Y0 + Missions.SLOTS.size() * (CARD_H + CARD_GAP))
+	_long_card.size = Vector2(CARD_W, CARD_H)
+	_box.add_child(_long_card)
+
 	_bonus = main._label(44, Color.WHITE)
 	main._anchor(_bonus, Vector4(0, 0, 1, 0), Vector4(0, 1450, 0, 1520))
 	_box.add_child(_bonus)
@@ -154,6 +162,11 @@ func refresh() -> void:
 	_rank_badge.queue_redraw()
 	for i in _cards.size():
 		_fill_card(i)
+	_fill_long()
+	# The clock line goes under the DIAMOND card while there is one
+	var clock_y := 1525.0 if ms.long.is_empty() else _long_card.position.y + CARD_H + 40.0
+	_refresh_l.offset_top = clock_y
+	_refresh_l.offset_bottom = clock_y + 55.0
 	_bonus.visible = Missions.ALL_DONE_BONUS > 0
 	_bonus.text = "ALL 3 DONE  +%d" % Missions.ALL_DONE_BONUS
 	_bonus.add_theme_color_override("font_color", GOLD if ms.all_done() else Color.WHITE)
@@ -188,7 +201,6 @@ func _fill_card(i: int) -> void:
 	if i >= ms.list.size():
 		return
 	var m: Dictionary = ms.list[i]
-	var t := Missions.template(m)
 	var done := bool(m["done"])
 	# A HARD mission (double gold) has its own coral card; finished ones turn green as before
 	var card_tex := Art.tex("missions_card_hard") if bool(m.get("hard", false)) else null
@@ -208,23 +220,16 @@ func _fill_card(i: int) -> void:
 	var icon_r := Rect2(34, 50, 190, 190)
 	holder.add_child(_icon(m, icon_r))
 
-	var cap: Label = main._label(30, Color(PANEL_TEXT, 0.65), false)
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	cap.text = SLOT_CAPTION.get(String(t.get("slot", "")), "")
-	if bool(m.get("hard", false)):
-		# HARD missions (double gold): the coral card and the caption say so
-		cap.text = "HARD  " + cap.text
-		cap.add_theme_color_override("font_color", Color("#e76f51"))
-	cap.position = Vector2(250, 26)
-	cap.size = Vector2(440, 40)
-	holder.add_child(cap)
+	# No caption words on the cards (user: "DAILY", "HARD STONE", "WORLD" read badly): the icon
+	# says what the mission is about, a HARD one has its coral card and double gold
 	var txt: Label = main._label(46, PANEL_TEXT, false)
 	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	txt.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	txt.text = Missions.text(m)
-	txt.position = Vector2(250, 66)
-	txt.size = Vector2(500, 130)
+	# Centred in the space above the bar (no caption line any more)
+	txt.position = Vector2(250, 34)
+	txt.size = Vector2(500, 160)
 	holder.add_child(txt)
 	_shrink_lines(txt, 500.0, 2)
 
@@ -321,6 +326,87 @@ func _fill_card(i: int) -> void:
 		pl.position.x = 26
 	sw.add_child(pl)
 	_swaps[i] = sw
+
+
+## The DIAMOND mission: a bigger one-day mission (about 8 runs, any throwable or map) that comes
+## every 3-4 days and pays diamonds. Same card, bar and COLLECT art as the daily ones, the diamond
+## in the icon frame; no SWAP.
+func _fill_long() -> void:
+	for c in _long_card.get_children():
+		_long_card.remove_child(c)
+		c.queue_free()
+	_long_collect = null
+	var ms = main.missions
+	_long_card.visible = not ms.long.is_empty()
+	if ms.long.is_empty():
+		return
+	var m: Dictionary = ms.long
+	var done := bool(m["done"])
+	var tex := Art.tex("missions_card_done") if done else Art.tex("missions_card")
+	if tex:
+		_long_card.add_child(_card_rect(tex, _long_card.size))
+	else:
+		_long_card.add_child(_panel(Rect2(Vector2.ZERO, _long_card.size), Color(CREAM, 0.96), INK, 7, 44))
+	# Icon: the diamond on the throwable plate, in the icon frame
+	var icon := Control.new()
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.position = Vector2(34, 50)
+	icon.size = Vector2(190, 190)
+	_long_card.add_child(icon)
+	var plate := Art.tex("missions_icon_plate")
+	if plate:
+		icon.add_child(_tex_rect(plate, Rect2(Vector2.ZERO, icon.size)))
+	var gem: Control = main._diamond_icon(120)
+	gem.position = (icon.size - gem.size) / 2.0
+	icon.add_child(gem)
+	_icon_frame(icon, icon.size)
+
+	var txt: Label = main._label(46, PANEL_TEXT, false)
+	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.text = Missions.long_text(m)
+	txt.position = Vector2(250, 34)
+	txt.size = Vector2(500, 160)
+	_long_card.add_child(txt)
+	_shrink_lines(txt, 500.0, 2)
+
+	var frac := 1.0 if done else clampf(float(m["have"]) / maxf(1.0, float(m["target"])), 0.0, 1.0)
+	var bar := Rect2(250, 208, 320, 40)
+	var back_tex := Art.tex("missions_bar_back")
+	var fill_tex := Art.tex("missions_bar_fill_green" if done else "missions_bar_fill_gold")
+	if back_tex and fill_tex:
+		_long_card.add_child(_bar_piece(back_tex, bar.position, bar.size.x))
+		if frac > 0.0:
+			_long_card.add_child(_bar_piece(fill_tex, bar.position, maxf(52.0, bar.size.x * frac)))
+	var prog: Label = main._label(34, PANEL_TEXT, false)
+	prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	prog.text = Missions.progress_text(m)
+	prog.position = Vector2(584, 204)
+	prog.size = Vector2(330, 48)
+	prog.visible = not done
+	_long_card.add_child(prog)
+	_shrink_to_fit(prog, 330.0)
+
+	# Reward: the diamond and +3, top right
+	var d: Control = main._diamond_icon(64)
+	d.position = Vector2(764, 34)
+	_long_card.add_child(d)
+	var g: Label = main._label(48, Color("#3a8fb7"), false)
+	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	g.text = "+%d" % Missions.LONG_DIAMONDS
+	g.position = Vector2(834, 28)
+	g.size = Vector2(92, 76)
+	_long_card.add_child(g)
+	if ms.can_collect_long():
+		var cb := _pill_button("COLLECT", Vector2(170, 104), "missions_button_collect")
+		cb.position = Vector2(752, 146)
+		_long_card.add_child(cb)
+		_long_collect = cb
+	elif done:
+		var check := Art.tex("missions_check")
+		if check:
+			_long_card.add_child(_tex_rect(check, Rect2(808, 134, 114, 114)))
 
 
 ## The card art drawn as a nine-patch from a smaller copy, so its rim stays thin (about 19 px at
@@ -532,6 +618,10 @@ func _input(event: InputEvent) -> void:
 			main._press(_collects[i])
 			main._collect_mission(i, _collects[i])
 			return
+	if _hit(_long_collect, pos):
+		main._press(_long_collect)
+		main._collect_mission(-2, _long_collect)
+		return
 	if _hit(_bonus_collect, pos):
 		main._press(_bonus_collect)
 		main._collect_mission(-1, _bonus_collect)
