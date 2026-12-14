@@ -2,8 +2,8 @@ extends Control
 ## Top-up window: UNLOCK pressed on a stone or map without enough gold. Shows the missing gold
 ## and one button that covers it with diamonds (Shop.topup_cost); with too few diamonds the
 ## button becomes SHOP instead. Close X. Items keep their single gold price everywhere else.
-## Art: pack 39 (topup_panel, topup_button_shop), the shop's shop_button_dia and ui_button_close;
-## plain boxes stand in for any that are missing.
+## Art: pack 39 v2 (topup_panel with the baked title and coin, topup_button_topup with TOP UP
+## baked, topup_button_shop) and ui_button_close; plain boxes stand in for any that are missing.
 
 signal closed
 
@@ -11,11 +11,15 @@ const Shop := preload("res://scripts/shop.gd")
 const Art := preload("res://scripts/art.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
 const INK := Color("#2b2235")
-## Pack 39 layout: the panel art (800x620) is shown at PANEL; the rest is inside it
-const PANEL := Vector2(780, 604)
-const SLOT := Rect2(73, 174, 629, 195)
-const BTN := Rect2(154, 388, 485, 175)
-const CLOSE := Rect2(646, 21, 130, 130)
+## Pack 39 v2 layout, measured on topup_preview_pay/_shop.png: the panel art at its own size,
+## NUM = the slot's free part right of the baked coin, PAY_NUM = the free right part of TOP UP
+const PANEL := Vector2(800, 760)
+const SLOT := Rect2(80, 313, 640, 185)
+const NUM := Rect2(280, 313, 390, 185)
+const BTN := Rect2(120, 529, 560, 180)
+const PAY_NUM := Rect2(292, 0, 240, 164)
+const CLOSE := Rect2(647, 40, 143, 143)
+const NUM_FONT := 120
 
 var main: Node
 var card: Control
@@ -60,16 +64,17 @@ func build() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = SLOT.position + Vector2(0, -4)
-	row.size = SLOT.size
+	row.position = (NUM if panel_tex else SLOT).position + Vector2(0, -4)
+	row.size = (NUM if panel_tex else SLOT).size
 	card.add_child(row)
-	var coin: Control = main._coin_icon(120)
-	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(coin)
-	missing_l = main._label(112, INK, false)
+	if not panel_tex:
+		var coin: Control = main._coin_icon(120)
+		coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(coin)
+	missing_l = main._label(NUM_FONT, INK, false)
 	row.add_child(missing_l)
 	# Pay with diamonds (the shop's teal button) or, short of diamonds, the SHOP button
-	var pay_tex := Art.tex("shop_button_dia")
+	var pay_tex := Art.tex("topup_button_topup")
 	if pay_tex:
 		var pt: TextureRect = main._image(pay_tex)
 		pt.stretch_mode = TextureRect.STRETCH_SCALE
@@ -84,13 +89,13 @@ func build() -> void:
 	prow.alignment = BoxContainer.ALIGNMENT_CENTER
 	prow.add_theme_constant_override("separation", 18)
 	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prow.position = Vector2(0, -10)
-	prow.size = BTN.size
+	prow.position = PAY_NUM.position if pay_tex else Vector2(0, -10)
+	prow.size = PAY_NUM.size if pay_tex else BTN.size
 	btn_pay.add_child(prow)
-	pay_icon = main._diamond_icon(112)
+	pay_icon = main._diamond_icon(100)
 	pay_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prow.add_child(pay_icon)
-	pay_l = main._label(92, Color.WHITE)
+	pay_l = main._label(94, Color.WHITE)
 	prow.add_child(pay_l)
 	var shop_tex := Art.tex("topup_button_shop")
 	if shop_tex:
@@ -122,7 +127,8 @@ func open(missing: int, on_paid: Callable, over: Control = null) -> void:
 	_missing = missing
 	_cost = Shop.topup_cost(missing)
 	_on_paid = on_paid
-	missing_l.text = ShopScreen._num(missing)
+	missing_l.text = "+" + ShopScreen._num(missing)
+	_fit_number()
 	pay_l.text = str(_cost)
 	var can: bool = main.dia.can_spend(_cost)
 	btn_pay.visible = can
@@ -134,6 +140,15 @@ func open(missing: int, on_paid: Callable, over: Control = null) -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 1.0, 0.2)
 	tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Shrinks the missing-gold number so long amounts (+10,000) stay clear of the baked coin
+func _fit_number() -> void:
+	var font := missing_l.get_theme_font("font")
+	var size := NUM_FONT
+	while size > 64 and font.get_string_size(missing_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > NUM.size.x - 30:
+		size -= 4
+	missing_l.add_theme_font_size_override("font_size", size)
 
 
 ## Centres the window on `over` (the menu's stone card) so the card behind is fully covered
