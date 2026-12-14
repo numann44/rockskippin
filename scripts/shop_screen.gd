@@ -27,6 +27,7 @@ const GREY := Color("#9a9a9a")
 const X0 := 60.0
 const TILE_W := 300.0
 const TILE_GAP := 30.0
+const HEADER_DROP := 110.0
 
 var main: Node
 var _box: Control
@@ -58,7 +59,9 @@ func build() -> void:
 	add_child(shade)
 	_box = Control.new()
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
+	# Everything sits HEADER_DROP lower than the 1080x1700 box's top so the SHOP title stays clear of
+	# the diamond + gold counter row on 16:9 phones (as on the album)
+	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850 + HEADER_DROP, 540, 850 + HEADER_DROP))
 	add_child(_box)
 	var title: Label = main._label(84, Color.WHITE)
 	title.text = "SHOP"
@@ -129,7 +132,7 @@ func build() -> void:
 	# --- RESTORE (iOS needs it; harmless on Android)
 	_restore = main._label(36, Color(1, 1, 1, 0.8))
 	_restore.text = "RESTORE PURCHASES"
-	main._anchor(_restore, Vector4(0.5, 0, 0.5, 0), Vector4(-260, 1530, 260, 1600))
+	main._anchor(_restore, Vector4(0.5, 0, 0.5, 0), Vector4(-260, 1510, 260, 1570))
 	_box.add_child(_restore)
 
 	var has_back := Art.tex("ui_button_back") != null

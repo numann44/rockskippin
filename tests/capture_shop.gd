@@ -91,7 +91,7 @@ func _process(_delta: float) -> bool:
 		340:
 			_snap("3_free_used_up")
 		370:
-			_tap(_btn("dia_220"))
+			_tap(_btn("dia_200"))
 		450:
 			_snap("4_pack_bought")
 		480:

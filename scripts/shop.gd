@@ -11,16 +11,17 @@ const SECTION := "shop"
 ## Lifetime NO ADS (non-consumable): no more interstitials after game over. Rewarded ads stay
 ## (always the player's own choice: revive, x2 gold, free diamonds), as in most games that sell
 ## a "no ads".
-const NO_ADS := {"id": "no_ads", "usd": 3.99, "try": 199.99}
+## (Turkey price set by hand below the auto tier: the ad revenue lost there is tiny)
+const NO_ADS := {"id": "no_ads", "usd": 4.99, "try": 199.99}
 
-## Diamond packs (consumable). Bonus over the smallest pack grows with size; the shop shows the
-## pack's diamonds and its store price only.
+## Diamond packs (consumable): round amounts, 30 / 35 / 40 / 45 / 50 diamonds per dollar (each step
+## about +15%). The shop shows the pack's diamonds and its store price only.
 const PACKS := [
 	{"id": "dia_30", "dia": 30, "usd": 0.99, "try": 49.99},
-	{"id": "dia_80", "dia": 80, "usd": 1.99, "try": 99.99},
-	{"id": "dia_220", "dia": 220, "usd": 4.99, "try": 249.99},
-	{"id": "dia_500", "dia": 500, "usd": 9.99, "try": 499.99},
-	{"id": "dia_1100", "dia": 1100, "usd": 19.99, "try": 999.99},
+	{"id": "dia_70", "dia": 70, "usd": 1.99, "try": 99.99},
+	{"id": "dia_200", "dia": 200, "usd": 4.99, "try": 249.99},
+	{"id": "dia_450", "dia": 450, "usd": 9.99, "try": 499.99},
+	{"id": "dia_1000", "dia": 1000, "usd": 19.99, "try": 999.99},
 ]
 
 ## Free diamonds: one rewarded ad pays AD_DIA, AD_PER_DAY times a day (resets at local midnight,
@@ -28,11 +29,12 @@ const PACKS := [
 const AD_DIA := 1
 const AD_PER_DAY := 3
 
-## Gold bundles bought with diamonds (fixed amounts, nothing random)
+## Gold bundles bought with diamonds (fixed amounts, nothing random): 40 / 45 / 50 gold per
+## diamond; the $4.99 pack (200) buys the big one, 10,000 gold = the Golden stone
 const GOLD_BUNDLES := [
-	{"id": "gold_s", "dia": 25, "gold": 1000},
+	{"id": "gold_s", "dia": 20, "gold": 800},
 	{"id": "gold_m", "dia": 100, "gold": 4500},
-	{"id": "gold_l", "dia": 250, "gold": 12000},
+	{"id": "gold_l", "dia": 200, "gold": 10000},
 ]
 
 # ------------------------------------------------------------------ state (saved)
