@@ -21,9 +21,8 @@ const REVIVE_WAIT := 5.0
 ## Every RANK_EVERY-th rank pays RANK diamonds (with the rank's gold)
 const RANK_EVERY := 5
 const RANK := 2
-## A throwable reaching MASTER, a map's album completed, a legendary creature found
+## A throwable reaching MASTER, a legendary creature found (album rewards: album.gd)
 const MASTER := 5
-const ALBUM_MAP := 5
 const LEGENDARY := 2
 ## Daily login: a 7-day cycle that repeats; a missed day never resets it, the next open just takes
 ## the next day of the cycle. Each day pays gold or diamonds.

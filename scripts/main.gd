@@ -2934,19 +2934,24 @@ func _collect_mission(i: int, button: Control) -> void:
 	_refresh_menu_marks()
 
 
-## A completed album's gold, collected on its album page: coins fly from the button to the counter
-func _collect_album_set(map_id: String, button: Control) -> void:
-	var g: int = album.collect_set(map_id)
-	if g <= 0:
+## An album reward (a rarity's, or the whole map's when tier is ""), collected on its album page:
+## coins and diamonds fly from the button to the counters
+func _collect_album_tier(map_id: String, tier: String, button: Control) -> void:
+	var r: Dictionary = album.collect_map(map_id) if tier == "" else album.collect_tier(map_id, tier)
+	var g := int(r["gold"])
+	var dn := int(r["diamonds"])
+	if g <= 0 and dn <= 0:
 		return
 	gold += g
-	# A completed map album also brings diamonds
-	dia.add(Diamonds.ALBUM_MAP)
-	_fly_diamonds(Diamonds.ALBUM_MAP, button.get_global_rect().get_center())
+	var at := button.get_global_rect().get_center()
+	if dn > 0:
+		dia.add(dn)
+		_fly_diamonds(dn, at)
 	_save()
 	_play("perfect", 1.5, -4.0)
-	_fly_coins(g, 0.5, button.get_global_rect().get_center())
-	get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	if g > 0:
+		_fly_coins(g, 0.5, at)
+		get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
 	album_root.refill_keep_scroll()
 	_refresh_menu_marks()
 
