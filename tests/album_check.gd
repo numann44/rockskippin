@@ -7,7 +7,7 @@ extends SceneTree
 ##   spaced at least SLOT_GAP obstacles apart, at most one Rare/Epic/Legendary, never a long wait;
 ## - picking draws only from the album's own random stream, never from the global one the game's
 ##   rhythm events use;
-## - found / SEEN bookkeeping; a complete set's 2000 gold waits to be collected, once.
+## - found / SEEN bookkeeping; each rarity's reward waits to be collected, once.
 ## Presentation only, end to end: run tests/feel_timing_check.gd twice, with and without --no-album,
 ## and diff the outputs: hop times, distances, speeds and scores must match (only the drawn arc
 ## height may differ, as it already does between maps, because the arc clears the creature's art).
@@ -163,7 +163,13 @@ func _initialize() -> void:
 	_check(int(b.seen[first["id"]]) == 2 and int(b.first[first["id"]]) == 42, "SEEN count and first score")
 	var lines := b.reward_lines()
 	_check(lines.size() == 1 and Gold.total(lines) == Album.GOLD[first["tier"]], "gold line for one find")
-	_check(not b.can_collect_set("lake_morning") and b.collect_set("lake_morning") == 0, "no set gold before the set is complete")
+	_check(not b.can_collect_tier("lake_morning", "common") and int(b.collect_tier("lake_morning", "common")["gold"]) == 0, "no rarity gold before the rarity is complete")
+	for e in Album.of_map("lake_morning", "", "common"):
+		b.passed(String(e["id"]), 10)
+	_check(b.can_collect_tier("lake_morning", "common") and not b.can_collect_tier("lake_morning", "rare") and b.set_waiting(), "Common reward waits once all Commons are found")
+	var rc: Dictionary = b.collect_tier("lake_morning", "common")
+	_check(int(rc["gold"]) == Album.TIER_GOLD["common"] and not bool(rc["map_done"]), "Common reward paid, map not done")
+	_check(int(b.collect_tier("lake_morning", "common")["gold"]) == 0 and not b.set_waiting(), "Common reward only once")
 	for e in Album.of_map("lake_morning"):
 		b.passed(String(e["id"]), 10)
 	_check(b.sets_done.has("lake_morning"), "set complete")
@@ -171,14 +177,27 @@ func _initialize() -> void:
 	for e in Album.of_map("lake_morning"):
 		expect += int(Album.GOLD[e["tier"]])
 	_check(Gold.total(b.reward_lines()) == expect, "finds pay %d at game over, the set itself nothing (got %d)" % [expect, Gold.total(b.reward_lines())])
-	_check(b.set_waiting() and b.can_collect_set("lake_morning"), "set gold waits to be collected")
-	_check(b.collect_set("lake_morning") == Album.SET_GOLD and Album.SET_GOLD == 2000, "set gold 2000 on collect")
-	_check(b.collect_set("lake_morning") == 0 and not b.set_waiting(), "set gold only once")
+	var paid := 0
+	var done_at := ""
+	for t in ["rare", "epic", "legendary"]:
+		var r: Dictionary = b.collect_tier("lake_morning", t)
+		paid += int(r["gold"])
+		if bool(r["map_done"]):
+			done_at = t
+	_check(paid == int(Album.TIER_GOLD["rare"]) + int(Album.TIER_GOLD["epic"]) + int(Album.TIER_GOLD["legendary"]), "rarity rewards paid (%d)" % paid)
+	_check(done_at == "legendary" and b.sets_paid.has("lake_morning"), "the last reward completes the map (diamonds)")
+	_check(not b.set_waiting(), "nothing waits after all collected")
+	var o2 := Album.new()
+	o2.sets_done["swamp"] = true
+	o2.sets_paid["swamp"] = true
+	for e in Album.of_map("swamp"):
+		o2.seen[String(e["id"])] = 1
+	_check(not o2.can_collect_tier("swamp", "common"), "a map paid the old way pays no rarity gold again")
 	var cf := ConfigFile.new()
 	b.save_to(cf)
 	var b2 := Album.new()
 	b2.load_from(cf)
-	_check(not b2.can_collect_set("lake_morning") and b2.sets_done.has("lake_morning"), "collected set saved")
+	_check(not b2.can_collect_tier("lake_morning", "rare") and b2.tier_paid("lake_morning", "common") and b2.sets_done.has("lake_morning"), "collected rewards saved")
 
 	print("album check: ", "OK" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails > 0 else 0)
