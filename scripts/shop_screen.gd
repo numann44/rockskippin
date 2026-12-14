@@ -48,9 +48,26 @@ const GOLD_AMOUNT_Y := 162.0
 const FREE_PLUS := Vector2(216, 93)
 const FREE_DOTS := Vector2(145, 174)
 const RESTORE_Y := 1715.0
+## The board starts this far under the counter row's top (counter is 90 tall at 56 + top_pad)
+const BOARD_UNDER_COUNTER := 120.0
+## Space kept under the board
+const BOTTOM_MARGIN := 70.0
+## Extra height on tall phones (beyond the preview's board) is given to the board, at most this
+## much; each row moves down by its share of it, so the gaps between rows open evenly. On very tall
+## phones what is left is split above/below the board
+const MAX_EXTRA := 220.0
+## Of the height left after that, this share goes above the board (the rest stays under it)
+const LEFTOVER_ABOVE := 0.3
+## NO ADS, diamond row 1, diamond row 2, gold row, RESTORE
+const ROW_SPREAD := [0.14, 0.34, 0.54, 0.74, 0.94]
+## Board art nine-patch margins (its top tab + ripples and bottom ripples stay as drawn)
+const BOARD_MARGINS := Vector4(70, 210, 70, 140)
 
 var main: Node
 var _box: Control
+var _board: Control
+## Parts that _layout() moves: [node, base y from the preview, share of the extra height]
+var _placed: Array = []
 var _back: Control
 var _no_ads_card: Control
 var _no_ads_btn: Control
@@ -77,21 +94,26 @@ func build() -> void:
 	shade.color = Color(0.1, 0.07, 0.15, 0.7)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
-	# One 1080x1920 box centred on the screen: every position below is the one in shop_preview.png
+	# Every position below is first the one in shop_preview.png (1080x1920); _layout() then moves
+	# the board up under the diamond + gold counter and, on taller phones, opens the gaps between
+	# the rows and lets the board grow (see ROW_SPREAD)
 	_box = Control.new()
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -960, 540, 960))
+	main._anchor(_box, Vector4(0.5, 0, 0.5, 0), Vector4(-540, 0, 540, 1920))
 	add_child(_box)
-	_box.add_child(_art("shop_board", BOARD, Color("#3e9a93"), 60))
+	_board = _board_art()
+	_box.add_child(_board)
 	var title: Label = main._label(112, CREAM)
 	title.text = "SHOP"
 	title.position = Vector2(0, TITLE_Y - 70)
 	title.size = Vector2(1080, 140)
 	_box.add_child(title)
+	_place(title, 0.0)
 
 	# --- NO ADS (the card has the mark and the words; the owned look has the tick)
 	_no_ads_card = _art("shop_card_no_ads", NO_ADS_CARD, BOX, 40)
 	_box.add_child(_no_ads_card)
+	_place(_no_ads_card, ROW_SPREAD[0])
 	if Art.tex("shop_card_no_ads") == null:
 		var nl: Label = main._label(76, PANEL_TEXT, false)
 		nl.text = "NO ADS"
@@ -100,9 +122,11 @@ func build() -> void:
 		_no_ads_card.add_child(nl)
 	_no_ads_owned = _art("shop_card_no_ads_owned", NO_ADS_CARD, Color("#d9f2df"), 40)
 	_box.add_child(_no_ads_owned)
+	_place(_no_ads_owned, ROW_SPREAD[0])
 	_no_ads_btn = _price_button(Store.price_text(Shop.NO_ADS), NO_ADS_BTN.size, "shop_button_price", GREEN)
 	_no_ads_btn.position = NO_ADS_BTN.position
 	_box.add_child(_no_ads_btn)
+	_place(_no_ads_btn, ROW_SPREAD[0])
 	_buttons[Shop.NO_ADS["id"]] = _no_ads_btn
 
 	# --- DIAMONDS: FREE card + 5 packs (3 x 2)
@@ -114,10 +138,12 @@ func build() -> void:
 		if p.has("free"):
 			var ft := _art("shop_card_free", r, Color("#cdeedc"), 36)
 			_box.add_child(ft)
+			_place(ft, ROW_SPREAD[1])
 			_build_free(ft)
 			continue
 		var tile := _art("shop_card_pack", r, BOX, 36)
 		_box.add_child(tile)
+		_place(tile, ROW_SPREAD[1 + i / 3])
 		tile.add_child(_pile("shop_dia_%d" % i, PILE_Y, i, true))
 		tile.add_child(_amount(int(p["dia"]), AMOUNT_Y))
 		var b := _price_button(Store.price_text(p), TILE_BTN.size, "shop_button_price", GREEN)
@@ -131,6 +157,7 @@ func build() -> void:
 		var r := Rect2(TILE_X0 + i * TILE_STEP_X, ROW_Y[2], TILE.x, GOLD_TILE_H)
 		var tile := _art("shop_card_gold", r, BOX, 36)
 		_box.add_child(tile)
+		_place(tile, ROW_SPREAD[3])
 		tile.add_child(_pile("shop_gold_%d" % (i + 1), GOLD_PILE_Y, i, false))
 		tile.add_child(_amount(int(g["gold"]), GOLD_AMOUNT_Y))
 		var b := _dia_button(int(g["dia"]), GOLD_BTN.size)
@@ -144,6 +171,9 @@ func build() -> void:
 	_restore.position = Vector2(290, RESTORE_Y - 35)
 	_restore.size = Vector2(500, 70)
 	_box.add_child(_restore)
+	_place(_restore, ROW_SPREAD[4])
+	get_viewport().size_changed.connect(_layout)
+	_layout()
 
 	var has_back := Art.tex("ui_button_back") != null
 	_back = main._button("ui_button_back" if has_back else "ui_button_next", "<", 120)
@@ -152,6 +182,47 @@ func build() -> void:
 	var pad: float = main.top_pad()
 	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40 + pad, 150, 160 + pad))
 	add_child(_back)
+
+
+func _place(node: Control, share: float) -> void:
+	_placed.append([node, node.position.y, share])
+
+
+func _board_art() -> Control:
+	var tex := Art.tex("shop_board")
+	if tex == null:
+		return _panel(BOARD, Color("#3e9a93"), 60)
+	var n := NinePatchRect.new()
+	n.texture = tex
+	n.patch_margin_left = int(BOARD_MARGINS.x)
+	n.patch_margin_top = int(BOARD_MARGINS.y)
+	n.patch_margin_right = int(BOARD_MARGINS.z)
+	n.patch_margin_bottom = int(BOARD_MARGINS.w)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.position = BOARD.position
+	n.size = BOARD.size
+	return n
+
+
+## Board right under the counter row; on taller screens the board grows (up to MAX_EXTRA) and the
+## rows spread out inside it. On short screens it keeps the preview's size and stays on screen.
+func _layout() -> void:
+	if _board == null:
+		return
+	var h := get_viewport_rect().size.y
+	var top: float = 56.0 + main.top_pad() + BOARD_UNDER_COUNTER
+	var extra := h - BOTTOM_MARGIN - top - BOARD.size.y
+	if extra < 0.0:
+		top = maxf(h - BOTTOM_MARGIN - BOARD.size.y, 150.0)
+		extra = 0.0
+	if extra > MAX_EXTRA:
+		top += (extra - MAX_EXTRA) * LEFTOVER_ABOVE
+		extra = MAX_EXTRA
+	var dy := top - BOARD.position.y
+	_board.position.y = top
+	_board.size.y = BOARD.size.y + extra
+	for p in _placed:
+		(p[0] as Control).position.y = float(p[1]) + dy + float(p[2]) * extra
 
 
 ## The FREE card: its art has the diamond; "+1", today's 3 dots and the ad button go on top
@@ -194,6 +265,7 @@ func _build_free(tile: Control) -> void:
 
 
 func open() -> void:
+	_layout()
 	_armed = false
 	_busy = false
 	_confirm_id = ""
