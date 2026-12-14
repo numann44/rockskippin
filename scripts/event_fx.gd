@@ -11,8 +11,12 @@ extends Control
 ## looks 5..7 = wind from look 1 with calmer RUSH options (user rejected the stone echoes):
 ##   5 = slight camera zoom + one short soft warm trail, 6 = warm rim on the stone itself + zoom,
 ##   7 = gentle dark-warm vignette at the screen edges (beats on each RUSH landing) + zoom
+## look 8 = FINAL pick (user 2026-12-14): wind from look 1, RUSH = warm stone (6) + dark warm edges (7)
+## Art (pack 36, optional, code shapes until it arrives): fx_wind_wisp_1..3 (white, tinted here) and
+## fx_wind_bit_<map>_1..2 (two small native bits per map)
 ## All shapes are code-drawn placeholders until the user's art arrives.
 
+const Art := preload("res://scripts/art.gd")
 const RUSH_COLOR := Color("#ff9f1c")
 
 var look := 1
@@ -38,6 +42,9 @@ var _wisps: Array[Vector4] = []   # x (0..1.4), y (0..1 in band), length, phase
 var _bits: Array[Vector4] = []    # x, y, spin, size
 var _ripples: Array[Vector3] = [] # x, offset below surface, length
 var _edge: GradientTexture2D
+var _wisp_tex: Array[Texture2D] = []
+var _bit_tex: Array[Texture2D] = []
+var _bit_map := ""
 
 
 func _ready() -> void:
@@ -50,6 +57,10 @@ func _ready() -> void:
 		_bits.append(Vector4(rng.randf() * 1.4, rng.randf(), rng.randf_range(-1.0, 1.0), rng.randf_range(0.7, 1.3)))
 	for i in 10:
 		_ripples.append(Vector3(rng.randf() * 1.4, rng.randf_range(14.0, 160.0), rng.randf_range(70.0, 140.0)))
+	for i in 3:
+		var t: Texture2D = Art.tex("fx_wind_wisp_%d" % (i + 1))
+		if t:
+			_wisp_tex.append(t)
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))
@@ -94,7 +105,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if gust_k > 0.01:
 		match look:
-			1, 4, 5, 6, 7:
+			1, 4, 5, 6, 7, 8:
 				_draw_wisps(Rect2(0, surface_y - 430.0, size.x, 360.0), 1.0)
 				_draw_bits(7, Rect2(0, surface_y - 400.0, size.x, 330.0))
 			2:
@@ -108,13 +119,27 @@ func _draw() -> void:
 				_draw_side_glow(0.10 + 0.08 * rush_k + 0.26 * _beat, 0.13 + 0.05 * _beat)
 			3:
 				_draw_frame_flash(0.45 * _beat)
-			7:
+			7, 8:
 				_draw_vignette(0.30 * rush_k + 0.12 * _beat)
 
 
 ## Thin curved wisps with fading ends, drifting the way the wind blows
 func _draw_wisps(band: Rect2, alpha_mul: float) -> void:
 	var c := Color.WHITE.lerp(wind_tint, 0.25)
+	if not _wisp_tex.is_empty():
+		for i in _wisps.size():
+			var w := _wisps[i]
+			var t: Texture2D = _wisp_tex[i % _wisp_tex.size()]
+			var len_px := w.z * size.x
+			var hh := len_px * float(t.get_height()) / float(t.get_width())
+			var pos := Vector2((w.x - 0.2) * size.x, band.position.y + w.y * band.size.y + sin(w.w + _t * 2.2) * 8.0)
+			var a := clampf(sin(clampf(w.x / 1.4, 0.0, 1.0) * PI) * 2.0, 0.0, 1.0) * 0.8 * gust_k * alpha_mul
+			# The art blows right; a headwind mirrors it
+			if gust_dir < 0:
+				draw_set_transform(Vector2(2.0 * pos.x + len_px, 0.0), 0.0, Vector2(-1, 1))
+			draw_texture_rect(t, Rect2(pos, Vector2(len_px, hh)), false, Color(c, a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	for w in _wisps:
 		var n := 14
 		var pts := PackedVector2Array()
@@ -135,6 +160,13 @@ func _draw_wisps(band: Rect2, alpha_mul: float) -> void:
 
 ## Small map bits (leaves, sand, snow...) tumbling in the wind
 func _draw_bits(count: int, band: Rect2) -> void:
+	if _bit_map != map_id:
+		_bit_map = map_id
+		_bit_tex.clear()
+		for k in 2:
+			var t: Texture2D = Art.tex("fx_wind_bit_%s_%d" % [map_id, k + 1])
+			if t:
+				_bit_tex.append(t)
 	var cols := _bit_colors()
 	for i in mini(count, _bits.size()):
 		var b := _bits[i]
@@ -145,6 +177,11 @@ func _draw_bits(count: int, band: Rect2) -> void:
 		var s := 22.0 * b.w
 		var rot := _t * 4.0 * b.z * float(gust_dir)
 		draw_set_transform(p, rot, Vector2.ONE)
+		if not _bit_tex.is_empty():
+			var bt: Texture2D = _bit_tex[i % _bit_tex.size()]
+			var bs := 2.0 * s
+			draw_texture_rect(bt, Rect2(-Vector2(bs, bs) * 0.5, Vector2(bs, bs)), false, Color(1, 1, 1, c.a))
+			continue
 		match map_id:
 			"frozen_lake", "space":
 				draw_circle(Vector2.ZERO, s * 0.42, c)

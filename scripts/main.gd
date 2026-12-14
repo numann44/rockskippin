@@ -288,8 +288,9 @@ var force_break := 0
 var events_scripted := false
 var force_event := ""
 var force_gust_dir := 0
-## PREVIEW: how a wind gust and a RUSH look (0 = shipped streaks, 1..3 = options, scripts/event_fx.gd)
-var event_look := 0
+## How a wind gust and a RUSH look (scripts/event_fx.gd): 8 = the user's pick (2026-12-14), 0 = the old
+## shared streaks, 1..7 = preview options (--event-look=N)
+var event_look := 8
 var event_fx: Control
 var rush_trail: Node2D
 var demo := false
@@ -5514,9 +5515,9 @@ func _update_event_look(ease_k: float) -> void:
 	event_fx.map_id = String(theme_cfg.get("id", "lake_morning"))
 	event_fx.surface_y = (xf * Vector2(stone.position.x, WATER_Y)).y
 	event_fx.stone_pos = xf * stone.position
-	rush_trail.style = {4: 2, 7: 0}.get(event_look, event_look)
+	rush_trail.style = {4: 2, 7: 0, 8: 6}.get(event_look, event_look)
 	# Look 6: the stone itself warms up during a RUSH
-	stone.self_modulate = Color.WHITE.lerp(Color("#ffc988"), 0.7 * rush_trail.k) if event_look == 6 else Color.WHITE
+	stone.self_modulate = Color.WHITE.lerp(Color("#ffc988"), 0.7 * rush_trail.k) if event_look in [6, 8] else Color.WHITE
 	rush_trail.k = rush_vis * (1.0 - ease_k) if rushing or rush.warn or rush_vis > 0.01 else 0.0
 
 
