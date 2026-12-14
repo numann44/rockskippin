@@ -64,16 +64,16 @@ const HARD_EVERY := 3
 const HARD_PCT := 0.92
 const HARD_MIN := 1.25
 const HARD_GOLD := 2
-## DIAMOND mission: a 4th, bigger one-day mission that comes about every 3-4 days (after a
-## diamond day, LONG_GAP more days without one). It lasts that day only (gone at the daily reset;
+## DIAMOND mission: a 4th, bigger one-day mission, every day (LONG_GAP: days without one after a
+## diamond day; [0, 0] = every day). It lasts that day only (gone at the daily reset;
 ## finished but not collected, its diamonds are paid then), cannot be swapped, counts every real run
 ## (any throwable, any map) and asks for about LONG_RUNS of the player's average runs: a day's
 ## play. Pays LONG_DIAMONDS on COLLECT. Only once there are MIN_HISTORY runs.
 const LONG_RUNS := 14.0
 ## ... and always at least LONG_OVER x any daily mission of the same kind shown that day
 const LONG_OVER := 1.5
-const LONG_DIAMONDS := 3
-const LONG_GAP := [1, 2]
+const LONG_DIAMONDS := 2
+const LONG_GAP := [0, 0]
 const LONG_TEMPLATES := [
 	{"id": "l_skips", "stat": "skips", "text": "Skip {n} times today", "lo": 200, "step": 25},
 	{"id": "l_perfects", "stat": "perfects", "text": "{n} PERFECT today", "lo": 80, "step": 10},
@@ -547,8 +547,9 @@ func _long_day(ctx: Dictionary) -> void:
 			auto_dia += LONG_DIAMONDS
 		long = {}
 		long_wait = rng.randi_range(int(LONG_GAP[0]), int(LONG_GAP[1]))
-		return
-	if long_wait > 0:
+		if long_wait > 0:
+			return
+	elif long_wait > 0:
 		long_wait -= 1
 		return
 	if history.size() < MIN_HISTORY:
