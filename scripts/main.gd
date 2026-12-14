@@ -16,6 +16,8 @@ const CueScript := preload("res://scripts/cue.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const RushScript := preload("res://scripts/rush.gd")
+const EventFxScript := preload("res://scripts/event_fx.gd")
+const RushTrailScript := preload("res://scripts/rush_trail.gd")
 const MapMix := preload("res://scripts/map_mix.gd")
 const DirectorScript := preload("res://scripts/director.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
@@ -43,6 +45,10 @@ const Ads := preload("res://scripts/ads.gd")
 const RateScript := preload("res://scripts/rate.gd")
 const RateCard := preload("res://scripts/rate_card.gd")
 const LandmarksScript := preload("res://scripts/landmarks.gd")
+const ShopScript := preload("res://scripts/shop.gd")
+const ShopScreen := preload("res://scripts/shop_screen.gd")
+const Store := preload("res://scripts/store.gd")
+const TopupCard := preload("res://scripts/topup_card.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -283,6 +289,16 @@ var latency: RefCounted = LatencyScript.new()
 var rhythm_test := false
 ## Test helper (preview captures): the next calm skip schedules this break (1 LONG, -1 QUICK)
 var force_break := 0
+## Test helper (preview captures): the director stays quiet and the next calm skip starts this event
+## ("gust" or "rush"), if events_scripted is on
+var events_scripted := false
+var force_event := ""
+var force_gust_dir := 0
+## How a wind gust and a RUSH look (scripts/event_fx.gd): 8 = the user's pick (2026-12-14), 0 = the old
+## shared streaks, 1..7 = preview options (--event-look=N)
+var event_look := 8
+var event_fx: Control
+var rush_trail: Node2D
 var demo := false
 var demo_wait := 0.0
 var demo_gusts := 0
@@ -402,6 +418,14 @@ var dia = Diamonds.new()
 ## Store rating + feedback (scripts/rate.gd) and the RATE US card the menu's RATE button opens
 var rate = RateScript.new()
 var rate_root: Control
+## SHOP (scripts/shop_screen.gd) and its menu button (top left, mirroring the counters)
+var shop_root: Control
+var btn_shop: Control
+var shop = ShopScript.new()
+## Screen the SHOP goes back to ("menu", or "maps" when opened from a map's top-up)
+var shop_return := "menu"
+## Top-up window: UNLOCK without enough gold (scripts/topup_card.gd)
+var topup_root: Control
 var btn_rate: Control
 var dia_icon: Control
 var dia_label: Label
@@ -500,6 +524,9 @@ var result_gold_end := 0.0
 var result_coins_flown := false
 ## Short guard after the card settles, so the tap that skipped the count does not also close it
 const RESULT_CLOSE_GUARD := 0.22
+## Taps are ignored this long after the game over card opens, so fast in-run taps (or taps on the
+## CONTINUE? moment) cannot fast-forward the card or start a new run by accident
+const RESULT_OPEN_GUARD := 1.0
 var ui_time := 0.0
 
 var world: Node2D
@@ -565,6 +592,9 @@ var pause_btn: Control
 var ready_root: Control
 var title_root: Control
 var menu_root: Control
+## The menu's 1080x1700 content box and each child's design offsets (see _layout_menu)
+var menu_box: Control
+var menu_base := {}
 var hint_root: Control
 var howto_root: Control
 var logo: TextureRect
@@ -654,12 +684,16 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--theme="):
 			theme_index = int(a.get_slice("=", 1)) - 1
+		elif a.begins_with("--event-look="):
+			event_look = int(a.get_slice("=", 1))
 		elif a.begins_with("--throwable="):
 			throwable_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--screen="):
 			screen = a.get_slice("=", 1)
 		elif a.begins_with("--day="):
 			day_override = a.get_slice("=", 1)
+		elif a.begins_with("--currency="):
+			Store.currency = a.get_slice("=", 1)
 	autoplay_early = "--autoplay-early" in args
 	autoplay_late = "--autoplay-late" in args
 	autoplay = "--autoplay" in args or autoplay_early or autoplay_late
@@ -965,6 +999,9 @@ func _build_world() -> void:
 	stone.sparkle_tex = sparkle_tex
 	stone.fx_parent = world
 	_setup_look(stone, thr)
+	rush_trail = RushTrailScript.new()
+	rush_trail.stone = stone
+	world.add_child(rush_trail)
 	world.add_child(stone)
 	_load_thr_feel()
 
@@ -1156,6 +1193,15 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 			c.draw_rect(r, ink)
 			c.draw_rect(r, TEXT_DARK, false, w * 0.8)
 			c.draw_polyline(PackedVector2Array([r.position, o + Vector2(0, 4) * u, r.position + Vector2(76, 0) * u]), TEXT_DARK, w * 0.8, true)
+		"shop":
+			# A little shop front with a striped awning (placeholder until ui_button_shop arrives)
+			c.draw_rect(Rect2(o + Vector2(-32, -6) * u, Vector2(64, 42) * u), ink)
+			c.draw_rect(Rect2(o + Vector2(-32, -6) * u, Vector2(64, 42) * u), TEXT_DARK, false, w * 0.8)
+			for k in 4:
+				var x := -40 + k * 20
+				c.draw_rect(Rect2(o + Vector2(x, -36) * u, Vector2(20, 26) * u), Color("#e76f51") if k % 2 == 0 else ink)
+			c.draw_rect(Rect2(o + Vector2(-40, -36) * u, Vector2(80, 26) * u), TEXT_DARK, false, w * 0.8)
+			c.draw_rect(Rect2(o + Vector2(-10, 12) * u, Vector2(20, 24) * u), Color("#5bb8b0"))
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -1300,6 +1346,9 @@ func _build_hud() -> void:
 	wind.rush_tex = Art.tex("fx_rush_streaks")
 	wind.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_root.add_child(wind)
+	event_fx = EventFxScript.new()
+	event_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.add_child(event_fx)
 
 	danger_rect = _full(ColorRect.new()) as ColorRect
 	danger_mat = ShaderMaterial.new()
@@ -1425,6 +1474,7 @@ func _build_hud() -> void:
 	_build_album()
 	_build_missions()
 	_build_mastery()
+	_build_shop()
 	_build_hint()
 	_build_howto()
 
@@ -1572,6 +1622,11 @@ func _build_hud() -> void:
 	hud_root.add_child(rate_root)
 	rate_root.build()
 	rate_root.closed.connect(func() -> void: _play("click"))
+	topup_root = TopupCard.new()
+	topup_root.main = self
+	hud_root.add_child(topup_root)
+	topup_root.build()
+	topup_root.closed.connect(func() -> void: _play("click"))
 	# The counters stay on top of the login window, so its reward is seen landing
 	hud_root.move_child(gold_root, -1)
 
@@ -2177,6 +2232,7 @@ func _build_menu() -> void:
 	mbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(mbox, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
 	menu_root.add_child(mbox)
+	menu_box = mbox
 
 	menu_logo = _image(Art.tex("ui_logo"))
 	_anchor(menu_logo, Vector4(0.5, 0, 0.5, 0), Vector4(-360, 70, 360, 430))
@@ -2306,6 +2362,17 @@ func _build_menu() -> void:
 	mbox.add_child(btn_missions)
 	missions_mark = _notice_mark(btn_missions)
 	album_mark = _notice_mark(btn_album)
+
+	# SHOP: top left of the screen, on the same line as the diamond + gold counter (which opens it too)
+	btn_shop = _icon_button("ui_button_shop", "shop", true)
+	btn_shop.custom_minimum_size = Vector2(130, 130)
+	btn_shop.pivot_offset = Vector2(65, 65)
+	_anchor(btn_shop, Vector4(0, 0, 0, 0), Vector4(40, 36, 170, 166))
+	menu_root.add_child(btn_shop)
+	for c in mbox.get_children():
+		menu_base[c] = Vector2((c as Control).offset_top, (c as Control).offset_bottom)
+	get_viewport().size_changed.connect(_layout_menu)
+	_layout_menu()
 
 
 # ================================================================= map cards
@@ -2530,6 +2597,70 @@ func _refresh_mastery_card() -> void:
 		stone_img.texture = Art.tex(_look(tid))
 
 
+## Menu top row (SHOP button + diamond/gold counter): on 16:9 it stays at the very top (the logo
+## needs the room); on taller phones it comes down a little, and always clears a notch
+func menu_top_y() -> float:
+	var h := get_viewport().get_visible_rect().size.y
+	var inset := top_pad() - TOP_PAD
+	return 56.0 + maxf(inset, clampf((h - 1920.0) * 0.3, 0.0, MENU_TOP_DROP_MAX))
+
+
+const MENU_TOP_DROP_MAX := 130.0
+## Extra height on tall phones used to open the gaps between the menu's parts (at most this);
+## the rest centres the menu between the top row and the bottom
+const MENU_SPREAD_MAX := 300.0
+const MENU_BOTTOM_MARGIN := 80.0
+
+
+## The menu box sits under the top row; on tall phones every part moves down by its share of the
+## spare height (more the lower it sits), so the gaps open evenly instead of an empty band at the
+## bottom. 16:9 phones keep the original centred layout.
+func _layout_menu() -> void:
+	if menu_box == null:
+		return
+	var h := get_viewport().get_visible_rect().size.y
+	var top_y := menu_top_y()
+	btn_shop.offset_top = top_y - 20.0
+	btn_shop.offset_bottom = top_y + 110.0
+	if screen == "menu" and gold_root:
+		gold_root.offset_top = top_y
+		gold_root.offset_bottom = top_y + 90.0
+	# The logo (70 px into the box) starts 40 px under the top row
+	var box_top := maxf(top_y + 90.0 + 40.0 - 70.0, (h - 1700.0) / 2.0)
+	var avail := h - box_top - MENU_BOTTOM_MARGIN
+	var spread := clampf(avail - 1700.0, 0.0, MENU_SPREAD_MAX)
+	box_top += maxf(avail - 1700.0 - spread, 0.0) / 2.0
+	menu_box.anchor_top = 0.0
+	menu_box.anchor_bottom = 0.0
+	menu_box.offset_top = box_top
+	menu_box.offset_bottom = box_top + 1700.0 + spread
+	for c in menu_base:
+		var b: Vector2 = menu_base[c]
+		var sh := spread * clampf(b.x / 1700.0, 0.0, 1.0)
+		(c as Control).offset_top = b.x + sh
+		(c as Control).offset_bottom = b.y + sh
+
+
+## The SHOP (scripts/shop_screen.gd): NO ADS, diamond packs, free diamonds for an ad, gold for
+## diamonds. Purchases and the ad are stubs for now (store.gd, ads.gd).
+func _build_shop() -> void:
+	shop_root = ShopScreen.new()
+	shop_root.main = self
+	ready_root.add_child(shop_root)
+	shop_root.build()
+	shop_root.visible = false
+	shop_root.closed.connect(func() -> void:
+		_play("click")
+		_save()
+		_show_screen(shop_return))
+
+
+func _open_shop() -> void:
+	shop_return = "maps" if screen == "maps" else "menu"
+	shop_root.open()
+	_show_screen("shop")
+
+
 ## The missions screen (scripts/missions_screen.gd): rank, today's 3 missions, swaps.
 func _build_missions() -> void:
 	missions_root = MissionsScreen.new()
@@ -2568,12 +2699,20 @@ func _mission_ctx() -> Dictionary:
 
 
 func _refresh_missions_day() -> void:
-	if missions.ensure_day(_today(), _mission_ctx()):
-		# Rewards the player left uncollected yesterday are paid now
-		if missions.auto_granted > 0:
-			gold += missions.auto_granted
-			missions.auto_granted = 0
-			_count_gold(0.8)
+	var changed: bool = missions.ensure_day(_today(), _mission_ctx())
+	# Rewards the player left uncollected yesterday are paid now (also when the new day began at a
+	# run's start), and a finished DIAMOND mission's diamonds
+	if missions.auto_dia > 0:
+		dia.add(missions.auto_dia)
+		missions.auto_dia = 0
+		_count_dia()
+		changed = true
+	if missions.auto_granted > 0:
+		gold += missions.auto_granted
+		missions.auto_granted = 0
+		_count_gold(0.8)
+		changed = true
+	if changed:
 		_save()
 	_refresh_menu_marks()
 
@@ -2735,9 +2874,22 @@ func _mission_lines(lines: Array) -> Array:
 	return [{"label": "GOAL" + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
 
 
-## COLLECT on a finished mission (i >= 0) or on the all-3 bonus (i = -1): the gold flies from the
+## COLLECT on a finished mission (i >= 0), the all-3 bonus (i = -1) or the DIAMOND mission (i = -2,
+## its diamonds fly to the diamond counter). For the others the gold flies from the
 ## button into the counter, which counts up; a rank reached on this tap pays its gold with it
 func _collect_mission(i: int, button: Control) -> void:
+	if i == -2:
+		# The DIAMOND mission: its diamonds fly to the diamond counter
+		var dn2: int = missions.collect_long()
+		if dn2 <= 0:
+			return
+		dia.add(dn2)
+		_fly_diamonds(dn2, button.get_global_rect().get_center())
+		_save()
+		_play("perfect", 1.5, -4.0)
+		missions_root.refresh()
+		_refresh_menu_marks()
+		return
 	var g := 0
 	var rank_up := 0
 	if i < 0:
@@ -3270,13 +3422,9 @@ func _try_buy_map() -> void:
 		return
 	var price := int(theme_cfg["price"])
 	if gold < price:
-		_play("click", 0.6, -2.0)
-		var x := map_buy.position.x
-		var tw := create_tween()
-		for d in [-18.0, 14.0, -9.0, 5.0, 0.0]:
-			tw.tween_property(map_buy, "position:x", x + d, 0.05)
-		gold_label.modulate = RED
-		create_tween().tween_property(gold_label, "modulate", Color.WHITE, 0.5)
+		_press(map_buy)
+		_play("click")
+		topup_root.open(price - gold, _try_buy_map)
 		return
 	_press(map_buy)
 	if map_lock_tween:
@@ -3410,10 +3558,13 @@ func _show_screen(which: String) -> void:
 	album_root.visible = which == "album"
 	missions_root.visible = which == "missions"
 	mastery_root.visible = which == "mastery"
+	shop_root.visible = which == "shop"
 	hint_root.visible = which == "play"
-	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album"
+	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album" or which == "shop"
 	# On WORLDS, missions and the album the coin row comes down with the back button (the menu keeps its spot)
-	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" else 0.0)
+	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" or which == "shop" else 0.0)
+	if which == "menu":
+		gold_y = menu_top_y()
 	gold_root.offset_top = gold_y
 	gold_root.offset_bottom = gold_y + 90.0
 	if which == "menu":
@@ -3570,13 +3721,10 @@ func _try_buy() -> void:
 	if is_owned(thr):
 		return
 	if gold < price:
-		_play("click", 0.6, -2.0)
-		var x := btn_buy.position.x
-		var tw := create_tween()
-		for d in [-18.0, 14.0, -9.0, 5.0, 0.0]:
-			tw.tween_property(btn_buy, "position:x", x + d, 0.05)
-		gold_label.modulate = RED
-		create_tween().tween_property(gold_label, "modulate", Color.WHITE, 0.5)
+		# Not enough gold: offer to cover what is missing with diamonds
+		_press(btn_buy)
+		_play("click")
+		topup_root.open(price - gold, _try_buy, stone_card)
 		return
 	_press(btn_buy)
 	gold -= price
@@ -3809,6 +3957,7 @@ func _load_save() -> void:
 	progress.load_from(cf)
 	missions.load_from(cf)
 	dia.load_from(cf)
+	shop.load_from(cf)
 	rate.load_from(cf)
 	# Diamonds to start with (players from before diamonds get them once too)
 	if not (demo or autoplay):
@@ -3906,6 +4055,7 @@ func _save() -> void:
 		progress.save_to(cf)
 		missions.save_to(cf)
 		dia.save_to(cf)
+		shop.save_to(cf)
 		rate.save_to(cf)
 	latency.save_to(cf)
 	if cf.has_section("run_bank"):
@@ -3932,7 +4082,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_maps_input(event)
 		return
 	# The album and missions screens take their own input
-	if state == State.READY and (screen == "album" or screen == "missions" or screen == "mastery"):
+	if state == State.READY and (screen == "album" or screen == "missions" or screen == "mastery" or screen == "shop"):
 		return
 	if not (event is InputEventScreenTouch):
 		return
@@ -3965,7 +4115,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
 			elif screen == "menu":
-				if _hit(btn_maps, pos):
+				if _hit(btn_shop, pos) or _hit(gold_root, pos):
+					_press(btn_shop)
+					_play("click")
+					_open_shop()
+				elif _hit(btn_maps, pos):
 					_press(btn_maps)
 					_open_maps(0)
 				elif _hit(btn_missions, pos) or _hit(missions_mark, pos):
@@ -4032,7 +4186,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if x2_busy:
 				return
-			if _hit(btn_home, pos) or not btn_retry.visible:
+			var on_home := _hit(btn_home, pos)
+			var on_retry := btn_retry.visible and _hit(btn_retry, pos)
+			# While something on the card still waits for the player (an unused x2), only the
+			# buttons close it: a tap on empty space does nothing
+			if _result_waiting() and not (on_home or on_retry):
+				return
+			if on_home or not btn_retry.visible:
 				if adaptive_on:
 					adaptive.on_quit()
 				_go_home()
@@ -4202,6 +4362,9 @@ func _on_back() -> void:
 			if rate_root.visible:
 				rate_root.close()
 				return
+			if topup_root.visible:
+				topup_root.close()
+				return
 			match screen:
 				"menu", "title":
 					get_tree().quit()
@@ -4215,6 +4378,8 @@ func _on_back() -> void:
 					missions_root.closed.emit()
 				"mastery":
 					mastery_root.closed.emit()
+				"shop":
+					shop_root.closed.emit()
 				"play":
 					_show_screen("menu")
 
@@ -4365,7 +4530,8 @@ func _throw() -> void:
 	progress.start_run(String(theme_cfg["id"]))
 	# Missions count real runs only (test runs leave them alone)
 	if _learning():
-		missions.ensure_day(_today(), _mission_ctx())
+		# A new day may begin here: leftovers of yesterday are paid like on the menu
+		_refresh_missions_day()
 		missions.start_run(String(theme_cfg["id"]), String(thr["id"]))
 	else:
 		missions.run_map = ""
@@ -4999,7 +5165,10 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			# Hidden: the adaptive system may lean the type toward this player's fair challenges
 			w = adaptive.event_weights()
 		var qs := minf(0.85, quick_share(base_hop_time(skips + 1) * float(mix["tempo"])) * float(mix["qshare"]))
-		var picked := String(director.pick(calm, false, qs, speed_level, w, pressure))
+		var picked := "" if events_scripted else String(director.pick(calm, false, qs, speed_level, w, pressure))
+		if events_scripted and force_event != "" and calm:
+			picked = force_event
+			force_event = ""
 		if director.introduced != "" and _learning():
 			skill.mark_seen(director.introduced)
 		if picked == "pattern":
@@ -5153,6 +5322,9 @@ func _start_gust() -> void:
 		var tw_w: float = float(w["tailwind"]) * (skill.weight("tailwind") if _learning() else 1.0)
 		var hw_w: float = float(w["headwind"]) * (skill.weight("headwind") if _learning() else 1.0)
 		gust_dir = 1 if randf() < tw_w / (tw_w + hw_w) else -1
+	if force_gust_dir != 0:
+		gust_dir = force_gust_dir
+		force_gust_dir = 0
 	if demo:
 		# The demo shows both: a headwind first, then a tailwind
 		gust_dir = -1 if demo_gusts % 2 == 0 else 1
@@ -5506,7 +5678,9 @@ func _update_camera(real_dt: float) -> void:
 	gust_vis = move_toward(gust_vis, 1.0 if gust_left > 0 and state == State.FLYING else 0.0, real_dt * 2.0)
 	# RUSH streaks: orange from the warning hop on
 	rush_vis = move_toward(rush_vis, 1.0 if (rushing or rush.warn) and state == State.FLYING else 0.0, real_dt * 3.0)
-	if ease_k >= gust_vis * 0.55:
+	if event_look > 0:
+		_update_event_look(ease_k)
+	elif ease_k >= gust_vis * 0.55:
 		# Long flight, or a RUSH: streaks fly past the way the stone travels
 		wind.intensity = maxf(ease_k, rush_vis * float(mix["rush_vis"]))
 		wind.use_rush = rush_vis > 0.01 and ease_k < 0.01
@@ -5523,10 +5697,37 @@ func _update_camera(real_dt: float) -> void:
 		wind.tint = gust_root.color()
 	zoom_punch = move_toward(zoom_punch, 0.0, real_dt * 0.25)
 	var z := lerpf(BASE_ZOOM, FLIGHT_ZOOM, ease_k) * (1.0 + zoom_punch)
+	if event_look == 2 or event_look >= 4:
+		# PREVIEW look 2: the camera tightens a little during a RUSH
+		z *= 1.0 + 0.045 * rush_vis * (1.0 - ease_k)
 	cam.zoom = Vector2(z, z)
 	trauma = maxf(trauma - real_dt * 1.8, 0.0)
 	var s := trauma * trauma
 	cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 20.0 * s
+
+
+## PREVIEW: drive the chosen gust / RUSH look (scripts/event_fx.gd, scripts/rush_trail.gd).
+## Long flights keep their white streaks; gusts and RUSH get no streaks at all.
+func _update_event_look(ease_k: float) -> void:
+	wind.intensity = ease_k
+	wind.use_rush = false
+	wind.direction = 1.0
+	wind.band_center = -1.0
+	wind.tint = Color.WHITE
+	var xf := get_viewport().get_canvas_transform()
+	event_fx.look = event_look
+	event_fx.gust_k = gust_vis * minf(1.0, float(mix["gust_vis"]) / 0.75) * (1.0 - ease_k)
+	event_fx.gust_dir = gust_dir if gust_dir != 0 else 1
+	event_fx.wind_tint = gust_root.color()
+	event_fx.rush_k = rush_vis * (1.0 - ease_k)
+	event_fx.rush_hops = rush.hops
+	event_fx.map_id = String(theme_cfg.get("id", "lake_morning"))
+	event_fx.surface_y = (xf * Vector2(stone.position.x, WATER_Y)).y
+	event_fx.stone_pos = xf * stone.position
+	rush_trail.style = {4: 2, 7: 0, 8: 6}.get(event_look, event_look)
+	# Look 6: the stone itself warms up during a RUSH
+	stone.self_modulate = Color.WHITE.lerp(Color("#ffc988"), 0.7 * rush_trail.k) if event_look in [6, 8] else Color.WHITE
+	rush_trail.k = rush_vis * (1.0 - ease_k) if rushing or rush.warn or rush_vis > 0.01 else 0.0
 
 
 func _update_hud(real_dt: float) -> void:
@@ -6211,7 +6412,7 @@ func _show_result() -> void:
 	slowmo_left = 0.0
 	hitstop_left = 0.0
 	pause_btn.visible = false
-	result_ready_at = _now() + 0.6
+	result_ready_at = _now() + RESULT_OPEN_GUARD
 	var old_best := best_score
 	# NEW BEST is the one shared record (the best over all maps)
 	var new_best := score > best_score
@@ -6403,6 +6604,12 @@ func _finish_result() -> void:
 	_maybe_rate_prompt()
 
 
+## True while the settled card still offers the player something to take (an unused x2, or one
+## whose ad is running): then empty-space taps must not close the card
+func _result_waiting() -> bool:
+	return x2_busy or x2_btn.visible
+
+
 func _show_x2() -> void:
 	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold)
 	_set_x2(ok)
@@ -6429,8 +6636,10 @@ func _use_x2() -> void:
 		var extra := result_score_gold
 		gold += extra
 		_save()
-		# The x2 goes; the card keeps its size until it closes (no jump)
+		# The x2 goes; the card keeps its size until it closes (no jump). The card takes taps
+		# again after the guard below (busy used to stay on, leaving HOME/RETRY dead)
 		x2_btn.visible = false
+		x2_busy = false
 		if is_instance_valid(result_score_row):
 			var gl := result_score_row.get_child(result_score_row.get_child_count() - 1) as Label
 			if gl:

@@ -229,5 +229,87 @@ func _init() -> void:
 		for m in nb.list:
 			_ok(not (String(m["tpl"]) in ["g_x5", "g_day_creatures", "m_creatures"]), "no x5/creature mission before seen")
 
+	# DIAMOND mission: a one-day 4th mission about every 3-4 days (only after 5 runs), ~10 runs of
+	# any play, gone at the daily reset (diamonds paid then if finished), paid once on COLLECT
+	var lm = Missions.new()
+	lm.salt = 9
+	var lctx := {"throwables": ["stone_classic"], "maps": ["lake_morning"], "met": {"fly": false, "rush": false}}
+	lm.ensure_day("2031-01-01", lctx)
+	_ok(lm.long.is_empty(), "no DIAMOND mission for a brand-new player")
+	for k in 6:
+		lm.start_run("lake_morning", "stone_classic")
+		lm.end_run({"meters": 300, "score": 500, "perfects": 20, "skips": 40, "streak": 5}, true)
+	lm.ensure_day("2031-01-02", lctx)
+	_ok(not lm.long.is_empty(), "DIAMOND mission comes after 5 runs")
+	var lt := Missions.long_template(lm.long)
+	_ok(not lt.has("needs"), "no FLY/creature DIAMOND mission before met: " + String(lm.long["tpl"]))
+	var per_run := {"meters": 300, "perfects": 20, "skips": 40}
+	var runs_needed := int(ceil(float(lm.long["target"]) / float(per_run[lt["stat"]])))
+	_ok(runs_needed >= 12 and runs_needed <= 18, "DIAMOND mission ~14 runs: %d (%s)" % [runs_needed, Missions.long_text(lm.long)])
+	lm.start_run("space", "obj_golden")
+	lm.end_run({"meters": 99999, "perfects": 99999, "skips": 99999}, false)
+	_ok(int(lm.long["have"]) == 0, "test runs leave the DIAMOND mission alone")
+	var goals := 0
+	for k in runs_needed:
+		lm.start_run("lake_morning" if k % 2 else "swamp", "stone_classic")
+		if k == runs_needed - 1:
+			_ok(lm.on_stats(per_run) >= 1, "GOAL! live when the DIAMOND mission finishes")
+		for l in lm.end_run(per_run, true):
+			goals += 1 if String(l.get("text", "")) == Missions.long_text(lm.long) else 0
+	_ok(bool(lm.long["done"]) and goals == 1, "DIAMOND mission done after its runs, one GOAL")
+	_ok(lm.can_collect_long() and lm.to_collect() >= 1, "DIAMOND reward waits for COLLECT")
+	var cf2 := ConfigFile.new()
+	lm.save_to(cf2)
+	var lm2 = Missions.new()
+	lm2.load_from(cf2)
+	_ok(str(lm2.long) == str(lm.long), "DIAMOND mission saved and loaded")
+	_ok(lm.collect_long() == Missions.LONG_DIAMONDS and lm.collect_long() == 0, "DIAMOND reward paid once")
+	_ok(not lm.long.is_empty() and not lm.can_collect_long(), "collected card stays (ticked) for the day")
+	# Every 3-4 days, gone at the reset; finished-but-uncollected pays at the reset, unfinished pays nothing
+	var starts := []
+	var paid_auto := 0
+	for d in 60:
+		var had: bool = not lm.long.is_empty()
+		var finished: bool = had and bool(lm.long["done"]) and not bool(lm.long["paid"])
+		lm.ensure_day("2031-03-%02d" % (d + 1) if d < 28 else "2031-04-%02d" % (d - 27), lctx)
+		if finished:
+			_ok(lm.auto_dia == Missions.LONG_DIAMONDS, "finished DIAMOND mission paid at the reset")
+		elif had:
+			_ok(lm.auto_dia == 0, "unfinished DIAMOND mission pays nothing")
+		paid_auto += lm.auto_dia
+		lm.auto_dia = 0
+		_ok(not (had and not lm.long.is_empty()), "never two days in a row")
+		if not lm.long.is_empty():
+			starts.append(d)
+			# Every other one is finished and left uncollected
+			if starts.size() % 2 == 0:
+				lm.long["have"] = lm.long["target"]
+				lm.long["done"] = true
+	# Always clearly above every daily mission of the same kind that day (also after swaps)
+	var big = Missions.new()
+	big.salt = 21
+	for k in 20:
+		big.history.append({"meters": 100 + k * 30, "score": 200 + k * 50, "perfects": 10 + k, "streak": 4 + k / 2,
+			"flights": 1 + k % 3, "rush_clears": k % 2, "skips": 30 + k * 3, "x5_skips": k, "clean_start": k % 7, "creatures": 2 + k / 3})
+	var bctx := {"throwables": ["stone_classic", "obj_pancake"], "maps": ["lake_morning", "swamp"], "met": {"fly": true, "rush": true}}
+	var checked := 0
+	for d in 400:
+		big.ensure_day("2032-%03d" % (d + 1), bctx)
+		for sw in 2:
+			if big.long.is_empty():
+				break
+			var st := String(Missions.long_template(big.long)["stat"])
+			for m in big.list:
+				if String(Missions.template(m)["stat"]) == st:
+					checked += 1
+					_ok(int(big.long["target"]) >= int(ceil(int(m["target"]) * 1.5)), "DIAMOND %s %d vs daily %s %d" % [big.long["tpl"], big.long["target"], m["tpl"], m["target"]])
+			big.swaps_today = 0
+			big.swap(2, bctx)
+	_ok(checked > 10, "same-kind daily and DIAMOND seen together %d times" % checked)
+	for k in range(1, starts.size()):
+		var g: int = starts[k] - starts[k - 1]
+		_ok(g == 3 or g == 4, "DIAMOND mission every 3-4 days: %d" % g)
+	_ok(starts.size() >= 14 and paid_auto > 0, "DIAMOND days in 60: %d" % starts.size())
+
 	print("missions_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
