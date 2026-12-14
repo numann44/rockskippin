@@ -167,20 +167,19 @@ func open(map_id: String) -> void:
 	_fill()
 
 
-## Under a rarity's heading (or, with tier "", under the page's COMPLETE ALBUM heading): a progress
-## bar, the reward shown in advance (coin + gold, diamond + diamonds), dim until it can be taken, and
-## COLLECT (missions button) once that rarity (or the whole map) is found; a tick once collected.
-## Placeholder look from existing art until the album reward art arrives.
+## The album rewards, shown in advance (pack 40, laid out as album_rewards_preview.png; x in list
+## space = screen x - 30). With tier "": the COMPLETE ALBUM plate at the top of the page (chest,
+## heading, the whole album's bar, a wide tag with gold + diamonds, COLLECT or a tick). Otherwise
+## the row under a rarity's heading: its bar, a tag with its gold, COLLECT or a tick. A tag is dim
+## until its reward can be taken and again once taken.
 func _tier_reward_row(map_id: String, tier: String) -> Control:
-	var row := Control.new()
-	row.custom_minimum_size = Vector2(0, 96)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var whole := tier == ""
 	var p: Vector2i
 	var paid: bool
 	var ready: bool
 	var g := 0
 	var dn := 0
-	if tier == "":
+	if whole:
 		p = Vector2i(main.album.found_count(map_id), Album.of_map(map_id).size())
 		paid = main.album.sets_paid.has(map_id)
 		ready = main.album.can_collect_map(map_id)
@@ -192,56 +191,72 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 		ready = main.album.can_collect_tier(map_id, tier)
 		g = int(Album.TIER_GOLD[tier])
 		dn = int(Album.TIER_DIAMONDS[tier])
-	var w := 1020.0
-	var bar_w := 400.0
-	var x0 := (w - (bar_w + 20.0 + 280.0 + 20.0 + 220.0)) / 2.0
-	var bar_y := 28.0
+	var row := Control.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.custom_minimum_size = Vector2(0, 236 if whole else 100)
+	# Layout (list space): bar, tag, button, tick
+	var bar := Rect2(213, 108, 177, 40) if whole else Rect2(45, 30, 390, 40)
+	var tag_r := Rect2(410, 92, 336, 80) if whole else Rect2(445, 5, 285, 95)
+	var btn_r := Rect2(758, 42, 224, 100) if whole else Rect2(758, 0, 224, 100)
+	var tick_r := Rect2(822, 46, 92, 92) if whole else Rect2(826, 6, 88, 88)
+	if whole:
+		var plate := Art.tex("album_complete_plate")
+		if plate:
+			row.add_child(_tex(plate, Rect2(20, 6, 980, 216)))
+		var prize := Art.tex("album_complete_prize")
+		if prize:
+			row.add_child(_tex(prize, Rect2(31, 40, 160, 160)))
+		var head: Label = main._label(52, Color.WHITE)
+		head.text = "COMPLETE ALBUM"
+		head.position = Vector2(200, 34)
+		head.size = Vector2(560, 70)
+		row.add_child(head)
 	var back_tex := Art.tex("album_tier_bar_back")
 	if back_tex == null:
 		back_tex = Art.tex("missions_bar_back")
-	var fill_tex := Art.tex("album_tier_bar_fill_" + (tier if tier != "" else "legendary"))
+	var fill_tex := Art.tex("album_tier_bar_fill_" + ("legendary" if whole else tier))
 	if fill_tex == null:
-		fill_tex = Art.tex("missions_bar_fill_green" if p.x >= p.y else "missions_bar_fill_gold")
+		fill_tex = Art.tex("missions_bar_fill_gold")
 	if back_tex:
-		row.add_child(main.missions_root._bar_piece(back_tex, Vector2(x0, bar_y), bar_w))
+		row.add_child(main.missions_root._bar_piece(back_tex, bar.position, bar.size.x))
 	if fill_tex and p.x > 0:
 		var frac := clampf(float(p.x) / float(maxi(p.y, 1)), 0.0, 1.0)
-		row.add_child(main.missions_root._bar_piece(fill_tex, Vector2(x0, bar_y), maxf(52.0, bar_w * frac)))
-	# The reward, always shown: coin + gold, then diamond + diamonds when it pays any
-	var rx := x0 + bar_w + 20.0
-	var parts := []
-	var coin: Control = main._coin_icon(50)
-	coin.position = Vector2(rx, 23)
-	row.add_child(coin)
-	parts.append(coin)
-	var amount: Label = main._label(40, Color("#ffd166"))
-	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	amount.text = str(g)
-	amount.position = Vector2(rx + 54, 14)
-	amount.size = Vector2(110, 70)
-	row.add_child(amount)
-	parts.append(amount)
+		row.add_child(main.missions_root._bar_piece(fill_tex, bar.position, maxf(52.0, bar.size.x * frac)))
+	# The tag: the game's coin and gold, and the diamond and diamonds when it pays any
+	var tag := Control.new()
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.position = tag_r.position
+	tag.size = tag_r.size
+	row.add_child(tag)
+	var tag_tex := Art.tex("album_reward_tag_wide" if whole else "album_reward_tag")
+	if tag_tex:
+		tag.add_child(_tex(tag_tex, Rect2(Vector2.ZERO, tag_r.size)))
+	var fs := 46 if whole else 54
+	var icon := 46.0 if whole else 54.0
+	var font: Font = main._label(fs, INK, false).get_theme_font("font")
+	var gt := _thousands(g)
+	var w_g := icon + 6.0 + font.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var dt := str(dn)
+	var w_d := 0.0
 	if dn > 0:
-		var font := amount.get_theme_font("font")
-		var dx := rx + 54.0 + font.get_string_size(amount.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 16.0
-		var d: Control = main._diamond_icon(50)
-		d.position = Vector2(dx, 23)
-		row.add_child(d)
-		parts.append(d)
-		var dl: Label = main._label(40, Color("#8fe3ff"))
-		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		dl.text = str(dn)
-		dl.position = Vector2(dx + 54, 14)
-		dl.size = Vector2(80, 70)
-		row.add_child(dl)
-		parts.append(dl)
+		w_d = 14.0 + icon + 4.0 + font.get_string_size(dt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var x := (tag_r.size.x - w_g - w_d) / 2.0
+	var cy := tag_r.size.y / 2.0
+	var coin: Control = main._coin_icon(icon)
+	coin.position = Vector2(x, cy - icon / 2.0)
+	tag.add_child(coin)
+	tag.add_child(_num(gt, fs, Vector2(x + icon + 6.0, cy)))
+	if dn > 0:
+		var dx := x + w_g + 14.0
+		var d: Control = main._diamond_icon(icon)
+		d.position = Vector2(dx, cy - icon / 2.0)
+		tag.add_child(d)
+		tag.add_child(_num(dt, fs, Vector2(dx + icon + 4.0, cy)))
 	if not ready:
-		for c in parts:
-			c.modulate.a = 0.35 if paid else 0.6
-	var sx := rx + 280.0 + 20.0
+		tag.modulate = Color(0.78, 0.76, 0.76, 0.9)
 	if ready:
-		var b: Control = main.missions_root._pill_button("COLLECT", Vector2(220, 96), "missions_button_collect")
-		b.position = Vector2(sx, 0)
+		var b: Control = main.missions_root._pill_button("COLLECT", btn_r.size, "missions_button_collect")
+		b.position = btn_r.position
 		row.add_child(b)
 		_collects.append([b, tier])
 	elif paid:
@@ -249,15 +264,38 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 		if tick_tex == null:
 			tick_tex = Art.tex("missions_check")
 		if tick_tex:
-			var t := TextureRect.new()
-			t.texture = tick_tex
-			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			t.position = Vector2(sx + 62, 0)
-			t.size = Vector2(96, 96)
-			row.add_child(t)
+			row.add_child(_tex(tick_tex, tick_r))
 	return row
+
+
+func _tex(t: Texture2D, r: Rect2) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = t
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.position = r.position
+	tr.size = r.size
+	return tr
+
+
+## A dark number on a reward tag, its left edge at x, centred on y
+func _num(text: String, fs: int, at: Vector2) -> Label:
+	var l: Label = main._label(fs, INK, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.text = text
+	l.position = Vector2(at.x, at.y - fs * 0.75)
+	l.size = Vector2(200, fs * 1.5)
+	return l
+
+
+static func _thousands(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
 
 
 func _collect_at(pos: Vector2) -> bool:
@@ -313,10 +351,6 @@ func _fill() -> void:
 	var news := []
 	_collects.clear()
 	# The whole map's reward first, shown in advance
-	var whole: Label = main._label(42, Color.WHITE)
-	whole.text = "COMPLETE ALBUM"
-	whole.custom_minimum_size = Vector2(0, 70)
-	_list.add_child(whole)
 	_list.add_child(_tier_reward_row(map_id, ""))
 	for tier in ["legendary", "epic", "rare", "common"]:
 		var entries := Album.of_map(map_id, "", tier)
