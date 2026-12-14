@@ -587,6 +587,9 @@ var pause_btn: Control
 var ready_root: Control
 var title_root: Control
 var menu_root: Control
+## The menu's 1080x1700 content box and each child's design offsets (see _layout_menu)
+var menu_box: Control
+var menu_base := {}
 var hint_root: Control
 var howto_root: Control
 var logo: TextureRect
@@ -2219,6 +2222,7 @@ func _build_menu() -> void:
 	mbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(mbox, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
 	menu_root.add_child(mbox)
+	menu_box = mbox
 
 	menu_logo = _image(Art.tex("ui_logo"))
 	_anchor(menu_logo, Vector4(0.5, 0, 0.5, 0), Vector4(-360, 70, 360, 430))
@@ -2355,6 +2359,10 @@ func _build_menu() -> void:
 	btn_shop.pivot_offset = Vector2(65, 65)
 	_anchor(btn_shop, Vector4(0, 0, 0, 0), Vector4(40, 36, 170, 166))
 	menu_root.add_child(btn_shop)
+	for c in mbox.get_children():
+		menu_base[c] = Vector2((c as Control).offset_top, (c as Control).offset_bottom)
+	get_viewport().size_changed.connect(_layout_menu)
+	_layout_menu()
 
 
 # ================================================================= map cards
@@ -2577,6 +2585,50 @@ func _refresh_mastery_card() -> void:
 	mastery_row.queue_redraw()
 	if stone_img and (stone_tween == null or not stone_tween.is_running()):
 		stone_img.texture = Art.tex(_look(tid))
+
+
+## Menu top row (SHOP button + diamond/gold counter): on 16:9 it stays at the very top (the logo
+## needs the room); on taller phones it comes down a little, and always clears a notch
+func menu_top_y() -> float:
+	var h := get_viewport().get_visible_rect().size.y
+	var inset := top_pad() - TOP_PAD
+	return 56.0 + maxf(inset, clampf((h - 1920.0) * 0.3, 0.0, MENU_TOP_DROP_MAX))
+
+
+const MENU_TOP_DROP_MAX := 130.0
+## Extra height on tall phones used to open the gaps between the menu's parts (at most this);
+## the rest centres the menu between the top row and the bottom
+const MENU_SPREAD_MAX := 300.0
+const MENU_BOTTOM_MARGIN := 80.0
+
+
+## The menu box sits under the top row; on tall phones every part moves down by its share of the
+## spare height (more the lower it sits), so the gaps open evenly instead of an empty band at the
+## bottom. 16:9 phones keep the original centred layout.
+func _layout_menu() -> void:
+	if menu_box == null:
+		return
+	var h := get_viewport().get_visible_rect().size.y
+	var top_y := menu_top_y()
+	btn_shop.offset_top = top_y - 20.0
+	btn_shop.offset_bottom = top_y + 110.0
+	if screen == "menu" and gold_root:
+		gold_root.offset_top = top_y
+		gold_root.offset_bottom = top_y + 90.0
+	# The logo (70 px into the box) starts 40 px under the top row
+	var box_top := maxf(top_y + 90.0 + 40.0 - 70.0, (h - 1700.0) / 2.0)
+	var avail := h - box_top - MENU_BOTTOM_MARGIN
+	var spread := clampf(avail - 1700.0, 0.0, MENU_SPREAD_MAX)
+	box_top += maxf(avail - 1700.0 - spread, 0.0) / 2.0
+	menu_box.anchor_top = 0.0
+	menu_box.anchor_bottom = 0.0
+	menu_box.offset_top = box_top
+	menu_box.offset_bottom = box_top + 1700.0 + spread
+	for c in menu_base:
+		var b: Vector2 = menu_base[c]
+		var sh := spread * clampf(b.x / 1700.0, 0.0, 1.0)
+		(c as Control).offset_top = b.x + sh
+		(c as Control).offset_bottom = b.y + sh
 
 
 ## The SHOP (scripts/shop_screen.gd): NO ADS, diamond packs, free diamonds for an ad, gold for
@@ -3504,6 +3556,8 @@ func _show_screen(which: String) -> void:
 	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album" or which == "shop"
 	# On WORLDS, missions and the album the coin row comes down with the back button (the menu keeps its spot)
 	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" or which == "shop" else 0.0)
+	if which == "menu":
+		gold_y = menu_top_y()
 	gold_root.offset_top = gold_y
 	gold_root.offset_bottom = gold_y + 90.0
 	if which == "menu":
