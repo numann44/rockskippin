@@ -614,6 +614,20 @@ func _air_pose(_delta: float) -> void:
 				var turns := 3.0 * smoothstep(0.02, 0.5, u)
 				_scale.x *= lerpf(1.0, maxf(0.18, absf(cos(TAU * turns))), fly)
 				_glow = maxf(_glow, 0.6 * pow(top, 10.0) * fly)
+		"shuriken":
+			# Ninja Star: stays almost level like a thrown star (the spin strip whirls it flat),
+			# a small pitch only; in a FLY it slices a little zigzag at the top
+			_rot += (-0.08 * up + 0.12 * down) * a
+			vis_offset.y += sin(t * 9.0) * 4.0 * top * fly
+		"discus":
+			# Shield: tips up to show its painted face while it climbs, wobbles slowly at the top
+			# like a thrown discus, dips its front edge coming down and lands flat
+			_scale.y *= 1.0 + (0.18 * up + 0.06 * down) * a
+			_rot += (-0.16 * up + 0.18 * down) * a + sin(t * 2.2) * 0.06 * top * fly
+		"shell":
+			# Seashell: lifts nose-up as it climbs, then rocks down like a falling leaf
+			_rot += (-0.14 * up) * a + sin(t * 3.6) * 0.2 * down * a
+			vis_offset.x += sin(t * 3.6 + 0.8) * 8.0 * down * fly * env
 	if tex_rise and tex_glide and tex_dive and _fly_k > 0.0:
 		var keep := 1.0 - 0.65 * _fly_k
 		_rot = rot0 + (_rot - rot0) * keep

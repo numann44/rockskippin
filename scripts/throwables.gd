@@ -31,6 +31,10 @@ static func all() -> Array:
 		{"id": "obj_vinyl", "price": 7000, "name": "Vinyl Record", "rx": 28.0, "ry": 4.5, "color": Color("#23232b"), "detail": Color("#e63946"), "wobble": 0.0},
 		{"id": "obj_crystal_shard", "price": 7000, "name": "Crystal Shard", "rx": 22.0, "ry": 8.0, "color": Color("#7ae7ff"), "detail": Color("#ffffff"), "wobble": 0.2},
 		{"id": "obj_golden_stone", "price": 10000, "name": "Golden Stone", "rx": 22.0, "ry": 9.5, "color": Color("#ffc94a"), "detail": Color("#fff3c4"), "wobble": 0.10},
+		# Diamond-only (proposed prices, not final): after all the gold ones
+		{"id": "obj_seashell", "price": 0, "dia": 100, "name": "Seashell", "rx": 23.0, "ry": 10.0, "color": Color("#e9c9a0"), "detail": Color("#c46a3a"), "wobble": 0.12},
+		{"id": "obj_ninja_star", "price": 0, "dia": 150, "name": "Ninja Star", "rx": 24.0, "ry": 8.0, "color": Color("#5a6478"), "detail": Color("#9aa6bb"), "wobble": 0.0},
+		{"id": "obj_shield", "price": 0, "dia": 200, "name": "Shield", "rx": 25.0, "ry": 9.5, "color": Color("#b9773c"), "detail": Color("#6d7280"), "wobble": 0.05},
 	]
 
 
@@ -204,6 +208,42 @@ const FEEL := {
 		"air_fx": "fx_gold_glints", "air_every": 0.3, "air_col": Color("#ffe08a"),
 		"trail": Color("#ffe08a"), "sink": "golden",
 		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 4,
+	},
+	"obj_ninja_star": {
+		# Spins flat and very fast like a thrown star, stays almost level, slices into the water
+		"pose": "shuriken", "hop_pose": 0.5, "fly_spin": 1.6, "perfect_pose": "spin",
+		"arc": 0.92, "arc_pow": 1.8, "spin": 2.2, "tilt": 0.3, "wobble": 0.0,
+		"squash": Vector2(1.12, 0.86), "k": 650.0, "damp": 22.0, "stretch": 0.1,
+		"splash": 0.6, "drops": 0.7, "ripple": 0.8, "rings": 2, "thin": true,
+		"shake": 0.5, "launch": 1.4, "puff": 0.8, "idle_style": "spin", "idle_hz": 1.4,
+		"skip_fx": "fx_ninja_slash", "skip_n": 2, "skip_col": Color("#e8f0ff"),
+		"air_fx": "fx_ninja_slash", "air_every": 0.2, "air_col": Color("#e8f0ff"),
+		"trail": Color("#c8d2e6"), "sink": "plip",
+		"melody": [-5, 0, -2, 3, 0, 5, 3, 7], "chime": 2, "climb": 2,
+	},
+	"obj_shield": {
+		# A round wooden shield thrown like a discus: heavy, flat, a slow wobble at the top; wood
+		# floats, so it rocks on the surface before it goes under
+		"pose": "discus", "hop_pose": 0.5, "fly_spin": 0.6, "perfect_pose": "lift",
+		"arc": 0.86, "arc_pow": 1.9, "spin": 0.8, "tilt": 0.5, "wobble": 0.04, "wobble_hz": 1.4,
+		"squash": Vector2(1.18, 0.82), "k": 420.0, "damp": 18.0, "stretch": 0.06,
+		"splash": 1.3, "drops": 1.3, "ripple": 1.25, "rings": 3,
+		"shake": 1.3, "launch": 0.8, "puff": 1.3, "idle_style": "bob", "idle": 0.7, "idle_hz": 0.8,
+		"skip_fx": "fx_shield_splinters", "skip_n": 3, "skip_col": Color("#b9773c"),
+		"trail": Color("#e6c89c"), "sink": "flutter", "sink_splash": 0.7,
+		"melody": [2, 5, 7, 10, 12, 14], "chime": 9, "climb": 4,
+	},
+	"obj_seashell": {
+		# Light and curved: lifts a little as it climbs, then rocks down like a falling leaf and
+		# drifts to the bottom swaying
+		"pose": "shell", "hop_pose": 0.5, "fly_spin": 0.7, "perfect_pose": "nod",
+		"arc": 1.08, "arc_pow": 2.4, "spin": 0.9, "tilt": 0.6, "wobble": 0.1, "wobble_hz": 1.8,
+		"squash": Vector2(1.2, 0.8), "k": 360.0, "damp": 13.0, "stretch": 0.08,
+		"splash": 0.7, "drops": 0.7, "ripple": 1.0, "rings": 2, "thin": true,
+		"shake": 0.5, "idle_style": "wobble",
+		"skip_fx": "fx_shell_sand", "skip_n": 4, "skip_col": Color("#f2e2c4"),
+		"trail": Color("#f6e6cc"), "sink": "heart", "sink_splash": 0.6,
+		"melody": [0, 3, 5, 7, 10, 12], "chime": 7, "climb": 3,
 	},
 }
 
