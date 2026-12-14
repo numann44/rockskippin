@@ -1,7 +1,7 @@
 extends SceneTree
-## Screenshots of a completed album's gold: the map's page shows +2000 and a COLLECT button (the
-## missions' button art), the menu's album button has a mark while it waits, and a tap pays it once
-## with the missions' coin flight. Needs a window. Never writes the real save. Run:
+## Screenshots of the album's rarity rewards: under each rarity heading a progress bar and its gold;
+## COLLECT once that rarity is complete (missions' button art), a tick once collected; the menu's
+## album button has a mark while one waits, and a tap pays it once with the missions' coin flight. Needs a window. Never writes the real save. Run:
 ##   godot --path . --resolution 1080x2340 --script res://tests/capture_album_set.gd -- --out=/tmp/set
 
 var out_dir := "user://shots"
@@ -49,12 +49,21 @@ func _process(_delta: float) -> bool:
 				return false
 			main.set("save_disabled", true)
 			main.set("first_game_done", false)
+			main.set("login_snoozed", true)
+			main.get("login_root").visible = false
 			album.seen = {}
 			album.fresh = {}
 			album.sets_paid = {}
 			album.sets_done = {}
-			for e in album.of_map("lake_morning"):
+			album.tiers_paid = {}
+			# All Commons and Rares, 3 of 4 Epics, 1 of 2 Legendaries; the Rare reward already taken
+			for tier in ["common", "rare"]:
+				for e in album.of_map("lake_morning", "", tier):
+					album.passed(String(e["id"]), 10)
+			album.passed(String(album.of_map("lake_morning", "", "legendary")[0]["id"]), 10)
+			for e in album.of_map("lake_morning", "", "epic").slice(0, 3):
 				album.passed(String(e["id"]), 10)
+			album.tiers_paid["lake_morning:rare"] = true
 			album.fresh = {}
 			main.call("_show_screen", "menu")
 			main.call("_refresh_menu_marks")
@@ -66,30 +75,36 @@ func _process(_delta: float) -> bool:
 			phase = 2
 			wait = 30
 		2:
-			_snap("2_album_collect")
+			_snap("2_album_top")
+			var sc: ScrollContainer = main.get("album_root").get("_scroll")
+			sc.scroll_vertical = 100000
+			phase = 21
+			wait = 15
+		21:
+			_snap("3_common_collect")
 			gold_before = int(main.get("gold"))
-			var c: Control = main.get("album_root").get("_collect")
-			if c == null:
+			var cs: Array = main.get("album_root").get("_collects")
+			if cs.is_empty():
 				print("FAIL: no COLLECT button")
 				quit(1)
 				return true
-			_tap(c.get_global_rect().get_center())
+			_tap((cs[0][0] as Control).get_global_rect().get_center())
 			phase = 3
 			wait = 12
 		3:
-			_snap("3_collect_coins")
+			_snap("4_collect_coins")
 			phase = 4
 			wait = 60
 		4:
-			_snap("4_after_collect")
+			_snap("5_after_collect")
 			var got := int(main.get("gold")) - gold_before
 			print("gold +%d, waiting now %s" % [got, album.set_waiting()])
-			print("CHECK: ", "OK" if got == 2000 and not album.set_waiting() and main.get("album_root").get("_collect") == null else "FAIL")
+			print("CHECK: ", "OK" if got == 250 and not album.set_waiting() and (main.get("album_root").get("_collects") as Array).is_empty() else "FAIL")
 			main.call("_show_screen", "menu")
 			main.call("_refresh_menu_marks")
 			phase = 5
 			wait = 20
 		5:
-			_snap("5_menu_no_mark")
+			_snap("6_menu_no_mark")
 			quit()
 	return false

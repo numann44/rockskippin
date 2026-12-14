@@ -39,6 +39,7 @@ extends RefCounted
 const Roster := preload("res://scripts/album_roster.gd")
 const Art := preload("res://scripts/art.gd")
 const Sizes := preload("res://scripts/album_sizes.gd")
+const Themes := preload("res://scripts/themes.gd")
 
 const TIERS := ["common", "rare", "epic", "legendary"]
 ## New slots: the first run on a map, then the odds of 0, 1, 2 or 3 in a later run
@@ -69,7 +70,10 @@ const FAMILIAR := {"common": 1.0, "rare": 0.5, "epic": 0.25, "legendary": 0.1}
 ## Gold for each creature found, by tier (paid at game over), and for completing a map's whole
 ## album (2026-12-12: not paid at game over, the player collects it on that map's album page)
 const GOLD := {"common": 5, "rare": 15, "epic": 40, "legendary": 100}
-const SET_GOLD := 2000
+## Gold for finding every creature of one rarity on a map (user, 2026-12-14: a reward per rarity,
+## rising with rarity, collected on the album page). Replaces the old single 2000 per map; the
+## completed map's diamonds come with the reward that completes it.
+const TIER_GOLD := {"common": 250, "rare": 500, "epic": 750, "legendary": 1000}
 ## Rarity colors (cards, the NEW! word)
 const COLOR := {"common": Color("#8fc77a"), "rare": Color("#6fb7e0"), "epic": Color("#a98be0"), "legendary": Color("#ffd166")}
 const QUICK_SCALE := {"common": 0.8, "rare": 0.82, "epic": 0.86, "legendary": 0.95}
@@ -374,7 +378,7 @@ func passed(id: String, score: int) -> bool:
 
 
 ## This run's album lines for the game over card: {"label", "count", "gold", "icons", "no_gold"}.
-## Finds pay there by tier; a completed set's gold waits on its album page (collect_set).
+## Finds pay there by tier; rarity rewards wait on the album page (collect_tier).
 func reward_lines() -> Array:
 	var out := []
 	if not run_found.is_empty():
@@ -387,29 +391,56 @@ func reward_lines() -> Array:
 	return out
 
 
-## Maps whose completed album gold was collected
+## Maps whose completed album was rewarded (its diamonds; before 2026-12-14 also its 2000 gold)
 var sets_paid := {}
+## Rarity rewards collected: "map:tier" -> true
+var tiers_paid := {}
 
 
-## A map's album is complete and its gold not collected yet
-func can_collect_set(map_id: String) -> bool:
-	return sets_done.has(map_id) and not sets_paid.has(map_id)
+## Found / all creatures of one rarity on a map
+func tier_progress(map_id: String, tier: String) -> Vector2i:
+	var all := of_map(map_id, "", tier)
+	var n := 0
+	for e in all:
+		if seen.has(String(e["id"])):
+			n += 1
+	return Vector2i(n, all.size())
 
 
-## Any completed album with gold waiting (the menu's album mark)
+## Every creature of that rarity is found and its gold not collected yet
+func can_collect_tier(map_id: String, tier: String) -> bool:
+	if tiers_paid.has(map_id + ":" + tier) or sets_paid.has(map_id):
+		return false
+	var p := tier_progress(map_id, tier)
+	return p.y > 0 and p.x >= p.y
+
+
+func tier_paid(map_id: String, tier: String) -> bool:
+	return tiers_paid.has(map_id + ":" + tier) or sets_paid.has(map_id)
+
+
+## Any rarity reward waiting on any map (the menu's album mark)
 func set_waiting() -> bool:
-	for m in sets_done:
-		if not sets_paid.has(m):
-			return true
+	for t in Themes.all():
+		for tier in TIERS:
+			if can_collect_tier(String(t["id"]), tier):
+				return true
 	return false
 
 
-## Takes a completed album's gold once: SET_GOLD, then 0
-func collect_set(map_id: String) -> int:
-	if not can_collect_set(map_id):
-		return 0
-	sets_paid[map_id] = true
-	return SET_GOLD
+## Takes a rarity's reward once: {"gold", "map_done"}; map_done is true when this was the last
+## reward of a completed map (its diamonds come with it)
+func collect_tier(map_id: String, tier: String) -> Dictionary:
+	if not can_collect_tier(map_id, tier):
+		return {"gold": 0, "map_done": false}
+	tiers_paid[map_id + ":" + tier] = true
+	var done := sets_done.has(map_id)
+	for t in TIERS:
+		if not tiers_paid.has(map_id + ":" + t):
+			done = false
+	if done:
+		sets_paid[map_id] = true
+	return {"gold": int(TIER_GOLD[tier]), "map_done": done}
 
 
 ## Creatures found but not looked at in the album yet (id -> order of the find), over any number of runs. Their
@@ -481,6 +512,9 @@ func load_from(cf: ConfigFile) -> void:
 	sets_paid = {}
 	for m in cf.get_value("album", "sets_paid", []):
 		sets_paid[String(m)] = true
+	tiers_paid = {}
+	for k in cf.get_value("album", "tiers_paid", []):
+		tiers_paid[String(k)] = true
 
 
 func save_to(cf: ConfigFile) -> void:
@@ -493,3 +527,4 @@ func save_to(cf: ConfigFile) -> void:
 	cf.set_value("album", "shown_at", shown_at)
 	cf.set_value("album", "sets", sets_done.keys())
 	cf.set_value("album", "sets_paid", sets_paid.keys())
+	cf.set_value("album", "tiers_paid", tiers_paid.keys())
