@@ -11,10 +11,6 @@ signal closed
 const Art := preload("res://scripts/art.gd")
 const TEXT_DARK := Color("#2b2235")
 const TEXT_PANEL := Color("#4a3328")
-const W := 880.0
-const H := 960.0
-const HERO := 400.0
-const HERO_Y := 100.0
 ## The one line under the stone (game voice, a few words)
 const LINE := "Thanks for skipping!"
 
@@ -28,9 +24,24 @@ var btn_mail: Control
 var btn_close: Control
 var _armed := false
 var _t := 0.0
+var hero_y := 0.0
+
+
+## Layout being tried (user picks one): 0 = board with ribbon (first version), 1 = MASCOT (big
+## Heart stone over a compact card, one line, wide RATE, small envelope), 2 = STARS (stone over a
+## compact card, five stars that all open the store page), 3 = SHEET (low wide card, stone on the
+## left, line + RATE + envelope on the right)
+var layout := 0
+var stars: Array[Control] = []
 
 
 func build() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	stars.clear()
+	btn_mail = null
+	btn_rate = null
 	main._anchor(self, Vector4(0, 0, 1, 1), Vector4.ZERO)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dim := ColorRect.new()
@@ -38,6 +49,19 @@ func build() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
+	match layout:
+		1:
+			_build_mascot()
+		2:
+			_build_stars()
+		3:
+			_build_sheet()
+		_:
+			_build_board()
+	visible = false
+
+
+func _panel(w: float, h: float, anchors: Vector4, offsets: Vector4) -> void:
 	var np := NinePatchRect.new()
 	np.texture = Art.tex("login_panel")
 	np.patch_margin_left = 110
@@ -46,47 +70,121 @@ func build() -> void:
 	np.patch_margin_bottom = 150
 	np.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card = np
-	main._anchor(card, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-W / 2.0, -H / 2.0 + 40.0, W / 2.0, H / 2.0 + 40.0))
-	card.pivot_offset = Vector2(W, H) / 2.0
+	main._anchor(card, anchors, offsets)
+	card.pivot_offset = Vector2(w, h) / 2.0
 	add_child(card)
-	# The Heart stone, alone, in the middle
+
+
+func _hero_at(size: float, pos: Vector2) -> void:
 	hero = main._image(Art.tex("stone_heart_happy"))
-	hero.size = Vector2(HERO, HERO)
-	hero.position = Vector2((W - HERO) / 2.0, HERO_Y)
+	hero.size = Vector2(size, size)
+	hero.position = pos
 	hero.pivot_offset = hero.size / 2.0
+	hero_y = pos.y
 	card.add_child(hero)
+
+
+func _close_at(pos: Vector2, size := 130.0) -> void:
+	btn_close = main._image(Art.tex("ui_button_close"))
+	btn_close.size = Vector2(size, size)
+	btn_close.position = pos
+	btn_close.pivot_offset = Vector2(size, size) / 2.0
+	card.add_child(btn_close)
+
+
+func _rate_btn(w: float, h: float, pos: Vector2) -> void:
+	btn_rate = main._wide_button("ui_button_rate_wide", "RATE", Color("#57cc99"), w, h)
+	btn_rate.size = Vector2(w, h)
+	btn_rate.position = pos
+	card.add_child(btn_rate)
+
+
+func _mail_btn(size: float, pos: Vector2) -> void:
+	btn_mail = main._icon_button("ui_button_mail", "mail", true)
+	btn_mail.custom_minimum_size = Vector2(size, size)
+	btn_mail.size = Vector2(size, size)
+	btn_mail.pivot_offset = Vector2(size, size) / 2.0
+	btn_mail.position = pos
+	card.add_child(btn_mail)
+
+
+## 0: the first version (gift board, ribbon, stone, line, RATE + envelope)
+func _build_board() -> void:
+	var w := 880.0
+	var h := 960.0
+	_panel(w, h, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0 + 40.0, w / 2.0, h / 2.0 + 40.0))
+	_hero_at(400.0, Vector2((w - 400.0) / 2.0, 100.0))
 	line = main._label(60, TEXT_PANEL, false)
 	line.text = LINE
 	line.position = Vector2(40, 470)
-	line.size = Vector2(W - 80.0, 90)
+	line.size = Vector2(w - 80.0, 90)
 	card.add_child(line)
-	# RATE (the PLAY button's green pill) with the envelope beside it
-	btn_rate = main._wide_button("ui_button_rate_wide", "RATE", Color("#57cc99"), 520, 180)
-	btn_rate.size = Vector2(520, 180)
-	btn_rate.position = Vector2((W - 520.0 - 30.0 - 180.0) / 2.0, 600.0)
-	card.add_child(btn_rate)
-	btn_mail = main._icon_button("ui_button_mail", "mail", true)
-	btn_mail.custom_minimum_size = Vector2(180, 180)
-	btn_mail.size = Vector2(180, 180)
-	btn_mail.pivot_offset = Vector2(90, 90)
-	btn_mail.position = Vector2(btn_rate.position.x + 520.0 + 30.0, 600.0)
-	card.add_child(btn_mail)
-	# Ribbon over the top edge, X on the top-right corner (as on the DAILY GIFT board)
+	_rate_btn(520, 180, Vector2((w - 730.0) / 2.0, 600.0))
+	_mail_btn(180, Vector2((w - 730.0) / 2.0 + 550.0, 600.0))
 	var banner: TextureRect = main._image(Art.tex("login_banner"))
 	banner.size = Vector2(700, 212)
-	banner.position = Vector2((W - 700.0) / 2.0, -130.0)
+	banner.position = Vector2((w - 700.0) / 2.0, -130.0)
 	var bl: Label = main._label(78, TEXT_DARK, false)
 	bl.text = "RATE US"
 	bl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bl.offset_bottom = -14
 	banner.add_child(bl)
 	card.add_child(banner)
-	btn_close = main._image(Art.tex("ui_button_close"))
-	btn_close.size = Vector2(130, 130)
-	btn_close.position = Vector2(W - 100.0, -36.0)
-	btn_close.pivot_offset = Vector2(65, 65)
-	card.add_child(btn_close)
-	visible = false
+	_close_at(Vector2(w - 100.0, -36.0))
+
+
+## 1: MASCOT. The Heart stone, big, sits on top of a compact card; one line in the game's display
+## lettering, one wide RATE, a small envelope under it. No ribbon.
+func _build_mascot() -> void:
+	var w := 800.0
+	var h := 660.0
+	_panel(w, h, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0 + 150.0, w / 2.0, h / 2.0 + 150.0))
+	_hero_at(560.0, Vector2((w - 560.0) / 2.0, -400.0))
+	line = main._label(76, Color.WHITE)
+	line.text = LINE
+	line.position = Vector2(30, 110)
+	line.size = Vector2(w - 60.0, 110)
+	card.add_child(line)
+	_rate_btn(560, 180, Vector2((w - 560.0) / 2.0, 260.0))
+	_mail_btn(110, Vector2((w - 110.0) / 2.0, 470.0))
+	_close_at(Vector2(w - 96.0, -34.0), 116.0)
+
+
+## 2: STARS. Stone on top of a compact card and five stars; every star opens the same store page
+## (no vote of ours is kept or filtered). No text, no envelope (feedback goes to the help screen).
+func _build_stars() -> void:
+	var w := 820.0
+	var h := 520.0
+	_panel(w, h, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0 + 150.0, w / 2.0, h / 2.0 + 150.0))
+	_hero_at(500.0, Vector2((w - 500.0) / 2.0, -360.0))
+	var sz := 124.0
+	var gap := 12.0
+	var x0 := (w - (sz * 5.0 + gap * 4.0)) / 2.0
+	for i in 5:
+		var st: TextureRect = main._image(Art.tex("ui_star_full"))
+		st.size = Vector2(sz, sz)
+		st.position = Vector2(x0 + i * (sz + gap), 190.0)
+		st.pivot_offset = st.size / 2.0
+		card.add_child(st)
+		stars.append(st)
+	_close_at(Vector2(w - 96.0, -34.0), 116.0)
+
+
+## 3: SHEET. A low, wide card near the bottom of the screen; the stone peeks over its top-left,
+## the line, RATE and a small envelope sit on the right. No ribbon.
+func _build_sheet() -> void:
+	var w := 1000.0
+	var h := 560.0
+	_panel(w, h, Vector4(0.5, 1.0, 0.5, 1.0), Vector4(-w / 2.0, -h - 260.0, w / 2.0, -260.0))
+	_hero_at(540.0, Vector2(-20.0, -130.0))
+	line = main._label(66, Color.WHITE)
+	line.text = "Thanks for\nskipping!"
+	line.position = Vector2(460, 70)
+	line.size = Vector2(480, 190)
+	card.add_child(line)
+	_rate_btn(340, 160, Vector2(470, 300))
+	_mail_btn(120, Vector2(830, 320))
+	_close_at(Vector2(w - 96.0, -34.0), 116.0)
 
 
 func open() -> void:
@@ -116,7 +214,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	# A slow, gentle bob; nothing else moves
-	hero.position.y = HERO_Y + sin(_t * 2.2) * 7.0
+	hero.position.y = hero_y + sin(_t * 2.2) * 7.0
 
 
 func _hit(c: Control, pos: Vector2) -> bool:
@@ -143,9 +241,15 @@ func _input(event: InputEvent) -> void:
 	if _hit(btn_close, pos):
 		main._press(btn_close)
 		close()
-	elif _hit(btn_rate, pos):
+	elif btn_rate and _hit(btn_rate, pos):
 		main._press(btn_rate)
 		main._rate_open_store()
-	elif _hit(btn_mail, pos):
+	elif btn_mail and _hit(btn_mail, pos):
 		main._press(btn_mail)
 		main._rate_open_mail()
+	else:
+		for st in stars:
+			if _hit(st, pos):
+				main._press(st)
+				main._rate_open_store()
+				return
