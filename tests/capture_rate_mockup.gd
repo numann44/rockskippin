@@ -1,5 +1,5 @@
 extends SceneTree
-## Video of the RATE US flow in the real game (placeholders until the 2 button images arrive):
+## Video of the RATE US flow in the real game (art pack 37 v3):
 ## the menu with the RATE button, real taps opening the card (Heart stone, one line, RATE,
 ## envelope, close X), then the automatic moment: a NEW BEST game over card for an eligible player,
 ## where the game asks the store for its rating card (drawn here as a plain stand-in; the stores

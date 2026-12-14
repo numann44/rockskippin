@@ -49,6 +49,11 @@ func build() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
+	# The designed card (art pack 37 v3) wins whenever it is there
+	if Art.tex("rate_card") != null:
+		_build_art()
+		visible = false
+		return
 	match layout:
 		1:
 			_build_mascot()
@@ -106,6 +111,28 @@ func _mail_btn(size: float, pos: Vector2) -> void:
 	btn_mail.pivot_offset = Vector2(size, size) / 2.0
 	btn_mail.position = pos
 	card.add_child(btn_mail)
+
+
+## Art pack 37 v3: the designed card (Heart stone, scene, "RATE US" and the line are in the art),
+## shown at 90% (900 x 1170, centered) as in the preview; RATE (word in the art), the envelope and
+## the game's close X sit where the preview put them (card canvas coordinates x 0.9).
+const ART_SCALE := 0.9
+
+func _build_art() -> void:
+	var w := 1000.0 * ART_SCALE
+	var h := 1300.0 * ART_SCALE
+	var img: TextureRect = main._image(Art.tex("rate_card"))
+	card = img
+	main._anchor(card, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0, w / 2.0, h / 2.0))
+	card.pivot_offset = Vector2(w, h) / 2.0
+	add_child(card)
+	hero = null
+	btn_rate = main._wide_button("ui_button_rate_wide", "", Color("#57cc99"), 640 * ART_SCALE, 220 * ART_SCALE)
+	btn_rate.size = Vector2(640, 220) * ART_SCALE
+	btn_rate.position = Vector2(68, 874) * ART_SCALE
+	card.add_child(btn_rate)
+	_mail_btn(200 * ART_SCALE, Vector2(726, 884) * ART_SCALE)
+	_close_at(Vector2(781, 121) * ART_SCALE, 159 * ART_SCALE)
 
 
 ## 0: the first version (gift board, ribbon, stone, line, RATE + envelope)
@@ -213,7 +240,9 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	# A slow, gentle bob; nothing else moves
+	# A slow, gentle bob; nothing else moves (the designed card has its stone in the art)
+	if hero == null:
+		return
 	hero.position.y = hero_y + sin(_t * 2.2) * 7.0
 
 
