@@ -24,17 +24,37 @@ const BOX := Color("#efe4d2")
 const GREEN := Color("#57cc99")
 const TEAL := Color("#5bb8b0")
 const GREY := Color("#9a9a9a")
-const X0 := 60.0
-const TILE_W := 300.0
-const TILE_GAP := 30.0
-const HEADER_DROP := 110.0
+const CREAM := Color("#f7e4c3")
+const GOLD_LIGHT := Color("#f3d58a")
+const AMOUNT_COLOR := Color("#4a3328")
+## Layout from the design tool's shop_preview.png (pack 38), in a 1080x1920 box
+const BOARD := Rect2(45, 253, 983, 1533)
+const TITLE_Y := 340.0
+const NO_ADS_CARD := Rect2(64, 425, 948, 237)
+const NO_ADS_BTN := Rect2(682, 474, 286, 103)
+const TILE_X0 := 75.0
+const TILE_STEP_X := 320.0
+const ROW_Y := [679.0, 1021.0, 1363.0]
+const TILE := Vector2(288, 317)
+const GOLD_TILE_H := 298.0
+## Inside a card
+const TILE_BTN := Rect2(20, 212, 248, 89)
+const GOLD_BTN := Rect2(20, 194, 248, 89)
+const PILE := Vector2(216, 162)
+const PILE_Y := 88.0
+const GOLD_PILE_Y := 72.0
+const AMOUNT_Y := 179.0
+const GOLD_AMOUNT_Y := 162.0
+const FREE_PLUS := Vector2(216, 93)
+const FREE_DOTS := Vector2(145, 174)
+const RESTORE_Y := 1715.0
 
 var main: Node
 var _box: Control
 var _back: Control
 var _no_ads_card: Control
 var _no_ads_btn: Control
-var _no_ads_tick: Control
+var _no_ads_owned: Control
 var _free_btn: Control
 var _free_dots: Array = []
 var _free_clock: Label
@@ -54,85 +74,75 @@ func build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.12, 0.09, 0.18, 0.72)
+	shade.color = Color(0.1, 0.07, 0.15, 0.7)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
+	# One 1080x1920 box centred on the screen: every position below is the one in shop_preview.png
 	_box = Control.new()
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Everything sits HEADER_DROP lower than the 1080x1700 box's top so the SHOP title stays clear of
-	# the diamond + gold counter row on 16:9 phones (as on the album)
-	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850 + HEADER_DROP, 540, 850 + HEADER_DROP))
+	main._anchor(_box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -960, 540, 960))
 	add_child(_box)
-	var title: Label = main._label(84, Color.WHITE)
+	_box.add_child(_art("shop_board", BOARD, Color("#3e9a93"), 60))
+	var title: Label = main._label(112, CREAM)
 	title.text = "SHOP"
-	main._anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 50, 0, 160))
+	title.position = Vector2(0, TITLE_Y - 70)
+	title.size = Vector2(1080, 140)
 	_box.add_child(title)
 
-	# --- NO ADS
-	_no_ads_card = _panel(Rect2(X0, 200, 960, 230), BOX, 40)
+	# --- NO ADS (the card has the mark and the words; the owned look has the tick)
+	_no_ads_card = _art("shop_card_no_ads", NO_ADS_CARD, BOX, 40)
 	_box.add_child(_no_ads_card)
-	var no_ads_icon := _no_ads_icon(170)
-	no_ads_icon.position = Vector2(40, 30)
-	_no_ads_card.add_child(no_ads_icon)
-	var nl: Label = main._label(76, PANEL_TEXT, false)
-	nl.text = "NO ADS"
-	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	nl.position = Vector2(240, 40)
-	nl.size = Vector2(380, 150)
-	_no_ads_card.add_child(nl)
-	_no_ads_btn = _price_button(Store.price_text(Shop.NO_ADS), Vector2(280, 130), GREEN)
-	_no_ads_btn.position = Vector2(640, 50)
-	_no_ads_card.add_child(_no_ads_btn)
+	if Art.tex("shop_card_no_ads") == null:
+		var nl: Label = main._label(76, PANEL_TEXT, false)
+		nl.text = "NO ADS"
+		nl.position = Vector2(240, 40)
+		nl.size = Vector2(380, 150)
+		_no_ads_card.add_child(nl)
+	_no_ads_owned = _art("shop_card_no_ads_owned", NO_ADS_CARD, Color("#d9f2df"), 40)
+	_box.add_child(_no_ads_owned)
+	_no_ads_btn = _price_button(Store.price_text(Shop.NO_ADS), NO_ADS_BTN.size, "shop_button_price", GREEN)
+	_no_ads_btn.position = NO_ADS_BTN.position
+	_box.add_child(_no_ads_btn)
 	_buttons[Shop.NO_ADS["id"]] = _no_ads_btn
-	_no_ads_tick = _tick(120)
-	_no_ads_tick.position = Vector2(720, 55)
-	_no_ads_card.add_child(_no_ads_tick)
 
-	# --- DIAMONDS: FREE tile + 5 packs
+	# --- DIAMONDS: FREE card + 5 packs (3 x 2)
 	var tiles := [{"free": true}]
 	tiles.append_array(Shop.PACKS)
 	for i in tiles.size():
-		var col := i % 3
-		var row := i / 3
-		var r := Rect2(X0 + col * (TILE_W + TILE_GAP), 470 + row * 350, TILE_W, 320)
-		var tile := _panel(r, BOX, 36)
-		_box.add_child(tile)
+		var r := Rect2(TILE_X0 + (i % 3) * TILE_STEP_X, ROW_Y[i / 3], TILE.x, TILE.y)
 		var p: Dictionary = tiles[i]
 		if p.has("free"):
-			_build_free(tile)
+			var ft := _art("shop_card_free", r, Color("#cdeedc"), 36)
+			_box.add_child(ft)
+			_build_free(ft)
 			continue
-		tile.add_child(_dia_pile(i, Rect2(30, 14, 240, 130)))
-		var amt: Label = main._label(56, PANEL_TEXT, false)
-		amt.text = _num(int(p["dia"]))
-		amt.position = Vector2(0, 160)
-		amt.size = Vector2(TILE_W, 64)
-		tile.add_child(amt)
-		var b := _price_button(Store.price_text(p), Vector2(250, 96), GREEN)
-		b.position = Vector2(25, 214)
+		var tile := _art("shop_card_pack", r, BOX, 36)
+		_box.add_child(tile)
+		tile.add_child(_pile("shop_dia_%d" % i, PILE_Y, i, true))
+		tile.add_child(_amount(int(p["dia"]), AMOUNT_Y))
+		var b := _price_button(Store.price_text(p), TILE_BTN.size, "shop_button_price", GREEN)
+		b.position = TILE_BTN.position
 		tile.add_child(b)
 		_buttons[p["id"]] = b
 
 	# --- GOLD for diamonds
 	for i in Shop.GOLD_BUNDLES.size():
 		var g: Dictionary = Shop.GOLD_BUNDLES[i]
-		var r := Rect2(X0 + i * (TILE_W + TILE_GAP), 1180, TILE_W, 300)
-		var tile := _panel(r, BOX, 36)
+		var r := Rect2(TILE_X0 + i * TILE_STEP_X, ROW_Y[2], TILE.x, GOLD_TILE_H)
+		var tile := _art("shop_card_gold", r, BOX, 36)
 		_box.add_child(tile)
-		tile.add_child(_coin_pile(i, Rect2(30, 10, 240, 120)))
-		var amt: Label = main._label(56, PANEL_TEXT, false)
-		amt.text = _num(int(g["gold"]))
-		amt.position = Vector2(0, 140)
-		amt.size = Vector2(TILE_W, 64)
-		tile.add_child(amt)
-		var b := _dia_button(int(g["dia"]), Vector2(250, 96))
-		b.position = Vector2(25, 194)
+		tile.add_child(_pile("shop_gold_%d" % (i + 1), GOLD_PILE_Y, i, false))
+		tile.add_child(_amount(int(g["gold"]), GOLD_AMOUNT_Y))
+		var b := _dia_button(int(g["dia"]), GOLD_BTN.size)
+		b.position = GOLD_BTN.position
 		tile.add_child(b)
 		_buttons[g["id"]] = b
 
 	# --- RESTORE (iOS needs it; harmless on Android)
-	_restore = main._label(36, Color(1, 1, 1, 0.8))
+	_restore = main._label(40, GOLD_LIGHT)
 	_restore.text = "RESTORE PURCHASES"
-	main._anchor(_restore, Vector4(0.5, 0, 0.5, 0), Vector4(-260, 1510, 260, 1570))
+	_restore.position = Vector2(290, RESTORE_Y - 35)
+	_restore.size = Vector2(500, 70)
 	_box.add_child(_restore)
 
 	var has_back := Art.tex("ui_button_back") != null
@@ -144,41 +154,42 @@ func build() -> void:
 	add_child(_back)
 
 
+## The FREE card: its art has the diamond; "+1", today's 3 dots and the ad button go on top
 func _build_free(tile: Control) -> void:
-	var d: Control = main._diamond_icon(120)
-	d.position = Vector2(60, 34)
-	tile.add_child(d)
-	var plus: Label = main._label(60, PANEL_TEXT, false)
+	if Art.tex("shop_card_free") == null:
+		var d: Control = main._diamond_icon(120)
+		d.position = Vector2(40, 34)
+		tile.add_child(d)
+	var plus: Label = main._label(64, PANEL_TEXT, false)
 	plus.text = "+%d" % Shop.AD_DIA
-	plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	plus.position = Vector2(180, 54)
-	plus.size = Vector2(110, 80)
+	plus.position = FREE_PLUS - Vector2(60, 45)
+	plus.size = Vector2(120, 90)
 	tile.add_child(plus)
-	# What is left today: one dot per ad (the countdown-dot style the player knows from FLY)
 	var dots := HBoxContainer.new()
-	dots.add_theme_constant_override("separation", 14)
+	dots.add_theme_constant_override("separation", 18)
 	dots.alignment = BoxContainer.ALIGNMENT_CENTER
 	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dots.position = Vector2(0, 168)
-	dots.size = Vector2(TILE_W, 34)
+	dots.position = FREE_DOTS - Vector2(80, 16)
+	dots.size = Vector2(160, 32)
 	tile.add_child(dots)
 	for k in Shop.AD_PER_DAY:
 		var dot := Control.new()
-		dot.custom_minimum_size = Vector2(26, 26)
+		dot.custom_minimum_size = Vector2(30, 30)
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		dot.set_meta("on", true)
 		dot.draw.connect(func() -> void:
 			var on := bool(dot.get_meta("on"))
-			dot.draw_circle(Vector2(13, 13), 12, Color("#8fe3ff") if on else Color(INK, 0.2))
-			dot.draw_arc(Vector2(13, 13), 12, 0, TAU, 24, INK, 3, true))
+			dot.draw_circle(Vector2(15, 15), 13, Color("#8fe3ff") if on else Color(INK, 0.15))
+			dot.draw_arc(Vector2(15, 15), 13, 0, TAU, 24, INK, 3.5, true))
 		dots.add_child(dot)
 		_free_dots.append(dot)
-	_free_btn = _ad_button(Vector2(250, 96))
-	_free_btn.position = Vector2(25, 214)
+	_free_btn = _ad_button(TILE_BTN.size)
+	_free_btn.position = TILE_BTN.position
 	tile.add_child(_free_btn)
-	_free_clock = main._label(40, PANEL_TEXT, false)
-	_free_clock.position = Vector2(25, 214)
-	_free_clock.size = Vector2(250, 96)
+	# Out of ads today: the button's place shows the time until tomorrow's
+	_free_clock = main._label(46, PANEL_TEXT, false)
+	_free_clock.position = TILE_BTN.position
+	_free_clock.size = TILE_BTN.size
 	tile.add_child(_free_clock)
 
 
@@ -192,7 +203,8 @@ func open() -> void:
 func refresh() -> void:
 	var shop = main.shop
 	_no_ads_btn.visible = not shop.no_ads
-	_no_ads_tick.visible = shop.no_ads
+	_no_ads_card.visible = not shop.no_ads
+	_no_ads_owned.visible = shop.no_ads
 	var left: int = shop.ads_left(main._today())
 	for k in _free_dots.size():
 		_free_dots[k].set_meta("on", k < left)
@@ -258,7 +270,7 @@ func _buy_no_ads() -> void:
 		main._save()
 		main._play("perfect", 1.2, -4.0)
 		refresh()
-		main._pop(_no_ads_tick, 1.5))
+		main._pop(_no_ads_owned, 1.06))
 
 
 func _watch_ad() -> void:
@@ -381,37 +393,63 @@ func _panel(r: Rect2, fill: Color, radius: int) -> Panel:
 	return p
 
 
-func _pill(sz: Vector2, color: Color) -> Control:
+## A part of the screen from pack 38 art, stretched to its spot; a plain box until the art is there
+func _art(id: String, r: Rect2, fallback: Color, radius: int) -> Control:
+	var tex := Art.tex(id)
+	var c: Control
+	if tex:
+		var t: TextureRect = main._image(tex)
+		t.stretch_mode = TextureRect.STRETCH_SCALE
+		c = t
+	else:
+		c = _panel(Rect2(Vector2.ZERO, r.size), fallback, radius)
+	c.position = r.position
+	c.size = r.size
+	c.pivot_offset = r.size / 2.0
+	return c
+
+
+## A button body: the art (empty face) or a plain pill
+func _button_body(art_id: String, sz: Vector2, color: Color) -> Control:
+	if Art.tex(art_id):
+		return _art(art_id, Rect2(Vector2.ZERO, sz), color, 30)
 	var p := _panel(Rect2(Vector2.ZERO, sz), color, int(sz.y * 0.4))
 	(p.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = 12
 	p.pivot_offset = sz / 2.0
 	return p
 
 
-func _price_button(text: String, sz: Vector2, color: Color) -> Control:
-	var b := _pill(sz, color)
-	var l: Label = main._label(int(sz.y * 0.4), Color.WHITE)
-	l.text = text
-	l.position = Vector2(0, -4)
+## The art's face sits above its bottom lip: text centres a little high
+func _face_label(size: int, sz: Vector2) -> Label:
+	var l: Label = main._label(size, Color.WHITE)
+	l.position = Vector2(0, -sz.y * 0.06)
 	l.size = sz
+	return l
+
+
+func _price_button(text: String, sz: Vector2, art_id: String, color: Color) -> Control:
+	var b := _button_body(art_id, sz, color)
+	var l := _face_label(int(sz.y * 0.48), sz)
+	l.text = text
 	b.add_child(l)
+	_fit(l, sz.x - 40.0)
 	return b
 
 
-## Diamond icon + the number of diamonds a gold bundle costs
+## Diamond icon + the number of diamonds a gold bundle costs, on the teal button
 func _dia_button(n: int, sz: Vector2) -> Control:
-	var b := _pill(sz, TEAL)
+	var b := _button_body("shop_button_dia", sz, TEAL)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = Vector2(0, -4)
+	row.position = Vector2(0, -sz.y * 0.06)
 	row.size = sz
 	b.add_child(row)
-	var d: Control = main._diamond_icon(sz.y * 0.62)
+	var d: Control = main._diamond_icon(sz.y * 0.6)
 	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(d)
-	var l: Label = main._label(int(sz.y * 0.42), Color.WHITE)
+	var l: Label = main._label(int(sz.y * 0.48), Color.WHITE)
 	l.text = _num(n)
 	row.add_child(l)
 	b.set_meta("label", l)
@@ -419,61 +457,43 @@ func _dia_button(n: int, sz: Vector2) -> Control:
 	return b
 
 
-## The free tile's button: the ad TV icon + FREE (same language as CONTINUE?'s ad button)
+## The FREE card's button: the art has the TV and FREE drawn in
 func _ad_button(sz: Vector2) -> Control:
-	var b := _pill(sz, Color("#7cc142"))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = Vector2(0, -4)
-	row.size = sz
-	b.add_child(row)
-	var tv_tex := Art.tex("ui_icon_ad")
-	if tv_tex:
-		var tv: TextureRect = main._image(tv_tex)
-		tv.custom_minimum_size = Vector2(sz.y * 0.66, sz.y * 0.66)
-		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(tv)
-	var l: Label = main._label(int(sz.y * 0.42), Color.WHITE)
+	if Art.tex("shop_button_ad"):
+		return _button_body("shop_button_ad", sz, Color("#7cc142"))
+	var b := _button_body("", sz, Color("#7cc142"))
+	var l := _face_label(int(sz.y * 0.44), sz)
 	l.text = "FREE"
-	row.add_child(l)
+	b.add_child(l)
 	return b
 
 
-## Placeholder NO ADS mark: the ad TV icon crossed out
-func _no_ads_icon(s: float) -> Control:
-	var c := Control.new()
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.size = Vector2(s, s)
-	var tv_tex := Art.tex("ui_icon_ad")
-	if tv_tex:
-		var tv: TextureRect = main._image(tv_tex)
-		tv.size = Vector2(s, s)
-		c.add_child(tv)
-	var cross := Control.new()
-	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cross.size = Vector2(s, s)
-	cross.draw.connect(func() -> void:
-		cross.draw_line(Vector2(s * 0.12, s * 0.12), Vector2(s * 0.88, s * 0.88), INK, 22, true)
-		cross.draw_line(Vector2(s * 0.12, s * 0.12), Vector2(s * 0.88, s * 0.88), Color("#e76f51"), 12, true))
-	c.add_child(cross)
-	return c
-
-
-func _tick(s: float) -> Control:
-	var tex := Art.tex("missions_check")
-	var c: Control
+## A pack's pile (shop_dia_1..5 / shop_gold_1..3), centred on the card at height cy
+func _pile(id: String, cy: float, tier: int, dia: bool) -> Control:
+	var r := Rect2(Vector2((TILE.x - PILE.x) / 2.0, cy - PILE.y / 2.0), PILE)
+	var tex := Art.tex(id)
 	if tex:
-		c = main._image(tex)
-	else:
-		c = Control.new()
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.draw.connect(func() -> void:
-			c.draw_polyline(PackedVector2Array([Vector2(s * 0.15, s * 0.5), Vector2(s * 0.4, s * 0.75), Vector2(s * 0.85, s * 0.22)]), GREEN, 18, true))
-	c.size = Vector2(s, s)
-	c.pivot_offset = c.size / 2.0
-	return c
+		var t: TextureRect = main._image(tex)
+		t.position = r.position
+		t.size = r.size
+		return t
+	return _dia_pile(tier, r) if dia else _coin_pile(tier, r)
+
+
+## The pack's amount, dark on the cream card
+func _amount(n: int, cy: float) -> Label:
+	var l: Label = main._label(60, AMOUNT_COLOR, false)
+	l.text = _num(n)
+	l.position = Vector2(0, cy - 40.0)
+	l.size = Vector2(TILE.x, 80)
+	return l
+
+
+func _fit(l: Label, w: float) -> void:
+	var fs := l.get_theme_font_size("font_size")
+	while fs > 20 and l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)
 
 
 ## Placeholder pile: more diamonds for bigger packs (the real art draws one pile per pack)
