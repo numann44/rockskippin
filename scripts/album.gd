@@ -71,9 +71,13 @@ const FAMILIAR := {"common": 1.0, "rare": 0.5, "epic": 0.25, "legendary": 0.1}
 ## album (2026-12-12: not paid at game over, the player collects it on that map's album page)
 const GOLD := {"common": 5, "rare": 15, "epic": 40, "legendary": 100}
 ## Gold for finding every creature of one rarity on a map (user, 2026-12-14: a reward per rarity,
-## rising with rarity, collected on the album page). Replaces the old single 2000 per map; the
-## completed map's diamonds come with the reward that completes it.
+## rising with rarity, collected on the album page).
 const TIER_GOLD := {"common": 250, "rare": 500, "epic": 750, "legendary": 1000}
+## Diamonds with a rarity's reward (user, 2026-12-14: the Legendary category pays diamonds)
+const TIER_DIAMONDS := {"common": 0, "rare": 0, "epic": 0, "legendary": 10}
+## The whole map's album complete: its own reward, gold and diamonds, collected at the top of the page
+const MAP_GOLD := 1000
+const MAP_DIAMONDS := 25
 ## Rarity colors (cards, the NEW! word)
 const COLOR := {"common": Color("#8fc77a"), "rare": Color("#6fb7e0"), "epic": Color("#a98be0"), "legendary": Color("#ffd166")}
 const QUICK_SCALE := {"common": 0.8, "rare": 0.82, "epic": 0.86, "legendary": 0.95}
@@ -391,7 +395,8 @@ func reward_lines() -> Array:
 	return out
 
 
-## Maps whose completed album was rewarded (its diamonds; before 2026-12-14 also its 2000 gold)
+## Maps whose whole-album reward was collected (before 2026-12-14 the old 2000 gold, which also
+## counts every rarity reward of that map as paid)
 var sets_paid := {}
 ## Rarity rewards collected: "map:tier" -> true
 var tiers_paid := {}
@@ -419,28 +424,36 @@ func tier_paid(map_id: String, tier: String) -> bool:
 	return tiers_paid.has(map_id + ":" + tier) or sets_paid.has(map_id)
 
 
-## Any rarity reward waiting on any map (the menu's album mark)
+## Any album reward waiting on any map (the menu's album mark)
 func set_waiting() -> bool:
 	for t in Themes.all():
+		if can_collect_map(String(t["id"])):
+			return true
 		for tier in TIERS:
 			if can_collect_tier(String(t["id"]), tier):
 				return true
 	return false
 
 
-## Takes a rarity's reward once: {"gold", "map_done"}; map_done is true when this was the last
-## reward of a completed map (its diamonds come with it)
+## Takes a rarity's reward once: {"gold", "diamonds"}
 func collect_tier(map_id: String, tier: String) -> Dictionary:
 	if not can_collect_tier(map_id, tier):
-		return {"gold": 0, "map_done": false}
+		return {"gold": 0, "diamonds": 0}
 	tiers_paid[map_id + ":" + tier] = true
-	var done := sets_done.has(map_id)
-	for t in TIERS:
-		if not tiers_paid.has(map_id + ":" + t):
-			done = false
-	if done:
-		sets_paid[map_id] = true
-	return {"gold": int(TIER_GOLD[tier]), "map_done": done}
+	return {"gold": int(TIER_GOLD[tier]), "diamonds": int(TIER_DIAMONDS[tier])}
+
+
+## The whole map's album is found and its own reward not collected yet
+func can_collect_map(map_id: String) -> bool:
+	return sets_done.has(map_id) and not sets_paid.has(map_id)
+
+
+## Takes the whole map's reward once: {"gold", "diamonds"}
+func collect_map(map_id: String) -> Dictionary:
+	if not can_collect_map(map_id):
+		return {"gold": 0, "diamonds": 0}
+	sets_paid[map_id] = true
+	return {"gold": MAP_GOLD, "diamonds": MAP_DIAMONDS}
 
 
 ## Creatures found but not looked at in the album yet (id -> order of the find), over any number of runs. Their

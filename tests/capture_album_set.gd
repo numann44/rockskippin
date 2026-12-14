@@ -1,7 +1,8 @@
 extends SceneTree
-## Screenshots of the album's rarity rewards: under each rarity heading a progress bar and its gold;
-## COLLECT once that rarity is complete (missions' button art), a tick once collected; the menu's
-## album button has a mark while one waits, and a tap pays it once with the missions' coin flight. Needs a window. Never writes the real save. Run:
+## Screenshots of the album rewards: under the page's COMPLETE ALBUM heading the whole map's reward
+## (gold + diamonds) and under each rarity heading a progress bar and its reward (the Legendary one
+## also pays diamonds), all shown in advance; COLLECT once complete, a tick once collected; the
+## menu's album button has a mark while one waits. Needs a window. Never writes the real save. Run:
 ##   godot --path . --resolution 1080x2340 --script res://tests/capture_album_set.gd -- --out=/tmp/set
 
 var out_dir := "user://shots"
@@ -10,6 +11,8 @@ var frames := 0
 var phase := 0
 var wait := 0
 var gold_before := 0
+var dia_before := 0
+var fails := 0
 
 
 func _initialize() -> void:
@@ -37,6 +40,19 @@ func _tap(at: Vector2) -> void:
 		Input.parse_input_event(ev)
 
 
+func _collect_btn(tier: String) -> Control:
+	for c in main.get("album_root").get("_collects"):
+		if String(c[1]) == tier:
+			return c[0]
+	return null
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		fails += 1
+		print("FAIL: ", what)
+
+
 func _process(_delta: float) -> bool:
 	frames += 1
 	if wait > 0:
@@ -56,13 +72,12 @@ func _process(_delta: float) -> bool:
 			album.sets_paid = {}
 			album.sets_done = {}
 			album.tiers_paid = {}
-			# All Commons and Rares, 3 of 4 Epics, 1 of 2 Legendaries; the Rare reward already taken
-			for tier in ["common", "rare"]:
-				for e in album.of_map("lake_morning", "", tier):
+			# Everything but one Epic; the Common and Rare rewards already taken
+			var last_epic: String = String(album.of_map("lake_morning", "", "epic")[3]["id"])
+			for e in album.of_map("lake_morning"):
+				if String(e["id"]) != last_epic:
 					album.passed(String(e["id"]), 10)
-			album.passed(String(album.of_map("lake_morning", "", "legendary")[0]["id"]), 10)
-			for e in album.of_map("lake_morning", "", "epic").slice(0, 3):
-				album.passed(String(e["id"]), 10)
+			album.tiers_paid["lake_morning:common"] = true
 			album.tiers_paid["lake_morning:rare"] = true
 			album.fresh = {}
 			main.call("_show_screen", "menu")
@@ -75,36 +90,45 @@ func _process(_delta: float) -> bool:
 			phase = 2
 			wait = 30
 		2:
-			_snap("2_album_top")
-			var sc: ScrollContainer = main.get("album_root").get("_scroll")
-			sc.scroll_vertical = 100000
-			phase = 21
-			wait = 15
-		21:
-			_snap("3_common_collect")
+			_snap("2_legendary_ready_map_shown")
 			gold_before = int(main.get("gold"))
-			var cs: Array = main.get("album_root").get("_collects")
-			if cs.is_empty():
-				print("FAIL: no COLLECT button")
-				quit(1)
-				return true
-			_tap((cs[0][0] as Control).get_global_rect().get_center())
+			dia_before = int(main.get("dia").count)
+			var b := _collect_btn("legendary")
+			_check(b != null, "Legendary COLLECT shown")
+			if b:
+				_tap(b.get_global_rect().get_center())
 			phase = 3
 			wait = 12
 		3:
-			_snap("4_collect_coins")
+			_snap("3_legendary_collect_flight")
 			phase = 4
 			wait = 60
 		4:
-			_snap("5_after_collect")
-			var got := int(main.get("gold")) - gold_before
-			print("gold +%d, waiting now %s" % [got, album.set_waiting()])
-			print("CHECK: ", "OK" if got == 250 and not album.set_waiting() and (main.get("album_root").get("_collects") as Array).is_empty() else "FAIL")
-			main.call("_show_screen", "menu")
-			main.call("_refresh_menu_marks")
+			_snap("4_legendary_collected")
+			_check(int(main.get("gold")) - gold_before == 1000 and int(main.get("dia").count) - dia_before == 10, "Legendary pays 1000 gold + 10 diamonds")
+			# The last Epic found: the whole map is complete
+			album.passed(String(album.of_map("lake_morning", "", "epic")[3]["id"]), 10)
+			album.fresh = {}
+			main.get("album_root").call("refill_keep_scroll")
 			phase = 5
 			wait = 20
 		5:
-			_snap("6_menu_no_mark")
+			_snap("5_map_complete_ready")
+			gold_before = int(main.get("gold"))
+			dia_before = int(main.get("dia").count)
+			var b := _collect_btn("")
+			_check(b != null, "COMPLETE ALBUM COLLECT shown")
+			if b:
+				_tap(b.get_global_rect().get_center())
+			phase = 6
+			wait = 12
+		6:
+			_snap("6_map_collect_flight")
+			phase = 7
+			wait = 60
+		7:
+			_snap("7_map_collected")
+			_check(int(main.get("gold")) - gold_before == 1000 and int(main.get("dia").count) - dia_before == 25, "whole map pays 1000 gold + 25 diamonds")
+			print("CHECK: ", "OK" if fails == 0 else "FAIL")
 			quit()
 	return false

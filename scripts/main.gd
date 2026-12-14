@@ -2914,22 +2914,24 @@ func _collect_mission(i: int, button: Control) -> void:
 	_refresh_menu_marks()
 
 
-## A rarity's album reward, collected on its album page: coins fly from the button to the counter;
-## the reward that completes the whole map also brings its diamonds
+## An album reward (a rarity's, or the whole map's when tier is ""), collected on its album page:
+## coins and diamonds fly from the button to the counters
 func _collect_album_tier(map_id: String, tier: String, button: Control) -> void:
-	var r: Dictionary = album.collect_tier(map_id, tier)
+	var r: Dictionary = album.collect_map(map_id) if tier == "" else album.collect_tier(map_id, tier)
 	var g := int(r["gold"])
-	if g <= 0:
+	var dn := int(r["diamonds"])
+	if g <= 0 and dn <= 0:
 		return
 	gold += g
 	var at := button.get_global_rect().get_center()
-	if bool(r["map_done"]):
-		dia.add(Diamonds.ALBUM_MAP)
-		_fly_diamonds(Diamonds.ALBUM_MAP, at)
+	if dn > 0:
+		dia.add(dn)
+		_fly_diamonds(dn, at)
 	_save()
 	_play("perfect", 1.5, -4.0)
-	_fly_coins(g, 0.5, at)
-	get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	if g > 0:
+		_fly_coins(g, 0.5, at)
+		get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
 	album_root.refill_keep_scroll()
 	_refresh_menu_marks()
 

@@ -167,24 +167,39 @@ func open(map_id: String) -> void:
 	_fill()
 
 
-## Under a rarity's heading: a progress bar (missions bar art), the reward (coin + gold) and, once
-## every creature of that rarity is found, COLLECT (missions button); a tick once collected.
-## Placeholder look from existing art until the album reward art arrives (album_tier_*).
+## Under a rarity's heading (or, with tier "", under the page's COMPLETE ALBUM heading): a progress
+## bar, the reward shown in advance (coin + gold, diamond + diamonds), dim until it can be taken, and
+## COLLECT (missions button) once that rarity (or the whole map) is found; a tick once collected.
+## Placeholder look from existing art until the album reward art arrives.
 func _tier_reward_row(map_id: String, tier: String) -> Control:
 	var row := Control.new()
 	row.custom_minimum_size = Vector2(0, 96)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var p: Vector2i = main.album.tier_progress(map_id, tier)
-	var paid: bool = main.album.tier_paid(map_id, tier)
-	var ready: bool = main.album.can_collect_tier(map_id, tier)
+	var p: Vector2i
+	var paid: bool
+	var ready: bool
+	var g := 0
+	var dn := 0
+	if tier == "":
+		p = Vector2i(main.album.found_count(map_id), Album.of_map(map_id).size())
+		paid = main.album.sets_paid.has(map_id)
+		ready = main.album.can_collect_map(map_id)
+		g = Album.MAP_GOLD
+		dn = Album.MAP_DIAMONDS
+	else:
+		p = main.album.tier_progress(map_id, tier)
+		paid = main.album.tier_paid(map_id, tier)
+		ready = main.album.can_collect_tier(map_id, tier)
+		g = int(Album.TIER_GOLD[tier])
+		dn = int(Album.TIER_DIAMONDS[tier])
 	var w := 1020.0
-	var bar_w := 470.0
-	var x0 := (w - (bar_w + 24.0 + 190.0 + 24.0 + 220.0)) / 2.0
+	var bar_w := 400.0
+	var x0 := (w - (bar_w + 20.0 + 280.0 + 20.0 + 220.0)) / 2.0
 	var bar_y := 28.0
 	var back_tex := Art.tex("album_tier_bar_back")
 	if back_tex == null:
 		back_tex = Art.tex("missions_bar_back")
-	var fill_tex := Art.tex("album_tier_bar_fill_" + tier)
+	var fill_tex := Art.tex("album_tier_bar_fill_" + (tier if tier != "" else "legendary"))
 	if fill_tex == null:
 		fill_tex = Art.tex("missions_bar_fill_green" if p.x >= p.y else "missions_bar_fill_gold")
 	if back_tex:
@@ -192,29 +207,44 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 	if fill_tex and p.x > 0:
 		var frac := clampf(float(p.x) / float(maxi(p.y, 1)), 0.0, 1.0)
 		row.add_child(main.missions_root._bar_piece(fill_tex, Vector2(x0, bar_y), maxf(52.0, bar_w * frac)))
-	# The reward: a coin and the gold, dim until it can be collected, gone once collected
-	var rx := x0 + bar_w + 24.0
-	var coin: Control = main._coin_icon(56)
-	coin.position = Vector2(rx, 20)
+	# The reward, always shown: coin + gold, then diamond + diamonds when it pays any
+	var rx := x0 + bar_w + 20.0
+	var parts := []
+	var coin: Control = main._coin_icon(50)
+	coin.position = Vector2(rx, 23)
 	row.add_child(coin)
-	var amount: Label = main._label(44, Color("#ffd166"))
+	parts.append(coin)
+	var amount: Label = main._label(40, Color("#ffd166"))
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	amount.text = str(Album.TIER_GOLD[tier])
-	amount.position = Vector2(rx + 64, 12)
-	amount.size = Vector2(130, 70)
+	amount.text = str(g)
+	amount.position = Vector2(rx + 54, 14)
+	amount.size = Vector2(110, 70)
 	row.add_child(amount)
-	if not ready and not paid:
-		coin.modulate.a = 0.55
-		amount.modulate.a = 0.55
-	var sx := rx + 190.0 + 24.0
+	parts.append(amount)
+	if dn > 0:
+		var font := amount.get_theme_font("font")
+		var dx := rx + 54.0 + font.get_string_size(amount.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 16.0
+		var d: Control = main._diamond_icon(50)
+		d.position = Vector2(dx, 23)
+		row.add_child(d)
+		parts.append(d)
+		var dl: Label = main._label(40, Color("#8fe3ff"))
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		dl.text = str(dn)
+		dl.position = Vector2(dx + 54, 14)
+		dl.size = Vector2(80, 70)
+		row.add_child(dl)
+		parts.append(dl)
+	if not ready:
+		for c in parts:
+			c.modulate.a = 0.35 if paid else 0.6
+	var sx := rx + 280.0 + 20.0
 	if ready:
 		var b: Control = main.missions_root._pill_button("COLLECT", Vector2(220, 96), "missions_button_collect")
 		b.position = Vector2(sx, 0)
 		row.add_child(b)
 		_collects.append([b, tier])
 	elif paid:
-		coin.modulate.a = 0.35
-		amount.modulate.a = 0.35
 		var tick_tex := Art.tex("album_tier_done")
 		if tick_tex == null:
 			tick_tex = Art.tex("missions_check")
@@ -282,6 +312,12 @@ func _fill() -> void:
 		c.queue_free()
 	var news := []
 	_collects.clear()
+	# The whole map's reward first, shown in advance
+	var whole: Label = main._label(42, Color.WHITE)
+	whole.text = "COMPLETE ALBUM"
+	whole.custom_minimum_size = Vector2(0, 70)
+	_list.add_child(whole)
+	_list.add_child(_tier_reward_row(map_id, ""))
 	for tier in ["legendary", "epic", "rare", "common"]:
 		var entries := Album.of_map(map_id, "", tier)
 		if entries.is_empty():

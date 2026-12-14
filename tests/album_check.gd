@@ -168,7 +168,7 @@ func _initialize() -> void:
 		b.passed(String(e["id"]), 10)
 	_check(b.can_collect_tier("lake_morning", "common") and not b.can_collect_tier("lake_morning", "rare") and b.set_waiting(), "Common reward waits once all Commons are found")
 	var rc: Dictionary = b.collect_tier("lake_morning", "common")
-	_check(int(rc["gold"]) == Album.TIER_GOLD["common"] and not bool(rc["map_done"]), "Common reward paid, map not done")
+	_check(int(rc["gold"]) == Album.TIER_GOLD["common"] and int(rc["diamonds"]) == 0 and not b.can_collect_map("lake_morning"), "Common reward paid, map not done")
 	_check(int(b.collect_tier("lake_morning", "common")["gold"]) == 0 and not b.set_waiting(), "Common reward only once")
 	for e in Album.of_map("lake_morning"):
 		b.passed(String(e["id"]), 10)
@@ -178,21 +178,24 @@ func _initialize() -> void:
 		expect += int(Album.GOLD[e["tier"]])
 	_check(Gold.total(b.reward_lines()) == expect, "finds pay %d at game over, the set itself nothing (got %d)" % [expect, Gold.total(b.reward_lines())])
 	var paid := 0
-	var done_at := ""
+	var dias := 0
 	for t in ["rare", "epic", "legendary"]:
 		var r: Dictionary = b.collect_tier("lake_morning", t)
 		paid += int(r["gold"])
-		if bool(r["map_done"]):
-			done_at = t
+		dias += int(r["diamonds"])
 	_check(paid == int(Album.TIER_GOLD["rare"]) + int(Album.TIER_GOLD["epic"]) + int(Album.TIER_GOLD["legendary"]), "rarity rewards paid (%d)" % paid)
-	_check(done_at == "legendary" and b.sets_paid.has("lake_morning"), "the last reward completes the map (diamonds)")
+	_check(dias == Album.TIER_DIAMONDS["legendary"] and dias > 0, "the Legendary category pays diamonds (%d)" % dias)
+	_check(b.set_waiting() and b.can_collect_map("lake_morning"), "the whole map's reward waits")
+	var rm: Dictionary = b.collect_map("lake_morning")
+	_check(int(rm["gold"]) == Album.MAP_GOLD and int(rm["diamonds"]) == Album.MAP_DIAMONDS and b.sets_paid.has("lake_morning"), "whole map pays gold and diamonds")
+	_check(int(b.collect_map("lake_morning")["gold"]) == 0, "whole map reward only once")
 	_check(not b.set_waiting(), "nothing waits after all collected")
 	var o2 := Album.new()
 	o2.sets_done["swamp"] = true
 	o2.sets_paid["swamp"] = true
 	for e in Album.of_map("swamp"):
 		o2.seen[String(e["id"])] = 1
-	_check(not o2.can_collect_tier("swamp", "common"), "a map paid the old way pays no rarity gold again")
+	_check(not o2.can_collect_tier("swamp", "common") and not o2.can_collect_map("swamp"), "a map paid the old way pays nothing again")
 	var cf := ConfigFile.new()
 	b.save_to(cf)
 	var b2 := Album.new()
