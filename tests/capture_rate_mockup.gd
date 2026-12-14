@@ -15,6 +15,8 @@ const TEXT_DARK := Color("#2b2235")
 var out_dir := "user://shots"
 var main: Node
 var frames := 0
+var settled_at := 0
+var shown_at := 0
 var layer: CanvasLayer
 var finger: Control
 var sys_card: Control
@@ -185,30 +187,26 @@ func _process(_delta: float) -> bool:
 			main.set("save_disabled", true)
 			main.call("_show_screen", "play")
 			main.call("_throw")
-		360:
-			main.set("score", 3120)
+		296:
+			# A good run near its end: no forced misses; the stone simply ends the run by itself
 			main.set("best_score", 2400)
-			main.call("_sink", "SPLASH!")
-		420:
-			main.call("_continue_with", "ad")
-		470:
-			main.set("score", 3300)
+			main.set("score", 3120)
 			main.set("revived", true)
-			main.call("_sink", "SPLASH!")
-		560:
-			main.call("_finish_result")
-			print("x2 visible: ", (main.get("x2_btn") as Control).visible, " pending: ", main.get("rate").pending)
-	if frames == 625 and main.get("rate").pending and (main.get("x2_btn") as Control).visible:
+	if frames > 296 and settled_at == 0 and main.get("state") == 3 and main.get("result_settled"):
+		settled_at = frames
+		print("x2 visible: ", (main.get("x2_btn") as Control).visible, " pending: ", main.get("rate").pending)
+	if settled_at > 0 and frames == settled_at + 75 and main.get("rate").pending and (main.get("x2_btn") as Control).visible:
 		# x2 still on the card: the ask waits for the calm menu
 		_tap(main.get("btn_home"))
-	if frames > 560 and not sys_card.visible and main.get("rate").last_prompt > 0.0:
+	if settled_at > 0 and not sys_card.visible and main.get("rate").last_prompt > 0.0:
 		print("store card asked at frame ", frames)
+		shown_at = frames
 		sys_card.visible = true
 		sys_card.modulate.a = 0.0
 		create_tween().tween_property(sys_card, "modulate:a", 1.0, 0.25)
-	if frames == 740:
+	if shown_at > 0 and frames == shown_at + 40:
 		_snap("3_system_card")
-	if frames >= 760:
+	if (shown_at > 0 and frames >= shown_at + 70) or frames > 2400:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
 		return true
 	return false
