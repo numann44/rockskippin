@@ -15,7 +15,7 @@ extends RefCounted
 const ANDROID_PACKAGE := "com.rockskippin.game"
 const APP_STORE_ID := ""
 ## Where the envelope's mail goes (to be set by the owner before release)
-const SUPPORT_EMAIL := ""
+const SUPPORT_EMAIL := "rockskippin.support@gmail.com"
 
 const MIN_DAYS := 3
 const MIN_RUNS := 20
