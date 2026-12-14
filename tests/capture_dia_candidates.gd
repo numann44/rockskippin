@@ -1,7 +1,7 @@
 extends SceneTree
 ## Diamond-only stone candidates on the real menu card: each one locked, UNLOCK with the diamond
-## and its diamond price (faded: too few diamonds), as the game shows it (dark silhouette) and in
-## full colour, plus the first one again with enough diamonds.
+## and its diamond price (faded: too few diamonds), as the game shows locked stones (full colour,
+## small padlock), plus the first one again with enough diamonds.
 ## Pictures come from --dir (the user's PNGs, <id>.png, no import needed) or else from the art
 ## folder; a missing picture leaves the card empty. Never keeps the save it writes. Run:
 ##   godot --path . --resolution 1080x2340 --script res://tests/capture_dia_candidates.gd -- --out=/tmp/dia [--dir=/path/to/pngs] [--price=150]
@@ -80,24 +80,17 @@ func _process(_delta: float) -> bool:
 	if frames < 90 or frames % 20 != 0:
 		return false
 	var n := CANDIDATES.size()
-	if step < n * 3:
-		var c: Dictionary = CANDIDATES[step / 3]
-		var tag := "%d_%s" % [step / 3 + 1, c["id"]]
-		match step % 3:
-			0:
-				_show(c)
-			1:
-				# As the game shows it: a dark silhouette until bought
-				_save_shot(tag + "_locked")
-				(main.get("stone_img") as CanvasItem).self_modulate = Color.WHITE
-			2:
-				# The same card in full colour, to judge the picture itself
-				_save_shot(tag + "_colour")
-	elif step == n * 3:
+	if step < n * 2:
+		var c: Dictionary = CANDIDATES[step / 2]
+		if step % 2 == 0:
+			_show(c)
+		else:
+			_save_shot("%d_%s" % [step / 2 + 1, c["id"]])
+	elif step == n * 2:
 		main.get("dia").count = price + 20
 		(main.get("dia_label") as Label).text = str(price + 20)
 		_show(CANDIDATES[0])
-	elif step == n * 3 + 1:
+	elif step == n * 2 + 1:
 		_save_shot("0_enough_diamonds")
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
