@@ -5,7 +5,7 @@ extends "res://tests/gold_sim.gd"
 ## proposed economy ("prop", numbers in the PROP_* constants below). Also counts diamonds (prop).
 ##
 ## Run: godot --headless --path . -s tests/economy_sim.gd -- --kind=average --rpd=10 --variant=prop
-##      [--players=20] [--days=365] [--x2=0] (x2 = run-gold doubling ads a day, prop only)
+##      [--players=20] [--days=365] [--x2=0] (x2 = run-gold doubling ads a day, -1 = every run with >= 40 run gold)
 
 const Missions := preload("res://scripts/missions.gd")
 const AlbumScript := preload("res://scripts/album.gd")
@@ -169,7 +169,7 @@ func _init() -> void:
 				var gp := _run_gold_prop(r)
 				var g := gp if variant == "prop" else gc
 				src["run"] += g
-				if x2_left > 0 and g >= 20:
+				if (x2 < 0 or x2_left > 0) and g >= 40:
 					x2_left -= 1
 					src["x2"] += g
 				var sc := int(r["score"])

@@ -37,14 +37,14 @@ func _initialize() -> void:
 	_ok(Diamonds.for_rank(5) == Diamonds.RANK and Diamonds.for_rank(10) == Diamonds.RANK and Diamonds.for_rank(4) == 0, "rank diamonds every 5th")
 	_ok(not Diamonds.revive_ok(250, 0) and Diamonds.revive_ok(300, 0) and not Diamonds.revive_ok(900, 2000) and Diamonds.revive_ok(1000, 2000), "revive only on a run worth it")
 	_ok(d.can_x2("2027-02-01", 40) and not d.can_x2("2027-02-01", 39), "x2 needs 40 gold")
-	for i in 3:
+	for i in 10:
 		d.use_x2("2027-02-01")
-	_ok(not d.can_x2("2027-02-01", 100) and d.x2_left("2027-02-02") == 3, "x2 3 a day, back next day")
+	_ok(d.can_x2("2027-02-01", 100) and d.x2_used == 10, "x2 has no daily cap")
 	var cf := ConfigFile.new()
 	d.save_to(cf)
 	var e = Diamonds.new()
 	e.load_from(cf)
-	_ok(e.count == d.count and e.login_step == d.login_step and e.x2_used == 3 and e.started, "save and load")
+	_ok(e.count == d.count and e.login_step == d.login_step and e.x2_used == 10 and e.started, "save and load")
 
 	# --- the game
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
@@ -111,7 +111,7 @@ func _process(_delta: float) -> bool:
 			if frames - t_mark > 60:
 				var sg: int = main.get("result_score_gold")
 				_ok(int(main.get("gold")) == gold_before + sg, "x2 adds the SCORE gold once: %d -> %d" % [gold_before, main.get("gold")])
-				_ok(main.get("dia").x2_left("2999-01-01") == 2 and not main.get("x2_btn").visible, "one use counted, button gone")
+				_ok(int(main.get("dia").x2_used) == 1 and not main.get("x2_btn").visible, "one use counted, button gone")
 				main.call("_use_x2")
 				_ok(int(main.get("gold")) == gold_before + sg, "no second x2 on the same card")
 				# Time running out ends the run
