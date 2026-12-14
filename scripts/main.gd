@@ -48,6 +48,7 @@ const LandmarksScript := preload("res://scripts/landmarks.gd")
 const ShopScript := preload("res://scripts/shop.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
 const Store := preload("res://scripts/store.gd")
+const TopupCard := preload("res://scripts/topup_card.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -421,6 +422,10 @@ var rate_root: Control
 var shop_root: Control
 var btn_shop: Control
 var shop = ShopScript.new()
+## Screen the SHOP goes back to ("menu", or "maps" when opened from a map's top-up)
+var shop_return := "menu"
+## Top-up window: UNLOCK without enough gold (scripts/topup_card.gd)
+var topup_root: Control
 var btn_rate: Control
 var dia_icon: Control
 var dia_label: Label
@@ -1617,6 +1622,11 @@ func _build_hud() -> void:
 	hud_root.add_child(rate_root)
 	rate_root.build()
 	rate_root.closed.connect(func() -> void: _play("click"))
+	topup_root = TopupCard.new()
+	topup_root.main = self
+	hud_root.add_child(topup_root)
+	topup_root.build()
+	topup_root.closed.connect(func() -> void: _play("click"))
 	# The counters stay on top of the login window, so its reward is seen landing
 	hud_root.move_child(gold_root, -1)
 
@@ -2642,10 +2652,11 @@ func _build_shop() -> void:
 	shop_root.closed.connect(func() -> void:
 		_play("click")
 		_save()
-		_show_screen("menu"))
+		_show_screen(shop_return))
 
 
 func _open_shop() -> void:
+	shop_return = "maps" if screen == "maps" else "menu"
 	shop_root.open()
 	_show_screen("shop")
 
@@ -3411,13 +3422,9 @@ func _try_buy_map() -> void:
 		return
 	var price := int(theme_cfg["price"])
 	if gold < price:
-		_play("click", 0.6, -2.0)
-		var x := map_buy.position.x
-		var tw := create_tween()
-		for d in [-18.0, 14.0, -9.0, 5.0, 0.0]:
-			tw.tween_property(map_buy, "position:x", x + d, 0.05)
-		gold_label.modulate = RED
-		create_tween().tween_property(gold_label, "modulate", Color.WHITE, 0.5)
+		_press(map_buy)
+		_play("click")
+		topup_root.open(price - gold, _try_buy_map)
 		return
 	_press(map_buy)
 	if map_lock_tween:
@@ -3714,13 +3721,10 @@ func _try_buy() -> void:
 	if is_owned(thr):
 		return
 	if gold < price:
-		_play("click", 0.6, -2.0)
-		var x := btn_buy.position.x
-		var tw := create_tween()
-		for d in [-18.0, 14.0, -9.0, 5.0, 0.0]:
-			tw.tween_property(btn_buy, "position:x", x + d, 0.05)
-		gold_label.modulate = RED
-		create_tween().tween_property(gold_label, "modulate", Color.WHITE, 0.5)
+		# Not enough gold: offer to cover what is missing with diamonds
+		_press(btn_buy)
+		_play("click")
+		topup_root.open(price - gold, _try_buy)
 		return
 	_press(btn_buy)
 	gold -= price
@@ -4357,6 +4361,9 @@ func _on_back() -> void:
 				return
 			if rate_root.visible:
 				rate_root.close()
+				return
+			if topup_root.visible:
+				topup_root.close()
 				return
 			match screen:
 				"menu", "title":

@@ -87,3 +87,22 @@ func load_from(cf: ConfigFile) -> void:
 	no_ads = bool(cf.get_value(SECTION, "no_ads", false))
 	ad_date = String(cf.get_value(SECTION, "ad_date", ""))
 	ad_used = int(cf.get_value(SECTION, "ad_used", 0))
+
+
+# ------------------------------------------------------------------ top-up (UNLOCK without enough gold)
+
+## Diamonds that cover `missing` gold when UNLOCK is pressed without enough: the shop's own gold
+## bundle rates, smoothly between them (40 gold a diamond for small amounts, rising to 50 at
+## 10,000 and above), rounded up. So 800 -> 20, 4,500 -> 103, 10,000 -> 200, and it never gets
+## cheaper per gold than the shop's bundles.
+const TOPUP_RATE_LOW := 40.0
+const TOPUP_RATE_HIGH := 50.0
+const TOPUP_LOW_AT := 800.0
+const TOPUP_HIGH_AT := 10000.0
+
+
+static func topup_cost(missing: int) -> int:
+	if missing <= 0:
+		return 0
+	var t := clampf((missing - TOPUP_LOW_AT) / (TOPUP_HIGH_AT - TOPUP_LOW_AT), 0.0, 1.0)
+	return int(ceil(missing / lerpf(TOPUP_RATE_LOW, TOPUP_RATE_HIGH, t)))
