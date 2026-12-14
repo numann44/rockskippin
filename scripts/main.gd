@@ -494,6 +494,9 @@ var result_gold_end := 0.0
 var result_coins_flown := false
 ## Short guard after the card settles, so the tap that skipped the count does not also close it
 const RESULT_CLOSE_GUARD := 0.22
+## Taps are ignored this long after the game over card opens, so fast in-run taps (or taps on the
+## CONTINUE? moment) cannot fast-forward the card or start a new run by accident
+const RESULT_OPEN_GUARD := 1.0
 var ui_time := 0.0
 
 var world: Node2D
@@ -3972,7 +3975,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if x2_busy:
 				return
-			if _hit(btn_home, pos) or not btn_retry.visible:
+			var on_home := _hit(btn_home, pos)
+			var on_retry := btn_retry.visible and _hit(btn_retry, pos)
+			# While something on the card still waits for the player (an unused x2), only the
+			# buttons close it: a tap on empty space does nothing
+			if _result_waiting() and not (on_home or on_retry):
+				return
+			if on_home or not btn_retry.visible:
 				if adaptive_on:
 					adaptive.on_quit()
 				_go_home()
@@ -6148,7 +6157,7 @@ func _show_result() -> void:
 	slowmo_left = 0.0
 	hitstop_left = 0.0
 	pause_btn.visible = false
-	result_ready_at = _now() + 0.6
+	result_ready_at = _now() + RESULT_OPEN_GUARD
 	var old_best := best_score
 	# NEW BEST is the one shared record (the best over all maps)
 	var new_best := score > best_score
@@ -6337,6 +6346,12 @@ func _finish_result() -> void:
 	_show_x2()
 
 
+## True while the settled card still offers the player something to take (an unused x2, or one
+## whose ad is running): then empty-space taps must not close the card
+func _result_waiting() -> bool:
+	return x2_busy or x2_btn.visible
+
+
 func _show_x2() -> void:
 	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold)
 	_set_x2(ok)
@@ -6363,8 +6378,10 @@ func _use_x2() -> void:
 		var extra := result_score_gold
 		gold += extra
 		_save()
-		# The x2 goes; the card keeps its size until it closes (no jump)
+		# The x2 goes; the card keeps its size until it closes (no jump). The card takes taps
+		# again after the guard below (busy used to stay on, leaving HOME/RETRY dead)
 		x2_btn.visible = false
+		x2_busy = false
 		if is_instance_valid(result_score_row):
 			var gl := result_score_row.get_child(result_score_row.get_child_count() - 1) as Label
 			if gl:
