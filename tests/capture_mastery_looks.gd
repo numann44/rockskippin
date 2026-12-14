@@ -67,6 +67,7 @@ func _process(_delta: float) -> bool:
 			var owned: Dictionary = main.get("owned")
 			owned[tid] = true
 			main.get("missions").auto_opened = "2026-12-07"
+			main.set("login_snoozed", true)
 			var all: Array = load("res://scripts/throwables.gd").all()
 			for i in all.size():
 				if all[i]["id"] == tid:
@@ -98,7 +99,7 @@ func _process(_delta: float) -> bool:
 		3:
 			_snap("screen_5")
 			main.get("mastery_root").closed.emit()
-			lv = 1
+			lv = 0
 			wait = 10
 		4:
 			# A run at level lv: a few shots in flight
