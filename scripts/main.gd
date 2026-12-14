@@ -40,6 +40,8 @@ const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
 const Diamonds := preload("res://scripts/diamonds.gd")
 const Ads := preload("res://scripts/ads.gd")
+const RateScript := preload("res://scripts/rate.gd")
+const RateCard := preload("res://scripts/rate_card.gd")
 const LandmarksScript := preload("res://scripts/landmarks.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
@@ -397,6 +399,10 @@ var album_mark_style := "dot"
 var day_override := ""
 ## Diamonds, the daily login and the x2 uses (scripts/diamonds.gd); counter next to the gold
 var dia = Diamonds.new()
+## Store rating + feedback (scripts/rate.gd) and the RATE US card the menu's RATE button opens
+var rate = RateScript.new()
+var rate_root: Control
+var btn_rate: Control
 var dia_icon: Control
 var dia_label: Label
 var shown_dia := 0
@@ -1136,6 +1142,20 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 				c.draw_line(o + Vector2(-18 * u, y), o + Vector2(-12 * u, y + 6 * u), Color("#57cc99"), w * 0.9, true)
 				c.draw_line(o + Vector2(-12 * u, y + 6 * u), o + Vector2(-4 * u, y - 6 * u), Color("#57cc99"), w * 0.9, true)
 				c.draw_line(o + Vector2(2 * u, y), o + Vector2(20 * u, y), TEXT_DARK, w * 0.7, true)
+		"rate":
+			# A cream star (placeholder until ui_button_rate arrives)
+			var star := PackedVector2Array()
+			for k in 10:
+				var ang := -PI / 2.0 + k * PI / 5.0
+				star.append(o + Vector2(0, 3) * u + Vector2(cos(ang), sin(ang)) * (44.0 if k % 2 == 0 else 19.0) * u)
+			c.draw_colored_polygon(star, ink)
+			c.draw_polyline(star + PackedVector2Array([star[0]]), TEXT_DARK, w * 0.8, true)
+		"mail":
+			# A closed envelope (placeholder until ui_button_mail arrives)
+			var r := Rect2(o + Vector2(-38, -26) * u, Vector2(76, 52) * u)
+			c.draw_rect(r, ink)
+			c.draw_rect(r, TEXT_DARK, false, w * 0.8)
+			c.draw_polyline(PackedVector2Array([r.position, o + Vector2(0, 4) * u, r.position + Vector2(76, 0) * u]), TEXT_DARK, w * 0.8, true)
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -1547,6 +1567,11 @@ func _build_hud() -> void:
 
 	_build_continue()
 	_build_login()
+	rate_root = RateCard.new()
+	rate_root.main = self
+	hud_root.add_child(rate_root)
+	rate_root.build()
+	rate_root.closed.connect(func() -> void: _play("click"))
 	# The counters stay on top of the login window, so its reward is seen landing
 	hud_root.move_child(gold_root, -1)
 
@@ -1770,6 +1795,33 @@ func _close_login() -> void:
 		login_root.visible = false
 		menu_root.visible = screen == "menu"
 		_maybe_auto_open_missions())
+
+
+## The store's own rating card, after a NEW BEST (scripts/rate.gd decides who is eligible): on
+## the settled game over card when it has nothing left to tap (no x2), else on the next calm menu.
+## Never mid-run, never over the gift / missions / CONTINUE?, never with our own question first.
+func _maybe_rate_prompt() -> void:
+	if not rate.pending or demo or autoplay:
+		return
+	get_tree().create_timer(RateScript.DELAY).timeout.connect(func() -> void:
+		if not rate.pending or paused or cont_active or x2_busy or login_open or rate_root.visible:
+			return
+		var calm_card := state == State.RESULT and result_settled and not x2_btn.visible
+		var calm_menu := state == State.READY and screen == "menu" and not howto_root.visible
+		if calm_card or calm_menu:
+			rate.request_review(get_tree(), Time.get_unix_time_from_system())
+			_save())
+
+
+## RATE on the RATE US card: the store's review page; the game never asks by itself again
+func _rate_open_store() -> void:
+	rate.open_store()
+	_save()
+
+
+## Envelope on the RATE US card: the mail app, with the version and device filled in
+func _rate_open_mail() -> void:
+	rate.open_mail(String(ProjectSettings.get_setting("application/config/version", "dev")))
 
 
 ## x2 on the game over card: a wide warm-gold pill (ui_button_x2_wide, 440x140) right under the
@@ -2228,20 +2280,22 @@ func _build_menu() -> void:
 	mbox.add_child(btn_buy)
 	_refresh_lock()
 
-	# Music on/off, sound effects on/off and how-to-play, in one row under PLAY
-	# Music, sound effects, the creature album and how-to-play, in one row under PLAY
+	# Music, sound effects, the creature album, how-to-play and RATE US, in one row under PLAY
 	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
-	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 1470, -285, 1620))
+	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-495, 1470, -345, 1620))
 	mbox.add_child(btn_music)
 	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
-	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-195, 1470, -45, 1620))
+	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-285, 1470, -135, 1620))
 	mbox.add_child(btn_sound)
 	btn_album = _icon_button("ui_button_album", "album", true)
-	_anchor(btn_album, Vector4(0.5, 0, 0.5, 0), Vector4(45, 1470, 195, 1620))
+	_anchor(btn_album, Vector4(0.5, 0, 0.5, 0), Vector4(-75, 1470, 75, 1620))
 	mbox.add_child(btn_album)
 	btn_help = _icon_button("ui_button_help", "help", true)
-	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(285, 1470, 435, 1620))
+	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(135, 1470, 285, 1620))
 	mbox.add_child(btn_help)
+	btn_rate = _icon_button("ui_button_rate", "rate", true)
+	_anchor(btn_rate, Vector4(0.5, 0, 0.5, 0), Vector4(345, 1470, 495, 1620))
+	mbox.add_child(btn_rate)
 
 	# Missions: the WORLDS button's mirror on the left of the map name, same size and height, with a
 	# red dot on its corner counting today's missions still open.
@@ -3366,6 +3420,7 @@ func _show_screen(which: String) -> void:
 		_refresh_mastery_card()
 		_refresh_missions_day()
 		_maybe_auto_open_missions.call_deferred()
+		_maybe_rate_prompt()
 	elif _unopened_buttons().has(which):
 		if not guide_seen.has("opened_" + which):
 			guide_seen["opened_" + which] = true
@@ -3754,6 +3809,7 @@ func _load_save() -> void:
 	progress.load_from(cf)
 	missions.load_from(cf)
 	dia.load_from(cf)
+	rate.load_from(cf)
 	# Diamonds to start with (players from before diamonds get them once too)
 	if not (demo or autoplay):
 		dia.ensure_start()
@@ -3850,6 +3906,7 @@ func _save() -> void:
 		progress.save_to(cf)
 		missions.save_to(cf)
 		dia.save_to(cf)
+		rate.save_to(cf)
 	latency.save_to(cf)
 	if cf.has_section("run_bank"):
 		cf.erase_section("run_bank")
@@ -3940,6 +3997,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(btn_help, pos):
 					_press(btn_help)
 					howto_root.visible = true
+				elif _hit(btn_rate, pos):
+					_press(btn_rate)
+					rate_root.open()
 				elif _hit(btn_album, pos):
 					_press(btn_album)
 					_open_album()
@@ -4138,6 +4198,9 @@ func _on_back() -> void:
 		State.READY:
 			if howto_root.visible:
 				howto_root.visible = false
+				return
+			if rate_root.visible:
+				rate_root.close()
 				return
 			match screen:
 				"menu", "title":
@@ -6187,6 +6250,8 @@ func _show_result() -> void:
 	if not test_run:
 		latency.end_run()
 		first_game_done = true
+		rate.note_run(_today())
+		rate.on_run_end(new_best and score > 0, Time.get_unix_time_from_system())
 		assist = false
 	ghost.finish(new_best and score > 0 and not test_run)
 	# Gold for this run (test runs show it but never keep it)
@@ -6335,6 +6400,7 @@ func _finish_result() -> void:
 	_result_coins(0.05, 0.2)
 	result_ready_at = _now() + RESULT_CLOSE_GUARD
 	_show_x2()
+	_maybe_rate_prompt()
 
 
 func _show_x2() -> void:
