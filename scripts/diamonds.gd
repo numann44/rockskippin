@@ -28,7 +28,7 @@ const LEGENDARY := 2
 ## Daily login: a 7-day cycle that repeats; a missed day never resets it, the next open just takes
 ## the next day of the cycle. Each day pays gold or diamonds.
 const LOGIN := [
-	{"gold": 50}, {"dia": 1}, {"gold": 75}, {"dia": 1}, {"gold": 100}, {"dia": 2}, {"dia": 5},
+	{"gold": 50}, {"dia": 2}, {"gold": 75}, {"dia": 5}, {"gold": 100}, {"gold": 150}, {"dia": 10},
 ]
 ## x2 gold on the game over card: doubles the run's SCORE gold, ad only, on every run whose SCORE
 ## gold is at least X2_MIN_GOLD (no daily cap, user decision 2026-12-14)
