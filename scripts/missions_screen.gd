@@ -34,7 +34,6 @@ const CARD_Y0 := 470.0
 const CARD_GAP := 34.0
 ## Rank badge size on screen (the art's disc is about 60% of its canvas; the rest is decoration)
 const BADGE := 230.0
-const SLOT_CAPTION := {"general": "DAILY", "throwable": "STONE", "map": "WORLD"}
 
 ## main.gd, for its helpers, the gold and the missions data
 var main: Node
@@ -202,7 +201,6 @@ func _fill_card(i: int) -> void:
 	if i >= ms.list.size():
 		return
 	var m: Dictionary = ms.list[i]
-	var t := Missions.template(m)
 	var done := bool(m["done"])
 	# A HARD mission (double gold) has its own coral card; finished ones turn green as before
 	var card_tex := Art.tex("missions_card_hard") if bool(m.get("hard", false)) else null
@@ -222,23 +220,16 @@ func _fill_card(i: int) -> void:
 	var icon_r := Rect2(34, 50, 190, 190)
 	holder.add_child(_icon(m, icon_r))
 
-	var cap: Label = main._label(30, Color(PANEL_TEXT, 0.65), false)
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	cap.text = SLOT_CAPTION.get(String(t.get("slot", "")), "")
-	if bool(m.get("hard", false)):
-		# HARD missions (double gold): the coral card and the caption say so
-		cap.text = "HARD  " + cap.text
-		cap.add_theme_color_override("font_color", Color("#e76f51"))
-	cap.position = Vector2(250, 26)
-	cap.size = Vector2(440, 40)
-	holder.add_child(cap)
+	# No caption words on the cards (user: "DAILY", "HARD STONE", "WORLD" read badly): the icon
+	# says what the mission is about, a HARD one has its coral card and double gold
 	var txt: Label = main._label(46, PANEL_TEXT, false)
 	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	txt.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	txt.text = Missions.text(m)
-	txt.position = Vector2(250, 66)
-	txt.size = Vector2(500, 130)
+	# Centred in the space above the bar (no caption line any more)
+	txt.position = Vector2(250, 34)
+	txt.size = Vector2(500, 160)
 	holder.add_child(txt)
 	_shrink_lines(txt, 500.0, 2)
 
@@ -370,20 +361,13 @@ func _fill_long() -> void:
 	icon.add_child(gem)
 	_icon_frame(icon, icon.size)
 
-	var cap: Label = main._label(30, Color(PANEL_TEXT, 0.65), false)
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	cap.text = "DIAMOND  NO TIME LIMIT"
-	cap.add_theme_color_override("font_color", Color("#3a8fb7"))
-	cap.position = Vector2(250, 26)
-	cap.size = Vector2(500, 40)
-	_long_card.add_child(cap)
 	var txt: Label = main._label(46, PANEL_TEXT, false)
 	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	txt.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	txt.text = Missions.long_text(m)
-	txt.position = Vector2(250, 66)
-	txt.size = Vector2(500, 130)
+	txt.position = Vector2(250, 34)
+	txt.size = Vector2(500, 160)
 	_long_card.add_child(txt)
 	_shrink_lines(txt, 500.0, 2)
 
