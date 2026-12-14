@@ -8,6 +8,9 @@ extends Control
 ##                           RUSH = warm aura behind the stone (rush_trail.gd) + a short warm frame
 ##                           flash on each RUSH landing
 ## look 4 = the user's pick (2026-12-14): wind from look 1, RUSH from look 2
+## looks 5..7 = wind from look 1 with calmer RUSH options (user rejected the stone echoes):
+##   5 = slight camera zoom + one short soft warm trail, 6 = warm rim on the stone itself + zoom,
+##   7 = gentle dark-warm vignette at the screen edges (beats on each RUSH landing) + zoom
 ## All shapes are code-drawn placeholders until the user's art arrives.
 
 const RUSH_COLOR := Color("#ff9f1c")
@@ -91,7 +94,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if gust_k > 0.01:
 		match look:
-			1, 4:
+			1, 4, 5, 6, 7:
 				_draw_wisps(Rect2(0, surface_y - 430.0, size.x, 360.0), 1.0)
 				_draw_bits(7, Rect2(0, surface_y - 400.0, size.x, 330.0))
 			2:
@@ -105,6 +108,8 @@ func _draw() -> void:
 				_draw_side_glow(0.10 + 0.08 * rush_k + 0.26 * _beat, 0.13 + 0.05 * _beat)
 			3:
 				_draw_frame_flash(0.45 * _beat)
+			7:
+				_draw_vignette(0.30 * rush_k + 0.12 * _beat)
 
 
 ## Thin curved wisps with fading ends, drifting the way the wind blows
@@ -222,4 +227,24 @@ func _draw_frame_flash(alpha: float) -> void:
 	draw_texture_rect(_edge, Rect2(0, 0, w, size.y), false, c)
 	draw_set_transform(Vector2(0, size.y), -PI / 2.0, Vector2.ONE)
 	draw_texture_rect(_edge, Rect2(0, 0, w, size.x), false, c)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Soft darkening around the screen edges (warm brown, reads on bright and on orange maps alike)
+func _draw_vignette(alpha: float) -> void:
+	if alpha <= 0.0:
+		return
+	var c := Color(Color("#3a1d0e"), alpha)
+	var w := size.x * 0.16
+	var top := size.y * 0.22
+	var n := 12
+	for side in 2:
+		if side == 1:
+			draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))
+		for i in n:
+			var u := (float(i) + 0.5) / float(n)
+			var fade := smoothstep(0.0, 0.5, u)
+			draw_texture_rect(_edge, Rect2(0, top + (size.y - top) * float(i) / float(n), w, (size.y - top) / float(n) + 1.0), false, Color(c, c.a * fade))
+	draw_set_transform(Vector2(0, size.y), -PI / 2.0, Vector2.ONE)
+	draw_texture_rect(_edge, Rect2(0, 0, w * 0.8, size.x), false, c)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
