@@ -2681,9 +2681,22 @@ func _mission_lines(lines: Array) -> Array:
 	return [{"label": "GOAL" + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
 
 
-## COLLECT on a finished mission (i >= 0) or on the all-3 bonus (i = -1): the gold flies from the
+## COLLECT on a finished mission (i >= 0), the all-3 bonus (i = -1) or the DIAMOND mission (i = -2,
+## its diamonds fly to the diamond counter). For the others the gold flies from the
 ## button into the counter, which counts up; a rank reached on this tap pays its gold with it
 func _collect_mission(i: int, button: Control) -> void:
+	if i == -2:
+		# The DIAMOND mission: its diamonds fly to the diamond counter
+		var dn2: int = missions.collect_long()
+		if dn2 <= 0:
+			return
+		dia.add(dn2)
+		_fly_diamonds(dn2, button.get_global_rect().get_center())
+		_save()
+		_play("perfect", 1.5, -4.0)
+		missions_root.refresh()
+		_refresh_menu_marks()
+		return
 	var g := 0
 	var rank_up := 0
 	if i < 0:
