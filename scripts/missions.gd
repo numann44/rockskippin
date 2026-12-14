@@ -52,10 +52,10 @@ const TITLES := [
 	[50, "TIDE MASTER"], [75, "STORM SKIPPER"], [100, "LEGEND"],
 ]
 ## Recent real runs kept to fit the numbers, and how many are needed before fitting starts
-const HISTORY := 30
+const HISTORY := 15
 const MIN_HISTORY := 5
 ## A "day" mission asks for about this many average runs' worth
-const DAY_RUNS := 7.0
+const DAY_RUNS := 9.0
 ## HARD missions: about one day in HARD_EVERY one of the throwable/map missions is HARD (never the
 ## general one, so an easy mission is there every day). Only "run" missions can be HARD (a skill
 ## test in one run; day totals only take more playing): it asks for the HARD_PCT percentile of
@@ -64,6 +64,23 @@ const HARD_EVERY := 3
 const HARD_PCT := 0.92
 const HARD_MIN := 1.25
 const HARD_GOLD := 2
+## DIAMOND mission: a 4th, bigger one-day mission that comes about every 3-4 days (after a
+## diamond day, LONG_GAP more days without one). It lasts that day only (gone at the daily reset;
+## finished but not collected, its diamonds are paid then), cannot be swapped, counts every real run
+## (any throwable, any map) and asks for about LONG_RUNS of the player's average runs: a day's
+## play. Pays LONG_DIAMONDS on COLLECT. Only once there are MIN_HISTORY runs.
+const LONG_RUNS := 14.0
+## ... and always at least LONG_OVER x any daily mission of the same kind shown that day
+const LONG_OVER := 1.5
+const LONG_DIAMONDS := 3
+const LONG_GAP := [1, 2]
+const LONG_TEMPLATES := [
+	{"id": "l_skips", "stat": "skips", "text": "Skip {n} times today", "lo": 200, "step": 25},
+	{"id": "l_perfects", "stat": "perfects", "text": "{n} PERFECT today", "lo": 80, "step": 10},
+	{"id": "l_meters", "stat": "meters", "text": "Skip {n} m today", "lo": 1000, "step": 250},
+	{"id": "l_creatures", "stat": "creatures", "text": "Pass {n} creatures today", "lo": 15, "step": 5, "needs": "seen"},
+	{"id": "l_fly", "stat": "flights", "text": "FLY {n} times today", "lo": 5, "step": 1, "needs": "fly"},
+]
 ## The run numbers kept in the history (main.gd _mission_stats gives them)
 const STATS := ["meters", "score", "perfects", "streak", "flights", "rush_clears", "skips", "x5_skips",
 	"clean_start", "creatures"]
@@ -77,34 +94,34 @@ const STATS := ["meters", "score", "perfects", "streak", "flights", "rush_clears
 ## number (never HARD). Text: {n} number, {thr} throwable name, {map} map name.
 const TEMPLATES := [
 	# general
-	{"id": "g_meters", "slot": "general", "stat": "meters", "scope": "run", "text": "Reach {n} m", "start": 150, "lo": 150, "hi": 3000, "step": 50, "pct": 0.9},
-	{"id": "g_score", "slot": "general", "stat": "score", "scope": "run", "text": "Score {n}", "start": 100, "lo": 100, "hi": 9000, "step": 50, "pct": 0.9},
+	{"id": "g_meters", "slot": "general", "stat": "meters", "scope": "run", "text": "Reach {n} m", "start": 150, "lo": 150, "hi": 6000, "step": 50, "pct": 0.9},
+	{"id": "g_score", "slot": "general", "stat": "score", "scope": "run", "text": "Score {n}", "start": 100, "lo": 100, "hi": 20000, "step": 50, "pct": 0.9},
 	{"id": "g_streak", "slot": "general", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row", "start": 8, "lo": 8, "hi": 120, "step": 2, "pct": 0.9},
 	{"id": "g_perfects", "slot": "general", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run", "start": 15, "lo": 15, "hi": 250, "step": 5, "pct": 0.9},
 	{"id": "g_fly", "slot": "general", "stat": "flights", "scope": "run", "text": "FLY {n} times in one run", "start": 1, "lo": 1, "hi": 6, "step": 1, "pct": 0.9, "needs": "fly"},
 	{"id": "g_rush", "slot": "general", "stat": "rush_clears", "scope": "run", "text": "Clear {n} RUSH in one run", "start": 1, "lo": 1, "hi": 4, "step": 1, "pct": 0.9, "needs": "rush"},
 	{"id": "g_day_perfects", "slot": "general", "stat": "perfects", "scope": "day", "text": "{n} PERFECT today", "start": 40, "lo": 40, "hi": 600, "step": 10},
-	{"id": "g_day_meters", "slot": "general", "stat": "meters", "scope": "day", "text": "Skip {n} m today", "start": 400, "lo": 400, "hi": 8000, "step": 100},
+	{"id": "g_day_meters", "slot": "general", "stat": "meters", "scope": "day", "text": "Skip {n} m today", "start": 400, "lo": 400, "hi": 20000, "step": 100},
 	{"id": "g_skips", "slot": "general", "stat": "skips", "scope": "run", "text": "{n} skips in one run", "start": 25, "lo": 25, "hi": 400, "step": 5, "pct": 0.9},
 	{"id": "g_x5", "slot": "general", "stat": "x5_skips", "scope": "run", "text": "Stay at x5 for {n} skips", "start": 3, "lo": 3, "hi": 150, "step": 1, "pct": 0.9, "needs": "seen"},
 	{"id": "g_clean", "slot": "general", "stat": "clean_start", "scope": "run", "text": "First {n} skips all PERFECT", "start": 4, "lo": 4, "hi": 40, "step": 1, "pct": 0.9},
 	{"id": "g_day_creatures", "slot": "general", "stat": "creatures", "scope": "day", "text": "Pass {n} creatures today", "start": 8, "lo": 8, "hi": 300, "step": 1, "needs": "seen"},
 	# throwable
-	{"id": "t_meters", "slot": "throwable", "stat": "meters", "scope": "run", "text": "Reach {n} m with {thr}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.85},
-	{"id": "t_score", "slot": "throwable", "stat": "score", "scope": "run", "text": "Score {n} with {thr}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.85},
-	{"id": "t_perfects", "slot": "throwable", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run with {thr}", "start": 12, "lo": 10, "hi": 200, "step": 5, "pct": 0.85},
+	{"id": "t_meters", "slot": "throwable", "stat": "meters", "scope": "run", "text": "Reach {n} m with {thr}", "start": 120, "lo": 100, "hi": 5000, "step": 50, "pct": 0.9},
+	{"id": "t_score", "slot": "throwable", "stat": "score", "scope": "run", "text": "Score {n} with {thr}", "start": 80, "lo": 50, "hi": 15000, "step": 50, "pct": 0.9},
+	{"id": "t_perfects", "slot": "throwable", "stat": "perfects", "scope": "run", "text": "{n} PERFECT in one run with {thr}", "start": 12, "lo": 10, "hi": 200, "step": 5, "pct": 0.9},
 	{"id": "t_day_perfects", "slot": "throwable", "stat": "perfects", "scope": "day", "text": "{n} PERFECT with {thr} today", "start": 30, "lo": 30, "hi": 500, "step": 10},
 	{"id": "t_day_fly", "slot": "throwable", "stat": "flights", "scope": "day", "text": "FLY {n} times with {thr} today", "start": 2, "lo": 2, "hi": 12, "step": 1, "needs": "fly"},
-	{"id": "t_streak", "slot": "throwable", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row with {thr}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.85},
+	{"id": "t_streak", "slot": "throwable", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row with {thr}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.9},
 	{"id": "t_day_runs", "slot": "throwable", "stat": "runs", "scope": "day", "text": "Play {n} runs with {thr} today", "start": 3, "lo": 3, "hi": 3, "step": 1, "fixed": 3},
 	# map
-	{"id": "m_meters", "slot": "map", "stat": "meters", "scope": "run", "text": "Reach {n} m at {map}", "start": 120, "lo": 100, "hi": 2500, "step": 50, "pct": 0.85},
-	{"id": "m_score", "slot": "map", "stat": "score", "scope": "run", "text": "Score {n} at {map}", "start": 80, "lo": 50, "hi": 7500, "step": 50, "pct": 0.85},
-	{"id": "m_streak", "slot": "map", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row at {map}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.85},
+	{"id": "m_meters", "slot": "map", "stat": "meters", "scope": "run", "text": "Reach {n} m at {map}", "start": 120, "lo": 100, "hi": 5000, "step": 50, "pct": 0.9},
+	{"id": "m_score", "slot": "map", "stat": "score", "scope": "run", "text": "Score {n} at {map}", "start": 80, "lo": 50, "hi": 15000, "step": 50, "pct": 0.9},
+	{"id": "m_streak", "slot": "map", "stat": "streak", "scope": "run", "text": "{n} PERFECT in a row at {map}", "start": 6, "lo": 6, "hi": 100, "step": 2, "pct": 0.9},
 	{"id": "m_day_perfects", "slot": "map", "stat": "perfects", "scope": "day", "text": "{n} PERFECT at {map} today", "start": 30, "lo": 30, "hi": 500, "step": 10},
-	{"id": "m_day_meters", "slot": "map", "stat": "meters", "scope": "day", "text": "Skip {n} m at {map} today", "start": 300, "lo": 300, "hi": 7000, "step": 100},
+	{"id": "m_day_meters", "slot": "map", "stat": "meters", "scope": "day", "text": "Skip {n} m at {map} today", "start": 300, "lo": 300, "hi": 16000, "step": 100},
 	{"id": "m_day_skips", "slot": "map", "stat": "skips", "scope": "day", "text": "Skip {n} times at {map} today", "start": 60, "lo": 60, "hi": 2000, "step": 10},
-	{"id": "m_creatures", "slot": "map", "stat": "creatures", "scope": "run", "text": "Pass {n} creatures at {map}", "start": 3, "lo": 3, "hi": 100, "step": 1, "pct": 0.85, "needs": "seen"},
+	{"id": "m_creatures", "slot": "map", "stat": "creatures", "scope": "run", "text": "Pass {n} creatures at {map}", "start": 3, "lo": 3, "hi": 100, "step": 1, "pct": 0.9, "needs": "seen"},
 	{"id": "m_day_rush", "slot": "map", "stat": "rush_clears", "scope": "day", "text": "Clear {n} RUSH at {map} today", "start": 1, "lo": 1, "hi": 6, "step": 1, "needs": "rush"},
 ]
 
@@ -127,6 +144,13 @@ var auto_opened := ""
 var salt := 0
 ## Whether today's all-3 bonus was collected
 var all_paid := false
+## The DIAMOND mission: {"tpl", "target", "have", "done", "paid"}, empty when there is none
+var long := {}
+## Day refreshes still to wait before the next DIAMOND mission, and the last one's template
+var long_wait := 0
+var long_last := ""
+## Diamonds of a finished DIAMOND mission left uncollected, paid at the daily reset (main adds them)
+var auto_dia := 0
 ## Gold of rewards that were still waiting when the day refreshed (the game adds it, then zeroes it)
 var auto_granted := 0
 
@@ -183,6 +207,8 @@ func ensure_day(date: String, ctx: Dictionary) -> bool:
 			made[i] = _make(SLOTS[i], ctx, used)
 	for i in SLOTS.size():
 		list.append(made[i])
+	# After the daily 3, so the DIAMOND mission can be sized above them
+	_long_day(ctx)
 	return true
 
 
@@ -427,6 +453,7 @@ func swap(i: int, ctx: Dictionary) -> bool:
 		return false
 	list[i] = m
 	swaps_today += 1
+	_long_above_dailies()
 	return true
 
 
@@ -467,6 +494,10 @@ func on_stats(stats: Dictionary) -> int:
 		if _value(m, stats) >= int(m["target"]):
 			run_done.append(i)
 			n += 1
+	if not long.is_empty() and not bool(long["done"]) and not (-2 in run_done):
+		if int(long["have"]) + int(stats.get(String(long_template(long).get("stat", "")), 0)) >= int(long["target"]):
+			run_done.append(-2)
+			n += 1
 	return n
 
 
@@ -490,6 +521,11 @@ func end_run(stats: Dictionary, keep: bool) -> Array:
 			m["done"] = true
 			m["paid"] = false
 			out.append({"label": "GOAL", "count": 0, "gold": 0, "text": text(m)})
+	if not long.is_empty() and not bool(long["done"]):
+		long["have"] = int(long["have"]) + int(stats.get(String(long_template(long).get("stat", "")), 0))
+		if int(long["have"]) >= int(long["target"]):
+			long["done"] = true
+			out.append({"label": "GOAL", "count": 0, "gold": 0, "text": long_text(long)})
 	var h := {}
 	for k in STATS:
 		h[k] = int(stats.get(k, 0))
@@ -499,6 +535,89 @@ func end_run(stats: Dictionary, keep: bool) -> Array:
 	run_map = ""
 	run_done = []
 	return out
+
+
+# ------------------------------------------------------------------ DIAMOND mission
+
+## A new day: count down to the next DIAMOND mission, or bring it
+func _long_day(ctx: Dictionary) -> void:
+	if not long.is_empty():
+		# Yesterday's DIAMOND mission ends with the day: its diamonds if finished, then a few days off
+		if can_collect_long():
+			auto_dia += LONG_DIAMONDS
+		long = {}
+		long_wait = rng.randi_range(int(LONG_GAP[0]), int(LONG_GAP[1]))
+		return
+	if long_wait > 0:
+		long_wait -= 1
+		return
+	if history.size() < MIN_HISTORY:
+		return
+	var met: Dictionary = ctx.get("met", {})
+	var pool := []
+	for t in LONG_TEMPLATES:
+		var need := String(t.get("needs", ""))
+		if need == "seen" and not _seen(String(t["stat"])):
+			continue
+		if need != "" and need != "seen" and not bool(met.get(need, false)):
+			continue
+		if String(t["id"]) == long_last and LONG_TEMPLATES.size() > 1:
+			continue
+		pool.append(t)
+	if pool.is_empty():
+		return
+	var t: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+	long = {"tpl": t["id"], "target": long_target(t), "have": 0, "done": false, "paid": false}
+	long_last = String(t["id"])
+	_long_above_dailies()
+
+
+## The DIAMOND mission is worth more than gold, so it always asks clearly more than any daily
+## mission of the same kind that day (also after a SWAP brings a bigger one)
+func _long_above_dailies() -> void:
+	if long.is_empty() or bool(long["done"]):
+		return
+	var t := long_template(long)
+	var top := 0
+	for m in list:
+		if String(template(m).get("stat", "")) == String(t["stat"]):
+			top = maxi(top, int(m["target"]))
+	var need := int(ceil(top * LONG_OVER / float(t["step"]))) * int(t["step"])
+	if need > int(long["target"]):
+		long["target"] = need
+
+
+## About LONG_RUNS of the player's average runs (a day's play)
+func long_target(t: Dictionary) -> int:
+	var sum := 0.0
+	for h in history:
+		sum += float(h.get(String(t["stat"]), 0))
+	var v := sum / maxf(1.0, history.size()) * LONG_RUNS
+	var step := int(t["step"])
+	return maxi(int(t["lo"]), int(round(v / step)) * step)
+
+
+static func long_template(m: Dictionary) -> Dictionary:
+	for t in LONG_TEMPLATES:
+		if t["id"] == m.get("tpl", ""):
+			return t
+	return {}
+
+
+static func long_text(m: Dictionary) -> String:
+	return String(long_template(m).get("text", "?")).replace("{n}", _num(int(m["target"])))
+
+
+func can_collect_long() -> bool:
+	return not long.is_empty() and bool(long["done"]) and not bool(long["paid"])
+
+
+## Collects the DIAMOND mission: returns its diamonds (the card stays, ticked, until the day ends)
+func collect_long() -> int:
+	if not can_collect_long():
+		return 0
+	long["paid"] = true
+	return LONG_DIAMONDS
 
 
 # ------------------------------------------------------------------ collect
@@ -548,7 +667,7 @@ func to_collect() -> int:
 	for i in list.size():
 		if can_collect(i):
 			n += 1
-	return n + (1 if can_collect_bonus() else 0)
+	return n + (1 if can_collect_bonus() else 0) + (1 if can_collect_long() else 0)
 
 
 func all_done() -> bool:
@@ -584,6 +703,11 @@ func load_from(cf: ConfigFile) -> void:
 	auto_opened = String(cf.get_value(SECTION, "auto_opened", ""))
 	salt = int(cf.get_value(SECTION, "salt", 0))
 	all_paid = bool(cf.get_value(SECTION, "all_paid", false))
+	long = cf.get_value(SECTION, "long", {})
+	long_wait = int(cf.get_value(SECTION, "long_wait", 0))
+	long_last = String(cf.get_value(SECTION, "long_last", ""))
+	if not long.is_empty() and long_template(long).is_empty():
+		long = {}
 	# A save from an older build, or a template removed since: start the day again
 	for m in list:
 		if template(m).is_empty():
@@ -602,3 +726,6 @@ func save_to(cf: ConfigFile) -> void:
 	cf.set_value(SECTION, "auto_opened", auto_opened)
 	cf.set_value(SECTION, "salt", salt)
 	cf.set_value(SECTION, "all_paid", all_paid)
+	cf.set_value(SECTION, "long", long)
+	cf.set_value(SECTION, "long_wait", long_wait)
+	cf.set_value(SECTION, "long_last", long_last)
