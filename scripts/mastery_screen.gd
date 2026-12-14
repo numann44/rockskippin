@@ -44,6 +44,9 @@ const RING_FACE := Vector2(240, 136)
 const LOOK := 170.0
 ## Top of the big look (it bobs around this)
 const BIG_Y := 150.0
+## The big look is fitted by what is drawn on it, in a box this far below BIG_Y (centred where the
+## full 480x380 canvas used to be centred)
+const BIG_DY := 85.0
 const LOOK_MASTER := 250.0
 ## Hops on the progress trail under the name
 const TRAIL_HOPS := 10
@@ -93,8 +96,9 @@ func build() -> void:
 	_big.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_big.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_big.position = Vector2(540 - 240, BIG_Y)
-	_big.size = Vector2(480, 380)
+	# Fitted by what is drawn on the picture (main.drawn_tex), so every throwable shows the same size
+	_big.position = Vector2(540 - 160, BIG_Y + BIG_DY)
+	_big.size = Vector2(320, 210)
 	_big.pivot_offset = _big.size / 2.0
 	_box.add_child(_big)
 	_name = main._label(64, Color.WHITE)
@@ -155,7 +159,7 @@ func refresh() -> void:
 	var lv := Mastery.level(per)
 	var own: bool = main.is_owned(t)
 	_name.text = String(t["name"])
-	_big.texture = Art.tex(Mastery.art_id(tid, main.progress.look_level(tid) if own else lv))
+	_big.texture = main.drawn_tex(Art.tex(Mastery.art_id(tid, main.progress.look_level(tid) if own else lv)))
 	var frac := 1.0 if lv >= Mastery.MAX else Mastery.frac(per)
 	if lv >= Mastery.MAX:
 		_bar_text.text = "%d PERFECT" % per
@@ -239,7 +243,7 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		# The look of this level (its own art when it exists, else the closest earlier one)
 		var ls := LOOK_MASTER if master else LOOK
 		var lr := Rect2(p.x - ls / 2.0, p.y - ls * 0.82, ls, ls)
-		var pic := _tex_rect_fit(Art.tex(Mastery.art_id(tid, n)), lr)
+		var pic := _look_on_stop(Art.tex(Mastery.art_id(tid, n)), p, ls)
 		_stops.add_child(pic)
 		if n == picked:
 			_stops.add_child(_check(lr))
@@ -380,7 +384,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_clock += delta
-	_big.position.y = BIG_Y + _dy + sin(_clock * 2.2) * 8.0
+	_big.position.y = BIG_Y + BIG_DY + _dy + sin(_clock * 2.2) * 8.0
 	_big.rotation = sin(_clock * 1.3) * 0.04
 
 
@@ -490,6 +494,20 @@ func _tex_rect(t: Texture2D, r: Rect2) -> TextureRect:
 	tr.position = r.position
 	tr.size = r.size
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+## A look standing on its step: fitted by what is drawn on the picture (not its canvas) into one
+## box, its bottom on the step, so every throwable and level sits the same way
+func _look_on_stop(t: Texture2D, p: Vector2, ls: float) -> TextureRect:
+	var d: Texture2D = main.drawn_tex(t)
+	var box := Vector2(ls * 0.78, ls * 0.46)
+	var sz := box
+	if d:
+		var asp := float(d.get_width()) / maxf(1.0, float(d.get_height()))
+		sz = Vector2(box.x, box.x / asp) if asp >= box.x / box.y else Vector2(box.y * asp, box.y)
+	var tr := _tex_rect(d, Rect2(p.x - sz.x / 2.0, p.y - ls * 0.08 - sz.y, sz.x, sz.y))
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
 	return tr
 
 

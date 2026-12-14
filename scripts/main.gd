@@ -1063,6 +1063,33 @@ func _label(font_size: int, color: Color, outline := true, outline_color := TEXT
 	return l
 
 
+var _drawn_cache := {}
+
+
+## A picture cropped to what is drawn on it. The throwable art has different empty margins, so
+## pictures placed by their canvas sit at different heights and sizes; cropped, they line up by
+## what the eye sees. Cached per picture.
+func drawn_tex(tex: Texture2D) -> Texture2D:
+	if tex == null:
+		return null
+	var key := tex.resource_path if tex.resource_path != "" else str(tex.get_rid())
+	if _drawn_cache.has(key):
+		return _drawn_cache[key]
+	var out: Texture2D = tex
+	var img := tex.get_image()
+	if img:
+		if img.is_compressed():
+			img.decompress()
+		var used := img.get_used_rect()
+		if used.size.x > 0 and used.size.y > 0:
+			var at := AtlasTexture.new()
+			at.atlas = tex
+			at.region = Rect2(used.grow(2)).intersection(Rect2(Vector2.ZERO, Vector2(img.get_size())))
+			out = at
+	_drawn_cache[key] = out
+	return out
+
+
 func _image(tex: Texture2D) -> TextureRect:
 	var r := TextureRect.new()
 	r.texture = tex
@@ -2301,9 +2328,10 @@ func _build_menu() -> void:
 	_anchor(card, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 780, 300, 1150))
 	mbox.add_child(card)
 	stone_card = card
-	stone_img = _image(Art.tex(_look(String(thr["id"]))))
-	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-120, 8, 120, 228))
-	stone_img.pivot_offset = Vector2(120, 110)
+	# Every picture is fitted by what is drawn on it into one box, so all throwables sit alike
+	stone_img = _image(drawn_tex(Art.tex(_look(String(thr["id"])))))
+	_anchor(stone_img, Vector4(0.5, 0, 0.5, 0), Vector4(-130, 40, 130, 192))
+	stone_img.pivot_offset = Vector2(130, 76)
 	card.add_child(stone_img)
 	stone_name = _label(44, TEXT_PANEL, false)
 	stone_name.text = String(thr["name"])
@@ -2311,9 +2339,9 @@ func _build_menu() -> void:
 	card.add_child(stone_name)
 	_build_mastery_row(card)
 	# Not bought yet: the throwable shows in full colour, so the player sees what they save for,
-	# with a small padlock on its top right corner (clear of the name)
-	card_lock = _lock_icon(96)
-	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(64, 8, 160, 104))
+	# with a small padlock in the card's top right corner, always clear of the picture and the name
+	card_lock = _lock_icon(84)
+	_anchor(card_lock, Vector4(0.5, 0, 0.5, 0), Vector4(190, 22, 274, 106))
 	card_lock.rotation = 0.12
 	card.add_child(card_lock)
 	stone_prev = _button("ui_button_next", "<", 110)
@@ -2595,7 +2623,7 @@ func _refresh_mastery_card() -> void:
 	mastery_row.set_meta("frac", Mastery.frac(per))
 	mastery_row.queue_redraw()
 	if stone_img and (stone_tween == null or not stone_tween.is_running()):
-		stone_img.texture = Art.tex(_look(tid))
+		stone_img.texture = drawn_tex(Art.tex(_look(tid)))
 
 
 ## Menu top row (SHOP button + diamond/gold counter): on 16:9 it stays at the very top (the logo
@@ -3665,7 +3693,7 @@ func _change_throwable(step: int) -> void:
 	_load_thr_feel()
 	_play_thr("skip", 1.0, -4.0)
 	_refresh_ghost()
-	var new_tex := Art.tex(_look(tid))
+	var new_tex := drawn_tex(Art.tex(_look(tid)))
 	if stone_tween:
 		stone_tween.kill()
 	stone_tween = create_tween()
