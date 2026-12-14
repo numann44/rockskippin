@@ -1,0 +1,87 @@
+extends RefCounted
+## The shop's numbers and saved state: what it sells for real money (diamond packs and the
+## lifetime NO ADS), the free diamonds for watching an ad (a few a day), and the gold bundles
+## that diamonds buy. All the numbers live at the top. The purchases themselves go through
+## scripts/store.gd (a STUB until Google Play Billing / StoreKit are wired on the Mac).
+
+const SECTION := "shop"
+
+# ------------------------------------------------------------------ tuning (all numbers here)
+
+## Lifetime NO ADS (non-consumable): no more interstitials after game over. Rewarded ads stay
+## (always the player's own choice: revive, x2 gold, free diamonds), as in most games that sell
+## a "no ads".
+const NO_ADS := {"id": "no_ads", "usd": 3.99, "try": 199.99}
+
+## Diamond packs (consumable). Bonus over the smallest pack grows with size; the shop shows the
+## pack's diamonds and its store price only.
+const PACKS := [
+	{"id": "dia_30", "dia": 30, "usd": 0.99, "try": 49.99},
+	{"id": "dia_80", "dia": 80, "usd": 1.99, "try": 99.99},
+	{"id": "dia_220", "dia": 220, "usd": 4.99, "try": 249.99},
+	{"id": "dia_500", "dia": 500, "usd": 9.99, "try": 499.99},
+	{"id": "dia_1100", "dia": 1100, "usd": 19.99, "try": 999.99},
+]
+
+## Free diamonds: one rewarded ad pays AD_DIA, AD_PER_DAY times a day (resets at local midnight,
+## like the daily missions and x2)
+const AD_DIA := 1
+const AD_PER_DAY := 3
+
+## Gold bundles bought with diamonds (fixed amounts, nothing random)
+const GOLD_BUNDLES := [
+	{"id": "gold_s", "dia": 25, "gold": 1000},
+	{"id": "gold_m", "dia": 100, "gold": 4500},
+	{"id": "gold_l", "dia": 250, "gold": 12000},
+]
+
+# ------------------------------------------------------------------ state (saved)
+
+var no_ads := false
+var ad_date := ""
+var ad_used := 0
+
+
+func ads_left(today: String) -> int:
+	return AD_PER_DAY - (ad_used if ad_date == today else 0)
+
+
+func use_ad(today: String) -> void:
+	if ad_date != today:
+		ad_date = today
+		ad_used = 0
+	ad_used += 1
+
+
+## Interstitials after game over are allowed only without NO ADS (ads.gd asks this once the real
+## interstitials are wired)
+func interstitials_allowed() -> bool:
+	return not no_ads
+
+
+static func pack(id: String) -> Dictionary:
+	for p in PACKS:
+		if String(p["id"]) == id:
+			return p
+	return {}
+
+
+static func bundle(id: String) -> Dictionary:
+	for b in GOLD_BUNDLES:
+		if String(b["id"]) == id:
+			return b
+	return {}
+
+
+# ------------------------------------------------------------------ save
+
+func save_to(cf: ConfigFile) -> void:
+	cf.set_value(SECTION, "no_ads", no_ads)
+	cf.set_value(SECTION, "ad_date", ad_date)
+	cf.set_value(SECTION, "ad_used", ad_used)
+
+
+func load_from(cf: ConfigFile) -> void:
+	no_ads = bool(cf.get_value(SECTION, "no_ads", false))
+	ad_date = String(cf.get_value(SECTION, "ad_date", ""))
+	ad_used = int(cf.get_value(SECTION, "ad_used", 0))

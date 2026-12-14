@@ -45,6 +45,9 @@ const Ads := preload("res://scripts/ads.gd")
 const RateScript := preload("res://scripts/rate.gd")
 const RateCard := preload("res://scripts/rate_card.gd")
 const LandmarksScript := preload("res://scripts/landmarks.gd")
+const ShopScript := preload("res://scripts/shop.gd")
+const ShopScreen := preload("res://scripts/shop_screen.gd")
+const Store := preload("res://scripts/store.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -414,6 +417,10 @@ var dia = Diamonds.new()
 ## Store rating + feedback (scripts/rate.gd) and the RATE US card the menu's RATE button opens
 var rate = RateScript.new()
 var rate_root: Control
+## SHOP (scripts/shop_screen.gd) and its menu button (top left, mirroring the counters)
+var shop_root: Control
+var btn_shop: Control
+var shop = ShopScript.new()
 var btn_rate: Control
 var dia_icon: Control
 var dia_label: Label
@@ -677,6 +684,8 @@ func _ready() -> void:
 			screen = a.get_slice("=", 1)
 		elif a.begins_with("--day="):
 			day_override = a.get_slice("=", 1)
+		elif a.begins_with("--currency="):
+			Store.currency = a.get_slice("=", 1)
 	autoplay_early = "--autoplay-early" in args
 	autoplay_late = "--autoplay-late" in args
 	autoplay = "--autoplay" in args or autoplay_early or autoplay_late
@@ -1176,6 +1185,15 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 			c.draw_rect(r, ink)
 			c.draw_rect(r, TEXT_DARK, false, w * 0.8)
 			c.draw_polyline(PackedVector2Array([r.position, o + Vector2(0, 4) * u, r.position + Vector2(76, 0) * u]), TEXT_DARK, w * 0.8, true)
+		"shop":
+			# A little shop front with a striped awning (placeholder until ui_button_shop arrives)
+			c.draw_rect(Rect2(o + Vector2(-32, -6) * u, Vector2(64, 42) * u), ink)
+			c.draw_rect(Rect2(o + Vector2(-32, -6) * u, Vector2(64, 42) * u), TEXT_DARK, false, w * 0.8)
+			for k in 4:
+				var x := -40 + k * 20
+				c.draw_rect(Rect2(o + Vector2(x, -36) * u, Vector2(20, 26) * u), Color("#e76f51") if k % 2 == 0 else ink)
+			c.draw_rect(Rect2(o + Vector2(-40, -36) * u, Vector2(80, 26) * u), TEXT_DARK, false, w * 0.8)
+			c.draw_rect(Rect2(o + Vector2(-10, 12) * u, Vector2(20, 24) * u), Color("#5bb8b0"))
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -1448,6 +1466,7 @@ func _build_hud() -> void:
 	_build_album()
 	_build_missions()
 	_build_mastery()
+	_build_shop()
 	_build_hint()
 	_build_howto()
 
@@ -2330,6 +2349,13 @@ func _build_menu() -> void:
 	missions_mark = _notice_mark(btn_missions)
 	album_mark = _notice_mark(btn_album)
 
+	# SHOP: top left of the screen, on the same line as the diamond + gold counter (which opens it too)
+	btn_shop = _icon_button("ui_button_shop", "shop", true)
+	btn_shop.custom_minimum_size = Vector2(130, 130)
+	btn_shop.pivot_offset = Vector2(65, 65)
+	_anchor(btn_shop, Vector4(0, 0, 0, 0), Vector4(40, 36, 170, 166))
+	menu_root.add_child(btn_shop)
+
 
 # ================================================================= map cards
 
@@ -2551,6 +2577,25 @@ func _refresh_mastery_card() -> void:
 	mastery_row.queue_redraw()
 	if stone_img and (stone_tween == null or not stone_tween.is_running()):
 		stone_img.texture = Art.tex(_look(tid))
+
+
+## The SHOP (scripts/shop_screen.gd): NO ADS, diamond packs, free diamonds for an ad, gold for
+## diamonds. Purchases and the ad are stubs for now (store.gd, ads.gd).
+func _build_shop() -> void:
+	shop_root = ShopScreen.new()
+	shop_root.main = self
+	ready_root.add_child(shop_root)
+	shop_root.build()
+	shop_root.visible = false
+	shop_root.closed.connect(func() -> void:
+		_play("click")
+		_save()
+		_show_screen("menu"))
+
+
+func _open_shop() -> void:
+	shop_root.open()
+	_show_screen("shop")
 
 
 ## The missions screen (scripts/missions_screen.gd): rank, today's 3 missions, swaps.
@@ -3454,10 +3499,11 @@ func _show_screen(which: String) -> void:
 	album_root.visible = which == "album"
 	missions_root.visible = which == "missions"
 	mastery_root.visible = which == "mastery"
+	shop_root.visible = which == "shop"
 	hint_root.visible = which == "play"
-	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album"
+	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album" or which == "shop"
 	# On WORLDS, missions and the album the coin row comes down with the back button (the menu keeps its spot)
-	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" else 0.0)
+	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" or which == "shop" else 0.0)
 	gold_root.offset_top = gold_y
 	gold_root.offset_bottom = gold_y + 90.0
 	if which == "menu":
@@ -3853,6 +3899,7 @@ func _load_save() -> void:
 	progress.load_from(cf)
 	missions.load_from(cf)
 	dia.load_from(cf)
+	shop.load_from(cf)
 	rate.load_from(cf)
 	# Diamonds to start with (players from before diamonds get them once too)
 	if not (demo or autoplay):
@@ -3950,6 +3997,7 @@ func _save() -> void:
 		progress.save_to(cf)
 		missions.save_to(cf)
 		dia.save_to(cf)
+		shop.save_to(cf)
 		rate.save_to(cf)
 	latency.save_to(cf)
 	if cf.has_section("run_bank"):
@@ -3976,7 +4024,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_maps_input(event)
 		return
 	# The album and missions screens take their own input
-	if state == State.READY and (screen == "album" or screen == "missions" or screen == "mastery"):
+	if state == State.READY and (screen == "album" or screen == "missions" or screen == "mastery" or screen == "shop"):
 		return
 	if not (event is InputEventScreenTouch):
 		return
@@ -4009,7 +4057,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
 			elif screen == "menu":
-				if _hit(btn_maps, pos):
+				if _hit(btn_shop, pos) or _hit(gold_root, pos):
+					_press(btn_shop)
+					_play("click")
+					_open_shop()
+				elif _hit(btn_maps, pos):
 					_press(btn_maps)
 					_open_maps(0)
 				elif _hit(btn_missions, pos) or _hit(missions_mark, pos):
@@ -4265,6 +4317,8 @@ func _on_back() -> void:
 					missions_root.closed.emit()
 				"mastery":
 					mastery_root.closed.emit()
+				"shop":
+					shop_root.closed.emit()
 				"play":
 					_show_screen("menu")
 
