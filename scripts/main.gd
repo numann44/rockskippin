@@ -5487,7 +5487,7 @@ func _update_camera(real_dt: float) -> void:
 		wind.tint = gust_root.color()
 	zoom_punch = move_toward(zoom_punch, 0.0, real_dt * 0.25)
 	var z := lerpf(BASE_ZOOM, FLIGHT_ZOOM, ease_k) * (1.0 + zoom_punch)
-	if event_look == 2:
+	if event_look == 2 or event_look == 4:
 		# PREVIEW look 2: the camera tightens a little during a RUSH
 		z *= 1.0 + 0.045 * rush_vis * (1.0 - ease_k)
 	cam.zoom = Vector2(z, z)
@@ -5514,7 +5514,7 @@ func _update_event_look(ease_k: float) -> void:
 	event_fx.map_id = String(theme_cfg.get("id", "lake_morning"))
 	event_fx.surface_y = (xf * Vector2(stone.position.x, WATER_Y)).y
 	event_fx.stone_pos = xf * stone.position
-	rush_trail.style = event_look
+	rush_trail.style = 2 if event_look == 4 else event_look
 	rush_trail.k = rush_vis * (1.0 - ease_k) if rushing or rush.warn or rush_vis > 0.01 else 0.0
 
 

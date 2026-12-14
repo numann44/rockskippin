@@ -7,6 +7,7 @@ extends Control
 ## look 3 "Surface & Beat":  wind = ripple dashes running along the liquid surface + low wisps;
 ##                           RUSH = warm aura behind the stone (rush_trail.gd) + a short warm frame
 ##                           flash on each RUSH landing
+## look 4 = the user's pick (2026-12-14): wind from look 1, RUSH from look 2
 ## All shapes are code-drawn placeholders until the user's art arrives.
 
 const RUSH_COLOR := Color("#ff9f1c")
@@ -90,7 +91,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if gust_k > 0.01:
 		match look:
-			1:
+			1, 4:
 				_draw_wisps(Rect2(0, surface_y - 430.0, size.x, 360.0), 1.0)
 				_draw_bits(7, Rect2(0, surface_y - 400.0, size.x, 330.0))
 			2:
