@@ -53,6 +53,10 @@ var _down_at := Vector2.ZERO
 var _moved := false
 
 
+## How far the album's header (title, map name, arrows, dots) sits under the shared counter row
+const HEAD_DROP := 110.0
+
+
 func build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -67,6 +71,10 @@ func build() -> void:
 	add_child(_box)
 	# The whole top part sits a little lower than the screen edge (main.top_pad)
 	var pad: float = main.top_pad()
+	# The back button stays on the counter row; everything else starts under that row (as on
+	# DAILY and WORLDS), so the diamond + gold counter never runs into the ALBUM title
+	var bpad := pad
+	pad += HEAD_DROP
 	var title: Label = main._label(84, Color.WHITE)
 	title.text = "ALBUM"
 	main._anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 50 + pad, 0, 160 + pad))
@@ -131,7 +139,7 @@ func build() -> void:
 	_back = main._button("ui_button_back" if has_back else "ui_button_next", "<", 120)
 	if _back is TextureRect and not has_back:
 		(_back as TextureRect).flip_h = true
-	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40 + pad, 150, 160 + pad))
+	main._anchor(_back, Vector4(0, 0, 0, 0), Vector4(30, 40 + bpad, 150, 160 + bpad))
 	add_child(_back)
 	_big = Control.new()
 	_big.set_anchors_preset(Control.PRESET_FULL_RECT)
