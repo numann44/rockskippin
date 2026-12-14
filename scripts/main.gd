@@ -16,6 +16,8 @@ const CueScript := preload("res://scripts/cue.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const WindTagScript := preload("res://scripts/wind_tag.gd")
 const RushScript := preload("res://scripts/rush.gd")
+const EventFxScript := preload("res://scripts/event_fx.gd")
+const RushTrailScript := preload("res://scripts/rush_trail.gd")
 const MapMix := preload("res://scripts/map_mix.gd")
 const DirectorScript := preload("res://scripts/director.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
@@ -281,6 +283,15 @@ var latency: RefCounted = LatencyScript.new()
 var rhythm_test := false
 ## Test helper (preview captures): the next calm skip schedules this break (1 LONG, -1 QUICK)
 var force_break := 0
+## Test helper (preview captures): the director stays quiet and the next calm skip starts this event
+## ("gust" or "rush"), if events_scripted is on
+var events_scripted := false
+var force_event := ""
+var force_gust_dir := 0
+## PREVIEW: how a wind gust and a RUSH look (0 = shipped streaks, 1..3 = options, scripts/event_fx.gd)
+var event_look := 0
+var event_fx: Control
+var rush_trail: Node2D
 var demo := false
 var demo_wait := 0.0
 var demo_gusts := 0
@@ -648,6 +659,8 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--theme="):
 			theme_index = int(a.get_slice("=", 1)) - 1
+		elif a.begins_with("--event-look="):
+			event_look = int(a.get_slice("=", 1))
 		elif a.begins_with("--throwable="):
 			throwable_index = int(a.get_slice("=", 1)) - 1
 		elif a.begins_with("--screen="):
@@ -959,6 +972,9 @@ func _build_world() -> void:
 	stone.sparkle_tex = sparkle_tex
 	stone.fx_parent = world
 	_setup_look(stone, thr)
+	rush_trail = RushTrailScript.new()
+	rush_trail.stone = stone
+	world.add_child(rush_trail)
 	world.add_child(stone)
 	_load_thr_feel()
 
@@ -1280,6 +1296,9 @@ func _build_hud() -> void:
 	wind.rush_tex = Art.tex("fx_rush_streaks")
 	wind.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_root.add_child(wind)
+	event_fx = EventFxScript.new()
+	event_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.add_child(event_fx)
 
 	danger_rect = _full(ColorRect.new()) as ColorRect
 	danger_mat = ShaderMaterial.new()
@@ -4936,7 +4955,10 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			# Hidden: the adaptive system may lean the type toward this player's fair challenges
 			w = adaptive.event_weights()
 		var qs := minf(0.85, quick_share(base_hop_time(skips + 1) * float(mix["tempo"])) * float(mix["qshare"]))
-		var picked := String(director.pick(calm, false, qs, speed_level, w, pressure))
+		var picked := "" if events_scripted else String(director.pick(calm, false, qs, speed_level, w, pressure))
+		if events_scripted and force_event != "" and calm:
+			picked = force_event
+			force_event = ""
 		if director.introduced != "" and _learning():
 			skill.mark_seen(director.introduced)
 		if picked == "pattern":
@@ -5090,6 +5112,9 @@ func _start_gust() -> void:
 		var tw_w: float = float(w["tailwind"]) * (skill.weight("tailwind") if _learning() else 1.0)
 		var hw_w: float = float(w["headwind"]) * (skill.weight("headwind") if _learning() else 1.0)
 		gust_dir = 1 if randf() < tw_w / (tw_w + hw_w) else -1
+	if force_gust_dir != 0:
+		gust_dir = force_gust_dir
+		force_gust_dir = 0
 	if demo:
 		# The demo shows both: a headwind first, then a tailwind
 		gust_dir = -1 if demo_gusts % 2 == 0 else 1
@@ -5443,7 +5468,9 @@ func _update_camera(real_dt: float) -> void:
 	gust_vis = move_toward(gust_vis, 1.0 if gust_left > 0 and state == State.FLYING else 0.0, real_dt * 2.0)
 	# RUSH streaks: orange from the warning hop on
 	rush_vis = move_toward(rush_vis, 1.0 if (rushing or rush.warn) and state == State.FLYING else 0.0, real_dt * 3.0)
-	if ease_k >= gust_vis * 0.55:
+	if event_look > 0:
+		_update_event_look(ease_k)
+	elif ease_k >= gust_vis * 0.55:
 		# Long flight, or a RUSH: streaks fly past the way the stone travels
 		wind.intensity = maxf(ease_k, rush_vis * float(mix["rush_vis"]))
 		wind.use_rush = rush_vis > 0.01 and ease_k < 0.01
@@ -5460,10 +5487,35 @@ func _update_camera(real_dt: float) -> void:
 		wind.tint = gust_root.color()
 	zoom_punch = move_toward(zoom_punch, 0.0, real_dt * 0.25)
 	var z := lerpf(BASE_ZOOM, FLIGHT_ZOOM, ease_k) * (1.0 + zoom_punch)
+	if event_look == 2:
+		# PREVIEW look 2: the camera tightens a little during a RUSH
+		z *= 1.0 + 0.045 * rush_vis * (1.0 - ease_k)
 	cam.zoom = Vector2(z, z)
 	trauma = maxf(trauma - real_dt * 1.8, 0.0)
 	var s := trauma * trauma
 	cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 20.0 * s
+
+
+## PREVIEW: drive the chosen gust / RUSH look (scripts/event_fx.gd, scripts/rush_trail.gd).
+## Long flights keep their white streaks; gusts and RUSH get no streaks at all.
+func _update_event_look(ease_k: float) -> void:
+	wind.intensity = ease_k
+	wind.use_rush = false
+	wind.direction = 1.0
+	wind.band_center = -1.0
+	wind.tint = Color.WHITE
+	var xf := get_viewport().get_canvas_transform()
+	event_fx.look = event_look
+	event_fx.gust_k = gust_vis * minf(1.0, float(mix["gust_vis"]) / 0.75) * (1.0 - ease_k)
+	event_fx.gust_dir = gust_dir if gust_dir != 0 else 1
+	event_fx.wind_tint = gust_root.color()
+	event_fx.rush_k = rush_vis * (1.0 - ease_k)
+	event_fx.rush_hops = rush.hops
+	event_fx.map_id = String(theme_cfg.get("id", "lake_morning"))
+	event_fx.surface_y = (xf * Vector2(stone.position.x, WATER_Y)).y
+	event_fx.stone_pos = xf * stone.position
+	rush_trail.style = event_look
+	rush_trail.k = rush_vis * (1.0 - ease_k) if rushing or rush.warn or rush_vis > 0.01 else 0.0
 
 
 func _update_hud(real_dt: float) -> void:
