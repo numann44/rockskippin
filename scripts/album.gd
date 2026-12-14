@@ -73,11 +73,11 @@ const GOLD := {"common": 5, "rare": 15, "epic": 40, "legendary": 100}
 ## Gold for finding every creature of one rarity on a map (user, 2026-12-14: a reward per rarity,
 ## rising with rarity, collected on the album page).
 const TIER_GOLD := {"common": 250, "rare": 500, "epic": 750, "legendary": 1000}
-## Diamonds with a rarity's reward (user, 2026-12-14: the Legendary category pays diamonds)
-const TIER_DIAMONDS := {"common": 0, "rare": 0, "epic": 0, "legendary": 10}
+## Diamonds with a rarity's reward (user, 2026-12-14: none; only the whole map pays diamonds)
+const TIER_DIAMONDS := {"common": 0, "rare": 0, "epic": 0, "legendary": 0}
 ## The whole map's album complete: its own reward, gold and diamonds, collected at the top of the page
-const MAP_GOLD := 1000
-const MAP_DIAMONDS := 25
+const MAP_GOLD := 1500
+const MAP_DIAMONDS := 20
 ## Rarity colors (cards, the NEW! word)
 const COLOR := {"common": Color("#8fc77a"), "rare": Color("#6fb7e0"), "epic": Color("#a98be0"), "legendary": Color("#ffd166")}
 const QUICK_SCALE := {"common": 0.8, "rare": 0.82, "epic": 0.86, "legendary": 0.95}

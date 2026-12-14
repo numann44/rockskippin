@@ -1,7 +1,6 @@
 extends SceneTree
 ## Screenshots of the album rewards: under the page's COMPLETE ALBUM heading the whole map's reward
-## (gold + diamonds) and under each rarity heading a progress bar and its reward (the Legendary one
-## also pays diamonds), all shown in advance; COLLECT once complete, a tick once collected; the
+## (gold + diamonds) and under each rarity heading a progress bar and its gold, all shown in advance; COLLECT once complete, a tick once collected; the
 ## menu's album button has a mark while one waits. Needs a window. Never writes the real save. Run:
 ##   godot --path . --resolution 1080x2340 --script res://tests/capture_album_set.gd -- --out=/tmp/set
 
@@ -105,7 +104,7 @@ func _process(_delta: float) -> bool:
 			wait = 60
 		4:
 			_snap("4_legendary_collected")
-			_check(int(main.get("gold")) - gold_before == 1000 and int(main.get("dia").count) - dia_before == 10, "Legendary pays 1000 gold + 10 diamonds")
+			_check(int(main.get("gold")) - gold_before == 1000 and int(main.get("dia").count) - dia_before == 0, "Legendary pays 1000 gold, no diamonds")
 			# The last Epic found: the whole map is complete
 			album.passed(String(album.of_map("lake_morning", "", "epic")[3]["id"]), 10)
 			album.fresh = {}
@@ -128,7 +127,7 @@ func _process(_delta: float) -> bool:
 			wait = 60
 		7:
 			_snap("7_map_collected")
-			_check(int(main.get("gold")) - gold_before == 1000 and int(main.get("dia").count) - dia_before == 25, "whole map pays 1000 gold + 25 diamonds")
+			_check(int(main.get("gold")) - gold_before == 1500 and int(main.get("dia").count) - dia_before == 20, "whole map pays 1500 gold + 20 diamonds")
 			print("CHECK: ", "OK" if fails == 0 else "FAIL")
 			quit()
 	return false
