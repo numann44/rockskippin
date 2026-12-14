@@ -117,7 +117,8 @@ func build() -> void:
 
 
 ## Opens for `missing` gold; on_paid runs after the diamonds were turned into exactly that gold
-func open(missing: int, on_paid: Callable) -> void:
+func open(missing: int, on_paid: Callable, over: Control = null) -> void:
+	_place(over)
 	_missing = missing
 	_cost = Shop.topup_cost(missing)
 	_on_paid = on_paid
@@ -133,6 +134,15 @@ func open(missing: int, on_paid: Callable) -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 1.0, 0.2)
 	tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Centres the window on `over` (the menu's stone card) so the card behind is fully covered
+func _place(over: Control) -> void:
+	var dy := 26.0
+	if over and over.is_visible_in_tree():
+		dy = over.get_global_rect().get_center().y - get_global_rect().get_center().y
+	card.offset_top = -PANEL.y / 2.0 + dy
+	card.offset_bottom = PANEL.y / 2.0 + dy
 
 
 func close() -> void:
