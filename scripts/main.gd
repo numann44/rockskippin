@@ -2514,12 +2514,20 @@ func _mission_ctx() -> Dictionary:
 
 
 func _refresh_missions_day() -> void:
-	if missions.ensure_day(_today(), _mission_ctx()):
-		# Rewards the player left uncollected yesterday are paid now
-		if missions.auto_granted > 0:
-			gold += missions.auto_granted
-			missions.auto_granted = 0
-			_count_gold(0.8)
+	var changed: bool = missions.ensure_day(_today(), _mission_ctx())
+	# Rewards the player left uncollected yesterday are paid now (also when the new day began at a
+	# run's start), and a finished DIAMOND mission's diamonds
+	if missions.auto_dia > 0:
+		dia.add(missions.auto_dia)
+		missions.auto_dia = 0
+		_count_dia()
+		changed = true
+	if missions.auto_granted > 0:
+		gold += missions.auto_granted
+		missions.auto_granted = 0
+		_count_gold(0.8)
+		changed = true
+	if changed:
 		_save()
 	_refresh_menu_marks()
 
@@ -4315,7 +4323,8 @@ func _throw() -> void:
 	progress.start_run(String(theme_cfg["id"]))
 	# Missions count real runs only (test runs leave them alone)
 	if _learning():
-		missions.ensure_day(_today(), _mission_ctx())
+		# A new day may begin here: leftovers of yesterday are paid like on the menu
+		_refresh_missions_day()
 		missions.start_run(String(theme_cfg["id"]), String(thr["id"]))
 	else:
 		missions.run_map = ""

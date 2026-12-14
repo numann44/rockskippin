@@ -229,8 +229,8 @@ func _init() -> void:
 		for m in nb.list:
 			_ok(not (String(m["tpl"]) in ["g_x5", "g_day_creatures", "m_creatures"]), "no x5/creature mission before seen")
 
-	# DIAMOND mission: comes once there are 5 runs, counts any real run, survives day refreshes,
-	# pays LONG_DIAMONDS once, then the next one comes 3-5 days later
+	# DIAMOND mission: a one-day 4th mission about every 3-4 days (only after 5 runs), ~10 runs of
+	# any play, gone at the daily reset (diamonds paid then if finished), paid once on COLLECT
 	var lm = Missions.new()
 	lm.salt = 9
 	var lctx := {"throwables": ["stone_classic"], "maps": ["lake_morning"], "met": {"fly": false, "rush": false}}
@@ -245,10 +245,7 @@ func _init() -> void:
 	_ok(not lt.has("needs"), "no FLY/creature DIAMOND mission before met: " + String(lm.long["tpl"]))
 	var per_run := {"meters": 300, "perfects": 20, "skips": 40}
 	var runs_needed := int(ceil(float(lm.long["target"]) / float(per_run[lt["stat"]])))
-	_ok(runs_needed >= 20 and runs_needed <= 30, "DIAMOND mission ~25 runs: %d (%s)" % [runs_needed, Missions.long_text(lm.long)])
-	var tpl0 := String(lm.long["tpl"])
-	lm.ensure_day("2031-01-03", lctx)
-	_ok(String(lm.long.get("tpl", "")) == tpl0, "DIAMOND mission survives the day refresh")
+	_ok(runs_needed >= 6 and runs_needed <= 10, "DIAMOND mission ~8 runs: %d (%s)" % [runs_needed, Missions.long_text(lm.long)])
 	lm.start_run("space", "obj_golden")
 	lm.end_run({"meters": 99999, "perfects": 99999, "skips": 99999}, false)
 	_ok(int(lm.long["have"]) == 0, "test runs leave the DIAMOND mission alone")
@@ -266,15 +263,32 @@ func _init() -> void:
 	var lm2 = Missions.new()
 	lm2.load_from(cf2)
 	_ok(str(lm2.long) == str(lm.long), "DIAMOND mission saved and loaded")
-	lm.ensure_day("2031-01-04", lctx)
-	_ok(lm.can_collect_long(), "a finished DIAMOND mission is not lost at the day refresh")
 	_ok(lm.collect_long() == Missions.LONG_DIAMONDS and lm.collect_long() == 0, "DIAMOND reward paid once")
-	_ok(lm.long.is_empty() and lm.long_wait >= 3 and lm.long_wait <= 5, "next one waits 3-5 days: %d" % lm.long_wait)
-	var gap := 0
-	while lm.long.is_empty() and gap < 10:
-		gap += 1
-		lm.ensure_day("2031-02-%02d" % gap, lctx)
-	_ok(gap >= 4 and gap <= 6 and String(lm.long["tpl"]) != tpl0, "next DIAMOND mission after the wait, a different kind (%d days)" % gap)
+	_ok(not lm.long.is_empty() and not lm.can_collect_long(), "collected card stays (ticked) for the day")
+	# Every 3-4 days, gone at the reset; finished-but-uncollected pays at the reset, unfinished pays nothing
+	var starts := []
+	var paid_auto := 0
+	for d in 60:
+		var had: bool = not lm.long.is_empty()
+		var finished: bool = had and bool(lm.long["done"]) and not bool(lm.long["paid"])
+		lm.ensure_day("2031-03-%02d" % (d + 1) if d < 28 else "2031-04-%02d" % (d - 27), lctx)
+		if finished:
+			_ok(lm.auto_dia == Missions.LONG_DIAMONDS, "finished DIAMOND mission paid at the reset")
+		elif had:
+			_ok(lm.auto_dia == 0, "unfinished DIAMOND mission pays nothing")
+		paid_auto += lm.auto_dia
+		lm.auto_dia = 0
+		_ok(not (had and not lm.long.is_empty()), "never two days in a row")
+		if not lm.long.is_empty():
+			starts.append(d)
+			# Every other one is finished and left uncollected
+			if starts.size() % 2 == 0:
+				lm.long["have"] = lm.long["target"]
+				lm.long["done"] = true
+	for k in range(1, starts.size()):
+		var g: int = starts[k] - starts[k - 1]
+		_ok(g == 3 or g == 4, "DIAMOND mission every 3-4 days: %d" % g)
+	_ok(starts.size() >= 14 and paid_auto > 0, "DIAMOND days in 60: %d" % starts.size())
 
 	print("missions_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)

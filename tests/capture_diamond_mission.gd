@@ -1,6 +1,7 @@
 extends SceneTree
-## Screenshots of the DIAMOND mission on the DAILY screen: in progress, finished with COLLECT, and
-## the diamonds flying to the counter after the tap. Needs a window. Never writes the real save.
+## Screenshots of the DIAMOND mission (the 4th, one-day mission) on the DAILY screen: in progress,
+## finished with COLLECT, and the diamonds flying to the counter after the tap. Needs a window.
+## Never writes the real save.
 ##   xvfb-run -s "-screen 0 1080x2340x24" godot --path . --rendering-driver opengl3 --resolution 1080x2340 \
 ##     --script res://tests/capture_diamond_mission.gd -- --out=/tmp/dm
 
@@ -53,7 +54,7 @@ func _process(_delta: float) -> bool:
 				{"tpl": "t_streak", "target": 34, "thr": "obj_pancake", "map": "", "have": 34, "done": true, "paid": true, "hard": true},
 				{"tpl": "m_day_skips", "target": 820, "thr": "", "map": "frozen_lake", "have": 410, "done": false, "paid": false},
 			]
-			ms.long = {"tpl": "l_skips", "target": 2500, "have": 1240, "done": false, "paid": false}
+			ms.long = {"tpl": "l_skips", "target": 650, "have": 410, "done": false, "paid": false}
 			main.call("_show_screen", "menu")
 			main.call("_open_missions")
 			wait = 25
@@ -64,7 +65,7 @@ func _process(_delta: float) -> bool:
 			wait = 20
 		2:
 			_snap("1_diamond_in_progress")
-			ms.long["have"] = 2500
+			ms.long["have"] = 650
 			ms.long["done"] = true
 			scr.refresh()
 			wait = 10

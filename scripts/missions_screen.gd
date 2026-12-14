@@ -328,9 +328,9 @@ func _fill_card(i: int) -> void:
 	_swaps[i] = sw
 
 
-## The DIAMOND mission: a long one (about 25 runs, any throwable or map) that stays until done and
-## pays diamonds. Same card, bar and COLLECT art as the daily ones, the diamond in the icon frame;
-## no SWAP.
+## The DIAMOND mission: a bigger one-day mission (about 8 runs, any throwable or map) that comes
+## every 3-4 days and pays diamonds. Same card, bar and COLLECT art as the daily ones, the diamond
+## in the icon frame; no SWAP.
 func _fill_long() -> void:
 	for c in _long_card.get_children():
 		_long_card.remove_child(c)
@@ -403,6 +403,10 @@ func _fill_long() -> void:
 		cb.position = Vector2(752, 146)
 		_long_card.add_child(cb)
 		_long_collect = cb
+	elif done:
+		var check := Art.tex("missions_check")
+		if check:
+			_long_card.add_child(_tex_rect(check, Rect2(808, 134, 114, 114)))
 
 
 ## The card art drawn as a nine-patch from a smaller copy, so its rim stays thin (about 19 px at

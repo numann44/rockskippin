@@ -61,6 +61,8 @@ func _init() -> void:
 			var examples := []
 			var by_tpl := {}
 			var finish_runs := []
+			var long_days := 0
+			var long_done := 0
 			var long_runs := []
 			var long_dia := 0
 			var scores := []
@@ -95,7 +97,9 @@ func _init() -> void:
 					ms.ensure_day(date, {"throwables": owned_thr, "maps": owned_maps, "met": met})
 					for k in ms.list.size():
 						open_since[k] = d * rpd
-					if not ms.long.is_empty() and long_from < 0:
+					long_from = -1
+					if not ms.long.is_empty():
+						long_days += 1
 						long_from = d * rpd
 					if i < 2 and kind == "average" and rpd == 8 and d in [0, 1, 6, 29, 89]:
 						var t := []
@@ -150,8 +154,8 @@ func _init() -> void:
 						var ld: int = ms.collect_long()
 						if ld > 0:
 							long_dia += ld
+							long_done += 1
 							long_runs.append(idx - long_from + 1)
-							long_from = -1
 						var bonus: int = ms.collect_bonus()
 						acc["mgold"] += float(bonus)
 						mg += bonus
@@ -204,7 +208,7 @@ func _init() -> void:
 				var v: int = finish_runs[int(q * (finish_runs.size() - 1))]
 				return "-" if v == 999 else str(v)
 			long_runs.sort()
-			print("  DIAMOND missions: %d done, runs each median %s (p25 %s p75 %s), diamonds/day %.2f" % [long_runs.size(),
+			print("  DIAMOND missions: %d given, %d done (%.0f%%), runs to finish median %s (p25 %s p75 %s), diamonds/day %.2f" % [long_days, long_done, 100.0 * long_done / maxf(1.0, long_days),
 				str(long_runs[long_runs.size() / 2]) if long_runs.size() > 0 else "-", str(long_runs[long_runs.size() / 4]) if long_runs.size() > 0 else "-",
 				str(long_runs[long_runs.size() * 3 / 4]) if long_runs.size() > 0 else "-", float(long_dia) / n])
 			print("  runs to finish all 3 in a day: p25 %s median %s p75 %s   run score median %d p75 %d p90 %d" % [

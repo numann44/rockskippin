@@ -64,19 +64,20 @@ const HARD_EVERY := 3
 const HARD_PCT := 0.92
 const HARD_MIN := 1.25
 const HARD_GOLD := 2
-## DIAMOND mission: a long one next to the daily 3. It never expires with the day and cannot be
-## swapped; it counts every real run (any throwable, any map) until done, pays LONG_DIAMONDS on
-## COLLECT, and the next one comes LONG_GAP days (day refreshes) after that COLLECT. It asks for
-## about LONG_RUNS of the player's average runs, and only comes once there are MIN_HISTORY runs.
-const LONG_RUNS := 25.0
+## DIAMOND mission: a 4th, bigger one-day mission that comes about every 3-4 days (after a
+## diamond day, LONG_GAP more days without one). It lasts that day only (gone at the daily reset;
+## finished but not collected, its diamonds are paid then), cannot be swapped, counts every real run
+## (any throwable, any map) and asks for about LONG_RUNS of the player's average runs: a day's
+## play. Pays LONG_DIAMONDS on COLLECT. Only once there are MIN_HISTORY runs.
+const LONG_RUNS := 8.0
 const LONG_DIAMONDS := 3
-const LONG_GAP := [3, 5]
+const LONG_GAP := [1, 2]
 const LONG_TEMPLATES := [
-	{"id": "l_skips", "stat": "skips", "text": "Skip {n} times", "lo": 500, "step": 50},
-	{"id": "l_perfects", "stat": "perfects", "text": "{n} PERFECT", "lo": 200, "step": 25},
-	{"id": "l_meters", "stat": "meters", "text": "Skip {n} m", "lo": 3000, "step": 500},
-	{"id": "l_creatures", "stat": "creatures", "text": "Pass {n} creatures", "lo": 40, "step": 10, "needs": "seen"},
-	{"id": "l_fly", "stat": "flights", "text": "FLY {n} times", "lo": 15, "step": 5, "needs": "fly"},
+	{"id": "l_skips", "stat": "skips", "text": "Skip {n} times today", "lo": 200, "step": 25},
+	{"id": "l_perfects", "stat": "perfects", "text": "{n} PERFECT today", "lo": 80, "step": 10},
+	{"id": "l_meters", "stat": "meters", "text": "Skip {n} m today", "lo": 1000, "step": 250},
+	{"id": "l_creatures", "stat": "creatures", "text": "Pass {n} creatures today", "lo": 15, "step": 5, "needs": "seen"},
+	{"id": "l_fly", "stat": "flights", "text": "FLY {n} times today", "lo": 5, "step": 1, "needs": "fly"},
 ]
 ## The run numbers kept in the history (main.gd _mission_stats gives them)
 const STATS := ["meters", "score", "perfects", "streak", "flights", "rush_clears", "skips", "x5_skips",
@@ -146,6 +147,8 @@ var long := {}
 ## Day refreshes still to wait before the next DIAMOND mission, and the last one's template
 var long_wait := 0
 var long_last := ""
+## Diamonds of a finished DIAMOND mission left uncollected, paid at the daily reset (main adds them)
+var auto_dia := 0
 ## Gold of rewards that were still waiting when the day refreshed (the game adds it, then zeroes it)
 var auto_granted := 0
 
@@ -535,6 +538,11 @@ func end_run(stats: Dictionary, keep: bool) -> Array:
 ## A new day: count down to the next DIAMOND mission, or bring it
 func _long_day(ctx: Dictionary) -> void:
 	if not long.is_empty():
+		# Yesterday's DIAMOND mission ends with the day: its diamonds if finished, then a few days off
+		if can_collect_long():
+			auto_dia += LONG_DIAMONDS
+		long = {}
+		long_wait = rng.randi_range(int(LONG_GAP[0]), int(LONG_GAP[1]))
 		return
 	if long_wait > 0:
 		long_wait -= 1
@@ -559,7 +567,7 @@ func _long_day(ctx: Dictionary) -> void:
 	long_last = String(t["id"])
 
 
-## About LONG_RUNS of the player's average runs
+## About LONG_RUNS of the player's average runs (a day's play)
 func long_target(t: Dictionary) -> int:
 	var sum := 0.0
 	for h in history:
@@ -584,12 +592,11 @@ func can_collect_long() -> bool:
 	return not long.is_empty() and bool(long["done"]) and not bool(long["paid"])
 
 
-## Collects the DIAMOND mission: returns its diamonds; the next one comes after LONG_GAP days
+## Collects the DIAMOND mission: returns its diamonds (the card stays, ticked, until the day ends)
 func collect_long() -> int:
 	if not can_collect_long():
 		return 0
-	long = {}
-	long_wait = rng.randi_range(int(LONG_GAP[0]), int(LONG_GAP[1]))
+	long["paid"] = true
 	return LONG_DIAMONDS
 
 
