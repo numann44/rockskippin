@@ -31,8 +31,8 @@ func _initialize() -> void:
 	for day in ["2027-01-01", "2027-01-02", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"]:
 		got.append(d.claim_login(day))
 		_ok(d.claim_login(day).is_empty(), "one claim per day (%s)" % day)
-	_ok(int(got[0].get("gold", 0)) == 50 and int(got[1].get("dia", 0)) == 2 and int(got[2].get("gold", 0)) == 75, "cycle order, a missed day does not reset")
-	_ok(int(got[6].get("dia", 0)) == 10 and int(got[5].get("gold", 0)) == 150 and int(got[7].get("gold", 0)) == 50, "day 7 then back to day 1")
+	_ok(int(got[0].get("gold", 0)) == 100 and int(got[1].get("dia", 0)) == 2 and int(got[2].get("gold", 0)) == 200, "cycle order, a missed day does not reset")
+	_ok(int(got[6].get("dia", 0)) == 10 and int(got[5].get("gold", 0)) == 500 and int(got[7].get("gold", 0)) == 100, "day 7 then back to day 1")
 	_ok(d.count == Diamonds.START + 2 + 5 + 10, "login diamonds counted: %d" % d.count)
 	_ok(Diamonds.for_rank(5) == Diamonds.RANK and Diamonds.for_rank(10) == Diamonds.RANK and Diamonds.for_rank(4) == 0, "rank diamonds every 5th")
 	_ok(not Diamonds.revive_ok(250, 0) and Diamonds.revive_ok(300, 0) and not Diamonds.revive_ok(900, 2000) and Diamonds.revive_ok(1000, 2000), "revive only on a run worth it")
