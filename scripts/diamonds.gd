@@ -1,7 +1,7 @@
 extends RefCounted
 ## Diamonds: the scarce second currency. They are spent ONLY on a revive (CONTINUE? after the stone
 ## sinks); stones and maps stay gold only. Also here: the daily login reward (a 7-day cycle) and
-## the x2 gold button's daily uses, since all three reset with the day like the daily missions.
+## the x2 gold button's use count (no daily cap).
 ## All the numbers live at the top. Shared by the game (main.gd) and the simulations.
 
 const SECTION := "diamonds"
@@ -28,11 +28,10 @@ const LEGENDARY := 2
 ## Daily login: a 7-day cycle that repeats; a missed day never resets it, the next open just takes
 ## the next day of the cycle. Each day pays gold or diamonds.
 const LOGIN := [
-	{"gold": 50}, {"dia": 1}, {"gold": 75}, {"dia": 1}, {"gold": 100}, {"dia": 2}, {"dia": 5},
+	{"gold": 100}, {"dia": 2}, {"gold": 200}, {"dia": 5}, {"gold": 300}, {"gold": 500}, {"dia": 10},
 ]
-## x2 gold on the game over card: doubles the run's SCORE gold, ad only, this many times a day,
-## and only when that gold is at least X2_MIN_GOLD
-const X2_PER_DAY := 3
+## x2 gold on the game over card: doubles the run's SCORE gold, ad only, on every run whose SCORE
+## gold is at least X2_MIN_GOLD (no daily cap, user decision 2026-12-14)
 const X2_MIN_GOLD := 40
 
 # ------------------------------------------------------------------ state (saved)
@@ -110,12 +109,8 @@ func claim_login(today: String) -> Dictionary:
 
 # ------------------------------------------------------------------ x2 gold
 
-func x2_left(today: String) -> int:
-	return X2_PER_DAY - (x2_used if x2_date == today else 0)
-
-
 func can_x2(today: String, run_gold: int) -> bool:
-	return run_gold >= X2_MIN_GOLD and x2_left(today) > 0
+	return run_gold >= X2_MIN_GOLD
 
 
 func use_x2(today: String) -> void:

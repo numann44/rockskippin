@@ -441,7 +441,6 @@ var cont_dia_btn: Control
 var cont_ad_btn: Control
 ## x2 on the game over card (ad only): doubles the SCORE gold line once
 var x2_btn: Control
-var x2_left_label: Label
 ## Where x2 sits on the card (being chosen): "pill" a wide gold button under the total (the card
 ## grows), "row" a big round gold button between HOME and RETRY, "total" the total itself on a
 ## gold pill with an x2 tag. Tests pick one with --x2-style=
@@ -1907,7 +1906,7 @@ func _rate_open_mail() -> void:
 
 
 ## x2 on the game over card: a wide warm-gold pill (ui_button_x2_wide, 440x140) right under the
-## total, with a coin, "x2" and the ad TV; the day's uses left sit in a small red dot (ui_badge_dot).
+## total, with a coin, "x2" and the ad TV.
 ## The card grows to fit it; without x2 the card is exactly as before.
 func _build_x2(_total_row: Control) -> void:
 	x2_btn = _wide_button("ui_button_x2_wide", "", GOLD, 440, 140)
@@ -1930,14 +1929,6 @@ func _build_x2(_total_row: Control) -> void:
 	r.add_child(tv)
 	_anchor(x2_btn, Vector4(0.5, 0, 0.5, 0), Vector4(-220, RESULT_TOTAL_Y.y + 6, 220, RESULT_TOTAL_Y.y + 146))
 	result_panel.add_child(x2_btn)
-	var x2_dot: Control = _image(Art.tex("ui_badge_dot")) if Art.tex("ui_badge_dot") else _chip("", Color("#e63946"), 30)
-	x2_dot.custom_minimum_size = Vector2(66, 66)
-	x2_dot.size = Vector2(66, 66)
-	x2_dot.position = Vector2(390, -22)
-	x2_btn.add_child(x2_dot)
-	x2_left_label = _label(38, Color.WHITE)
-	x2_left_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	x2_dot.add_child(x2_left_label)
 	_set_x2(false)
 
 
@@ -6666,7 +6657,6 @@ func _show_x2() -> void:
 	_set_x2(ok)
 	if not ok:
 		return
-	x2_left_label.text = str(dia.x2_left(_today()))
 	x2_btn.scale = Vector2(0.4, 0.4)
 	var tw := create_tween()
 	tw.tween_property(x2_btn, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
