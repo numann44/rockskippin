@@ -139,8 +139,21 @@ func build() -> void:
 
 
 func open() -> void:
+	_fit_top()
 	refresh()
 	_armed = false
+
+
+## The DAILY title starts under the counter row (the counters sit in wider pills with the UI kit):
+## on short phones the whole page moves down as far as the room under the last card allows
+func _fit_top() -> void:
+	var vh := get_viewport_rect().size.y
+	var top := vh / 2.0 - 850.0
+	var counters_end: float = 56.0 + main.top_pad() + 90.0
+	var dy := maxf(0.0, counters_end + 10.0 - (top + 50.0))
+	dy = minf(dy, maxf(0.0, vh - 20.0 - (top + 1580.0)))
+	_box.offset_top = -850.0 + dy
+	_box.offset_bottom = 850.0 + dy
 
 
 func refresh() -> void:
@@ -244,7 +257,7 @@ func _fill_card(i: int) -> void:
 		holder.add_child(_bar_piece(back_tex, bar.position, bar.size.x))
 		if frac > 0.0:
 			# The fill art sits 6 px (at shown size) inside the groove on every side
-			holder.add_child(_bar_piece(fill_tex, bar.position, maxf(52.0, bar.size.x * frac)))
+			holder.add_child(_bar_piece(fill_tex, bar.position, maxf(52.0, bar.size.x * frac), GREEN if done else GOLD))
 	else:
 		holder.add_child(_panel(bar, Color(INK, 0.18), INK, 4, 20))
 		if frac > 0.0:
@@ -303,7 +316,9 @@ func _fill_card(i: int) -> void:
 	sw.pivot_offset = sw.size / 2.0
 	holder.add_child(sw)
 	var sw_tex := Art.tex("missions_button_swap")
-	if sw_tex:
+	if Art.has("kit_button_secondary"):
+		sw.add_child(main.kit_button("secondary", "", sw.size.x, sw.size.y))
+	elif sw_tex:
 		sw.add_child(_tex_rect(sw_tex, Rect2(Vector2.ZERO, sw.size)))
 	else:
 		var p := _panel(Rect2(Vector2.ZERO, sw.size), TEAL, INK, 6, 30)
@@ -378,7 +393,7 @@ func _fill_long() -> void:
 	if back_tex and fill_tex:
 		_long_card.add_child(_bar_piece(back_tex, bar.position, bar.size.x))
 		if frac > 0.0:
-			_long_card.add_child(_bar_piece(fill_tex, bar.position, maxf(52.0, bar.size.x * frac)))
+			_long_card.add_child(_bar_piece(fill_tex, bar.position, maxf(52.0, bar.size.x * frac), GREEN if done else GOLD))
 	var prog: Label = main._label(34, PANEL_TEXT, false)
 	prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	prog.text = Missions.progress_text(m)
@@ -416,6 +431,17 @@ const CARD_ART_SCALE := 0.36
 const CARD_ART_MARGIN := 30
 var _card_cache := {}
 func _card_rect(tex: Texture2D, sz: Vector2) -> Control:
+	if tex.resource_path.get_file().begins_with("kit_"):
+		# UI kit card (pack 44): drawn at its own scale, its rim stays thin by design
+		var k := NinePatchRect.new()
+		k.texture = tex
+		k.patch_margin_left = 60
+		k.patch_margin_top = 60
+		k.patch_margin_right = 60
+		k.patch_margin_bottom = 60
+		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		k.size = sz
+		return k
 	var small: Texture2D = _card_cache.get(tex)
 	if small == null:
 		var img := tex.get_image()
@@ -449,7 +475,9 @@ func _pill_button(word: String, sz: Vector2, art_id := "missions_button_swap") -
 	var tex := Art.tex(art_id)
 	if tex == null:
 		tex = Art.tex("missions_button_swap")
-	if tex:
+	if Art.has("kit_button_primary"):
+		b.add_child(main.kit_button("primary" if art_id == "missions_button_collect" else "secondary", "", sz.x, sz.y))
+	elif tex:
 		b.add_child(_tex_rect(tex, Rect2(Vector2.ZERO, sz)))
 	else:
 		var p := _panel(Rect2(Vector2.ZERO, sz), TEAL, INK, 6, 30)
@@ -461,7 +489,7 @@ func _pill_button(word: String, sz: Vector2, art_id := "missions_button_swap") -
 	l.size = sz
 	b.add_child(l)
 	_shrink_to_fit(l, sz.x - 26.0)
-	if art_id == "missions_button_collect" and Art.tex(art_id):
+	if art_id == "missions_button_collect" and Art.tex(art_id) and not Art.has("kit_button_primary"):
 		# The button's body sits a little lower (the coin rides on its top-right corner)
 		l.position = Vector2(-4, 6)
 		_shrink_to_fit(l, sz.x - 34.0)
@@ -470,7 +498,20 @@ func _pill_button(word: String, sz: Vector2, art_id := "missions_button_swap") -
 
 ## One piece of the progress bar (720x80 art, shown at half size): its 40 px round ends stay
 ## as drawn and the middle stretches to the width asked for
-func _bar_piece(tex: Texture2D, pos: Vector2, w: float) -> NinePatchRect:
+func _bar_piece(tex: Texture2D, pos: Vector2, w: float, tint := Color.WHITE) -> NinePatchRect:
+	if tex.resource_path.get_file().begins_with("kit_"):
+		# UI kit bar (600x48): round ends kept, drawn at 40/48 scale; the fill is tinted
+		var kb := NinePatchRect.new()
+		kb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		kb.texture = tex
+		kb.patch_margin_left = 24
+		kb.patch_margin_right = 24
+		var ks := 40.0 / 48.0
+		kb.position = pos
+		kb.size = Vector2(w / ks, 48.0)
+		kb.scale = Vector2(ks, ks)
+		kb.self_modulate = tint
+		return kb
 	var n := NinePatchRect.new()
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	n.texture = tex

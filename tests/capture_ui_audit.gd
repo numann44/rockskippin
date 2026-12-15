@@ -8,6 +8,7 @@ extends SceneTree
 var out_dir := "user://shots"
 var main: Node
 var frames := 0
+var _saved_vis := {}
 
 
 func _initialize() -> void:
@@ -45,18 +46,18 @@ func _process(_delta: float) -> bool:
 				main.call("_snooze_login")
 		100:
 			_snap("01_menu")
+			_saved_vis.clear()
 			for n in ["hud_root", "menu_root", "gold_root", "title_root"]:
+				_saved_vis[main.get(n)] = main.get(n).visible
 				main.get(n).visible = false
 			for c in main.get_children():
 				if c is CanvasLayer:
+					_saved_vis[c] = c.visible
 					c.visible = false
 		102:
 			_snap("00_bg")
-			for n in ["hud_root", "menu_root", "gold_root", "title_root"]:
-				main.get(n).visible = true
-			for c in main.get_children():
-				if c is CanvasLayer:
-					c.visible = true
+			for n in _saved_vis:
+				n.visible = _saved_vis[n]
 			main.get("howto_root").visible = true
 		130:
 			_snap("02_howto")
@@ -128,7 +129,17 @@ func _process(_delta: float) -> bool:
 			main.set("score", 1640)
 			main.set("best_score", 2400)
 			main.call("_sink", "SPLASH!")
+			if not main.get("cont_active"):
+				# Capture only: the stone may have sunk on its own already; force the offer
+				main.get("result_root").visible = false
+				main.call("_offer_continue")
+		1090:
+			# Capture only: show the offer over whatever the run ended in
+			main.get("result_root").visible = false
+			main.call("_offer_continue")
 		1100:
+			main.set("cont_left", 4.0)
+			main.get("cont_root").modulate.a = 1.0
 			_snap("14_continue")
 			main.call("_end_continue")
 		1260:

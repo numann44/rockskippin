@@ -1654,23 +1654,34 @@ func _build_hud() -> void:
 	gold_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(gold_root, Vector4(1, 0, 1, 0), Vector4(-760, 56, -48, 146))
 	hud_root.add_child(gold_root)
-	# Diamonds first (smaller number, rarer), then a gap, then the gold
+	# Diamonds first (smaller number, rarer), then a gap, then the gold. With the UI kit each sits in
+	# a cream pill whose round + (part of the art) says that tapping the counters opens the shop.
+	var dia_box: Control = gold_root
+	var gold_box: Control = gold_root
+	if Art.has("kit_counter_pill"):
+		var dp := _counter_pill()
+		gold_root.add_child(dp)
+		dia_box = dp.get_meta("row")
 	dia_icon = _diamond_icon(76)
 	dia_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	gold_root.add_child(dia_icon)
+	dia_box.add_child(dia_icon)
 	dia_label = _label(68, Color.WHITE)
 	dia_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	dia_label.text = str(dia.count)
-	gold_root.add_child(dia_label)
+	dia_box.add_child(dia_label)
 	var cgap := Control.new()
-	cgap.custom_minimum_size = Vector2(26, 0)
+	cgap.custom_minimum_size = Vector2(26 if dia_box == gold_root else 4, 0)
 	cgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gold_root.add_child(cgap)
+	if dia_box != gold_root:
+		var gp := _counter_pill()
+		gold_root.add_child(gp)
+		gold_box = gp.get_meta("row")
 	gold_coin = _coin_icon(84)
-	gold_root.add_child(gold_coin)
+	gold_box.add_child(gold_coin)
 	gold_label = _label(68, Color.WHITE)
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	gold_root.add_child(gold_label)
+	gold_box.add_child(gold_label)
 	gold_label.text = str(gold)
 	gold_root.visible = false
 
@@ -1709,10 +1720,13 @@ func _build_login() -> void:
 	var dim := _full(ColorRect.new()) as ColorRect
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	login_root.add_child(dim)
+	var kit := Art.has("kit_panel")
 	var ptex: Texture2D = Art.tex("login_panel")
 	if ptex == null:
 		ptex = Art.tex("ui_panel_level_complete")
-	if ptex:
+	if kit:
+		login_panel = kit_panel()
+	elif ptex:
 		var np := NinePatchRect.new()
 		np.texture = ptex
 		np.patch_margin_left = 110
@@ -1733,10 +1747,14 @@ func _build_login() -> void:
 	login_panel.add_child(login_tiles)
 	# COLLECT: the missions button art (360x220, its coin on the top-right corner) at its own
 	# proportions; the word sits on the green face, clear of the coin
-	var has_cb := Art.tex("missions_button_collect") != null
-	login_collect = _wide_button("missions_button_collect", "" if has_cb else "COLLECT", Color("#58c4a8"), LOGIN_BTN.x, LOGIN_BTN.y)
-	login_collect.size = LOGIN_BTN
-	login_collect.position = Vector2((LOGIN_W - LOGIN_BTN.x) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 16.0)
+	var has_cb := Art.tex("missions_button_collect") != null and not kit
+	if kit:
+		login_collect = kit_button("primary", "COLLECT", 460, 180, 76)
+		login_collect.position = Vector2((LOGIN_W - 460.0) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 40.0)
+	else:
+		login_collect = _wide_button("missions_button_collect", "" if has_cb else "COLLECT", Color("#58c4a8"), LOGIN_BTN.x, LOGIN_BTN.y)
+		login_collect.size = LOGIN_BTN
+		login_collect.position = Vector2((LOGIN_W - LOGIN_BTN.x) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 16.0)
 	if has_cb:
 		var k := LOGIN_BTN.x / 360.0
 		var cl := _label(int(58 * k), Color.WHITE)
@@ -1751,7 +1769,9 @@ func _build_login() -> void:
 	if btex == null:
 		btex = Art.tex("ui_ribbon_new_best")
 	var banner: Control
-	if btex:
+	if kit:
+		banner = kit_plate("DAILY GIFT", 640.0, 150.0)
+	elif btex:
 		banner = _image(btex)
 		var bl := _label(80, TEXT_DARK, false)
 		bl.text = "DAILY GIFT"
@@ -1761,14 +1781,17 @@ func _build_login() -> void:
 	else:
 		banner = _chip("DAILY GIFT", GOLD, 80)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner.size = Vector2(760, 230)
-	banner.position = Vector2((LOGIN_W - 760.0) / 2.0, -140.0)
+	if kit:
+		banner.position = Vector2((LOGIN_W - 640.0) / 2.0, -75.0)
+	else:
+		banner.size = Vector2(760, 230)
+		banner.position = Vector2((LOGIN_W - 760.0) / 2.0, -140.0)
 	login_panel.add_child(banner)
 	# Close X on the board's top-right corner
 	login_close = _wide_button("ui_button_close", "" if Art.tex("ui_button_close") else "X", Color("#e76f51"), 130, 130)
 	if login_close is Panel:
 		((login_close as Panel).get_theme_stylebox("panel") as StyleBoxFlat).set_corner_radius_all(65)
-	login_close.position = Vector2(LOGIN_W - 100.0, -36.0)
+	login_close.position = Vector2(LOGIN_W - 96.0, -66.0) if kit else Vector2(LOGIN_W - 100.0, -36.0)
 	login_panel.add_child(login_close)
 	login_root.visible = false
 
@@ -1789,7 +1812,11 @@ func _fill_login() -> void:
 
 func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Control:
 	var art := ("login_tile_big" if big else "login_tile") + ("" if st == "next" else "_" + st)
-	var t := _wide_button(art, "", Color("#f7e4c3") if st != "today" else Color("#ffe8a3"), sz.x, sz.y)
+	var t: Control
+	if Art.has("kit_card"):
+		t = kit_card({"today": "selected", "done": "done"}.get(st, ""))
+	else:
+		t = _wide_button(art, "", Color("#f7e4c3") if st != "today" else Color("#ffe8a3"), sz.x, sz.y)
 	if t is Panel:
 		var sb := (t as Panel).get_theme_stylebox("panel") as StyleBoxFlat
 		sb.border_color = GOLD if st == "today" else TEXT_DARK
@@ -2212,6 +2239,10 @@ func _menu_shade(parent: Control, top_alpha: float, bottom_alpha: float) -> void
 func _wide_button(art_id: String, text: String, color: Color, w: float, h: float) -> Control:
 	var c: Control
 	var tex := Art.tex(art_id)
+	var tex_file := tex.resource_path.get_file() if tex else ""
+	if tex_file.begins_with("kit_button_"):
+		# UI kit face: nine-patch, so any width keeps the round ends
+		return kit_button(tex_file.trim_prefix("kit_button_").get_basename(), text, w, h)
 	if tex:
 		var img := _image(tex)
 		img.stretch_mode = TextureRect.STRETCH_SCALE
@@ -2401,7 +2432,7 @@ func _dock_slot(art_id: String, icon: String, name: String, index: int, featured
 	_anchor(slot, Vector4(0.5, 0, 0.5, 1), Vector4(-540.0 + DOCK_SIDE + slot_w * index, 0,
 		-540.0 + DOCK_SIDE + slot_w * (index + 1), 0))
 	menu_dock.add_child(slot)
-	if featured:
+	if featured and not Art.has("kit_tile_featured"):
 		# Placeholder until the style kit's dock art arrives: a soft gold plate behind the slot
 		var plate := Panel.new()
 		var psb := StyleBoxFlat.new()
@@ -2441,25 +2472,14 @@ func _build_settings() -> void:
 	var dim := _full(ColorRect.new()) as ColorRect
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	settings_root.add_child(dim)
-	var panel_tex := Art.tex("ui_panel_level_complete")
-	var panel: Control
-	if panel_tex:
-		var pi := _image(panel_tex)
-		pi.stretch_mode = TextureRect.STRETCH_SCALE
-		panel = pi
-	else:
-		panel = Panel.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -430, 420, 430))
+	var panel := kit_panel()
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -400, 420, 420))
 	settings_root.add_child(panel)
 	settings_panel = panel
-	var title := _label(72, TEXT_PANEL, false)
-	title.text = "SETTINGS"
-	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 70, 0, 160))
-	panel.add_child(title)
+	kit_title(panel, "SETTINGS", 840.0)
 	settings_close = _image(Art.tex("ui_button_close")) if Art.tex("ui_button_close") else _icon_button("", "close", true)
 	settings_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(settings_close, Vector4(1, 0, 1, 0), Vector4(-100, -40, 20, 80))
+	_anchor(settings_close, Vector4(1, 0, 1, 0), Vector4(-96, -66, 34, 64))
 	settings_close.pivot_offset = Vector2(60, 60)
 	panel.add_child(settings_close)
 	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
@@ -2470,7 +2490,7 @@ func _build_settings() -> void:
 	for i in items.size():
 		var b: Control = items[i][0]
 		var cx := -190.0 if i % 2 == 0 else 190.0
-		var cy := 220.0 + 290.0 * float(i / 2)
+		var cy := 150.0 + 300.0 * float(i / 2)
 		_anchor(b, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 75, cy, cx + 75, cy + 150))
 		panel.add_child(b)
 		var l := _label(38, TEXT_PANEL, false)
@@ -2483,6 +2503,116 @@ func _build_settings() -> void:
 func _open_settings(on: bool) -> void:
 	_play("click")
 	settings_root.visible = on
+
+
+# ----------------------------------------------------------------- UI kit (pack 44)
+## One shared set of parts for every menu window (2026-12-15): kit_panel, kit_title_plate, kit_card*,
+## kit_button_* and kit tiles/icons. All words are written by the game in its own font; the art
+## carries none. Parts stretch as nine-patches, so their corners and the panel's waterline keep shape.
+
+## A counter pill (kit_counter_pill): the icon and number inside, the art's round + on the right
+func _counter_pill() -> Control:
+	var pc := PanelContainer.new()
+	var sb := StyleBoxTexture.new()
+	sb.texture = Art.tex("kit_counter_pill")
+	sb.texture_margin_left = 55
+	sb.texture_margin_right = 110
+	sb.texture_margin_top = 40
+	sb.texture_margin_bottom = 40
+	sb.content_margin_left = 16
+	sb.content_margin_right = 118
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.custom_minimum_size = Vector2(0, 100)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(row)
+	pc.set_meta("row", row)
+	return pc
+
+
+## A kit picture as a nine-patch (margins: left, top, right, bottom in the picture's pixels)
+func kit_nine(id: String, m: Vector4) -> Control:
+	var tex := Art.tex(id)
+	if tex == null:
+		var p := Panel.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#f7e4c3")
+		sb.set_corner_radius_all(40)
+		sb.set_border_width_all(7)
+		sb.border_color = TEXT_DARK
+		p.add_theme_stylebox_override("panel", sb)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return p
+	var n := NinePatchRect.new()
+	n.texture = tex
+	n.patch_margin_left = int(m.x)
+	n.patch_margin_top = int(m.y)
+	n.patch_margin_right = int(m.z)
+	n.patch_margin_bottom = int(m.w)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return n
+
+
+## The popup window: cream inside, teal rim, waterline and pebbles along the bottom
+func kit_panel() -> Control:
+	return kit_nine("kit_panel", Vector4(110, 110, 110, 190))
+
+
+## A list card: "" (normal), "selected" (gold rim) or "done" (muted)
+func kit_card(state := "") -> Control:
+	return kit_nine("kit_card" + ("_" + state if state != "" else ""), Vector4(60, 60, 60, 60))
+
+
+## A wide button: "primary" (green), "secondary" (teal), "pay" (gold) or "off"; text may be "".
+## Small buttons draw the art at its own height and scale it down, so the rounded ends keep shape.
+func kit_button(kind: String, text: String, w: float, h: float, font := 0) -> Control:
+	var b := Control.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.custom_minimum_size = Vector2(w, h)
+	b.size = Vector2(w, h)
+	b.pivot_offset = Vector2(w, h) / 2.0
+	var k := minf(1.0, h / 200.0)
+	var face := kit_nine("kit_button_" + kind, Vector4(90, 80, 90, 90))
+	face.position = Vector2.ZERO
+	face.size = Vector2(w, h) / k
+	face.scale = Vector2(k, k)
+	b.add_child(face)
+	b.resized.connect(func() -> void: face.size = b.size / k)
+	if text != "":
+		var l := _label(font if font > 0 else int(h * 0.42), Color.WHITE if kind != "off" else Color("#f4efe6"))
+		l.text = text
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		l.offset_bottom = -h * 0.06
+		b.add_child(l)
+		b.set_meta("label", l)
+	return b
+
+
+## The title plate that sits across a panel's top edge, with the title written on it
+func kit_plate(text: String, w := 640.0, h := 150.0) -> Control:
+	var p := kit_nine("kit_title_plate", Vector4(80, 60, 80, 60))
+	p.custom_minimum_size = Vector2(w, h)
+	p.size = Vector2(w, h)
+	var l := _label(int(h * 0.42), Color.WHITE)
+	l.text = text
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.offset_bottom = -h * 0.05
+	p.add_child(l)
+	p.set_meta("label", l)
+	return p
+
+
+## Puts a title plate centred across the top edge of a panel of width w
+func kit_title(panel: Control, text: String, w: float) -> Control:
+	var pw := minf(w - 120.0, 640.0)
+	var plate := kit_plate(text, pw, 150.0)
+	plate.position = Vector2((w - pw) / 2.0, -75.0)
+	panel.add_child(plate)
+	return plate
 
 
 # ================================================================= map cards
@@ -3625,57 +3755,28 @@ func _build_howto() -> void:
 	var dim := _full(ColorRect.new()) as ColorRect
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	howto_root.add_child(dim)
-	var panel_tex := Art.tex("ui_panel_level_complete")
-	var panel: Control
-	if panel_tex:
-		var pi := _image(panel_tex)
-		pi.stretch_mode = TextureRect.STRETCH_SCALE
-		panel = pi
-	else:
-		var pp := Panel.new()
-		var psb := StyleBoxFlat.new()
-		psb.bg_color = Color("#f7e4c3")
-		psb.set_corner_radius_all(60)
-		pp.add_theme_stylebox_override("panel", psb)
-		panel = pp
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-450, -620, 450, 620))
+	# UI kit popup (2026-12-15): panel, HOW TO PLAY plate, X, three short lines in the game font.
+	# Any tap closes it (as before).
+	var panel := kit_panel()
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-430, -420, 430, 460))
 	howto_root.add_child(panel)
-	var title := _label(80, TEXT_PANEL, false)
-	title.text = "HOW TO PLAY"
-	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 95, 0, 185))
-	panel.add_child(title)
+	kit_title(panel, "HOW TO PLAY", 860.0)
+	var x := _image(Art.tex("ui_button_close"))
+	_anchor(x, Vector4(1, 0, 1, 0), Vector4(-96, -66, 34, 64))
+	panel.add_child(x)
 	var steps := [
-		["ui_howto_tap", "TAP to throw the stone."],
-		["ui_howto_ring", "TAP again right as it touches the water. Hit the gold ring for PERFECT."],
-		["ui_howto_streak", "PERFECT streaks build your COMBO up to x5 and fill the FLY dots for a long flight."],
-		["ui_icon_heavy", "EARLY or LATE taps make it heavy. Four in a row and it sinks!"],
+		"TAP to throw the stone.",
+		"TAP again as it touches the water.\nThe gold ring is PERFECT.",
+		"PERFECTs build COMBO and FLY.\nFour misses in a row and it sinks!",
 	]
-	var y := 215.0
+	var y := 130.0
 	for st in steps:
-		var icon_tex := Art.tex(String(st[0]))
-		var tx := 70.0
-		if icon_tex:
-			var ic := _image(icon_tex)
-			_anchor(ic, Vector4(0, 0, 0, 0), Vector4(60, y, 220, y + 160))
-			panel.add_child(ic)
-			tx = 250.0
-		var l := _label(40, TEXT_PANEL, false)
-		l.text = String(st[1])
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var l := _label(44, TEXT_PANEL, false)
+		l.text = String(st)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_anchor(l, Vector4(0, 0, 1, 0), Vector4(tx, y, -60, y + 160))
+		_anchor(l, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 170))
 		panel.add_child(l)
-		y += 180.0
-	var more := _label(34, Color(TEXT_PANEL, 0.8), false)
-	more.text = "Every %d skips the speed level goes up: faster rhythm, more points." % LEVEL_EVERY
-	more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_anchor(more, Vector4(0, 0, 1, 0), Vector4(70, y + 5, -70, y + 105))
-	panel.add_child(more)
-	var close := _label(52, Color("#2a9d8f"), false)
-	close.text = "TAP TO CLOSE"
-	_anchor(close, Vector4(0, 1, 1, 1), Vector4(0, -175, 0, -105))
-	panel.add_child(close)
+		y += 190.0
 	howto_root.visible = false
 
 

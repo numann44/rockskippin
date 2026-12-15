@@ -49,7 +49,11 @@ func build() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
-	# The designed card (art pack 37 v3) wins whenever it is there
+	# The UI kit card (pack 44) wins; then the designed card (art pack 37 v3)
+	if Art.has("kit_panel") and Art.tex("rate_heart_scene") != null:
+		_build_kit()
+		visible = false
+		return
 	if Art.tex("rate_card") != null:
 		_build_art()
 		visible = false
@@ -133,6 +137,34 @@ func _build_art() -> void:
 	card.add_child(btn_rate)
 	_mail_btn(200 * ART_SCALE, Vector2(726, 884) * ART_SCALE)
 	_close_at(Vector2(781, 121) * ART_SCALE, 159 * ART_SCALE)
+
+
+## UI kit (pack 44): the shared panel with the RATE US plate, the Heart stone scene (no words in
+## the art), the line in the game font, RATE (primary) and the envelope tile, and the round X
+const KIT_W := 860.0
+const KIT_H := 960.0
+
+func _build_kit() -> void:
+	card = main.kit_panel()
+	main._anchor(card, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-KIT_W / 2.0, -KIT_H / 2.0 + 40.0, KIT_W / 2.0, KIT_H / 2.0 + 40.0))
+	card.pivot_offset = Vector2(KIT_W, KIT_H) / 2.0
+	add_child(card)
+	main.kit_title(card, "RATE US", KIT_W)
+	var scene: TextureRect = main._image(Art.tex("rate_heart_scene"))
+	scene.size = Vector2(680, 323)
+	scene.position = Vector2((KIT_W - 680.0) / 2.0, 120)
+	card.add_child(scene)
+	hero = null
+	line = main._label(60, TEXT_PANEL, false)
+	line.text = LINE
+	line.position = Vector2(60, 462)
+	line.size = Vector2(KIT_W - 120.0, 90)
+	card.add_child(line)
+	btn_rate = main.kit_button("primary", "RATE", 470, 170, 76)
+	btn_rate.position = Vector2(80, 590)
+	card.add_child(btn_rate)
+	_mail_btn(170, Vector2(KIT_W - 80.0 - 170.0, 590))
+	_close_at(Vector2(KIT_W - 96.0, -66), 150)
 
 
 ## 0: the first version (gift board, ribbon, stone, line, RATE + envelope)

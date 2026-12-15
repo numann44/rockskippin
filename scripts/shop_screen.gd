@@ -103,10 +103,16 @@ func build() -> void:
 	add_child(_box)
 	_board = _board_art()
 	_box.add_child(_board)
-	var title: Label = main._label(112, CREAM)
-	title.text = "SHOP"
-	title.position = Vector2(0, TITLE_Y - 70)
-	title.size = Vector2(1080, 140)
+	var title: Control
+	if _kit():
+		title = main.kit_plate("SHOP", 560.0, 150.0)
+		title.position = Vector2(260, BOARD.position.y + KIT_TOP - 75.0)
+	else:
+		var tl: Label = main._label(112, CREAM)
+		tl.text = "SHOP"
+		tl.position = Vector2(0, TITLE_Y - 70)
+		tl.size = Vector2(1080, 140)
+		title = tl
 	_box.add_child(title)
 	_place(title, 0.0)
 
@@ -114,7 +120,9 @@ func build() -> void:
 	_no_ads_card = _art("shop_card_no_ads", NO_ADS_CARD, BOX, 40)
 	_box.add_child(_no_ads_card)
 	_place(_no_ads_card, ROW_SPREAD[0])
-	if Art.tex("shop_card_no_ads") == null:
+	if _kit():
+		_no_ads_face(_no_ads_card)
+	elif Art.tex("shop_card_no_ads") == null:
 		var nl: Label = main._label(76, PANEL_TEXT, false)
 		nl.text = "NO ADS"
 		nl.position = Vector2(240, 40)
@@ -123,6 +131,12 @@ func build() -> void:
 	_no_ads_owned = _art("shop_card_no_ads_owned", NO_ADS_CARD, Color("#d9f2df"), 40)
 	_box.add_child(_no_ads_owned)
 	_place(_no_ads_owned, ROW_SPREAD[0])
+	if _kit():
+		_no_ads_face(_no_ads_owned)
+		var tick: TextureRect = main._image(Art.tex("missions_check"))
+		tick.position = Vector2(NO_ADS_BTN.position.x - NO_ADS_CARD.position.x + 90, 50)
+		tick.size = Vector2(130, 130)
+		_no_ads_owned.add_child(tick)
 	_no_ads_btn = _price_button(Store.price_text(Shop.NO_ADS), NO_ADS_BTN.size, "shop_button_price", GREEN)
 	_no_ads_btn.position = NO_ADS_BTN.position
 	_box.add_child(_no_ads_btn)
@@ -166,9 +180,9 @@ func build() -> void:
 		_buttons[g["id"]] = b
 
 	# --- RESTORE (iOS needs it; harmless on Android)
-	_restore = main._label(40, GOLD_LIGHT)
+	_restore = main._label(40, PANEL_TEXT, false) if _kit() else main._label(40, GOLD_LIGHT)
 	_restore.text = "RESTORE PURCHASES"
-	_restore.position = Vector2(290, RESTORE_Y - 35)
+	_restore.position = Vector2(200 if _kit() else 290, RESTORE_Y - 35)
 	_restore.size = Vector2(500, 70)
 	_box.add_child(_restore)
 	_place(_restore, ROW_SPREAD[4])
@@ -189,6 +203,11 @@ func _place(node: Control, share: float) -> void:
 
 
 func _board_art() -> Control:
+	if _kit():
+		var kp: Control = main.kit_panel()
+		kp.position = BOARD.position + Vector2(0, KIT_TOP)
+		kp.size = BOARD.size + Vector2(0, KIT_BOTTOM - KIT_TOP)
+		return kp
 	var tex := Art.tex("shop_board")
 	if tex == null:
 		return _panel(BOARD, Color("#3e9a93"), 60)
@@ -210,7 +229,7 @@ func _layout() -> void:
 	if _board == null:
 		return
 	var h := get_viewport_rect().size.y
-	var top: float = 56.0 + main.top_pad() + BOARD_UNDER_COUNTER
+	var top: float = 56.0 + main.top_pad() + BOARD_UNDER_COUNTER - (KIT_TOP - 75.0 if _kit() else 0.0)
 	var extra := h - BOTTOM_MARGIN - top - BOARD.size.y
 	if extra < 0.0:
 		top = maxf(h - BOTTOM_MARGIN - BOARD.size.y, 150.0)
@@ -219,15 +238,37 @@ func _layout() -> void:
 		top += (extra - MAX_EXTRA) * LEFTOVER_ABOVE
 		extra = MAX_EXTRA
 	var dy := top - BOARD.position.y
-	_board.position.y = top
-	_board.size.y = BOARD.size.y + extra
+	_board.position.y = top + (KIT_TOP if _kit() else 0.0)
+	_board.size.y = BOARD.size.y + extra + ((KIT_BOTTOM - KIT_TOP) if _kit() else 0.0)
 	for p in _placed:
 		(p[0] as Control).position.y = float(p[1]) + dy + float(p[2]) * extra
 
 
 ## The FREE card: its art has the diamond; "+1", today's 3 dots and the ad button go on top
+## NO ADS on a kit card: the ad TV with a coral slash and the words, in the game font
+func _no_ads_face(card: Control) -> void:
+	var tv: TextureRect = main._image(Art.tex("icon_ad"))
+	tv.position = Vector2(50, 40)
+	tv.size = Vector2(150, 150)
+	card.add_child(tv)
+	var slash := Control.new()
+	slash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slash.position = tv.position
+	slash.size = tv.size
+	slash.draw.connect(func() -> void:
+		slash.draw_line(Vector2(28, 28), Vector2(122, 122), INK, 22.0, true)
+		slash.draw_line(Vector2(28, 28), Vector2(122, 122), Color("#e76f51"), 12.0, true))
+	card.add_child(slash)
+	var nl: Label = main._label(84, PANEL_TEXT, false)
+	nl.text = "NO ADS"
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	nl.position = Vector2(225, 40)
+	nl.size = Vector2(380, 150)
+	card.add_child(nl)
+
+
 func _build_free(tile: Control) -> void:
-	if Art.tex("shop_card_free") == null:
+	if _kit() or Art.tex("shop_card_free") == null:
 		var d: Control = main._diamond_icon(120)
 		d.position = Vector2(40, 34)
 		tile.add_child(d)
@@ -465,8 +506,30 @@ func _panel(r: Rect2, fill: Color, radius: int) -> Panel:
 	return p
 
 
+## UI kit (pack 44): the shop's cards and buttons come from the shared kit, words in the game font
+const KIT_CARDS := {"shop_card_pack": "", "shop_card_gold": "", "shop_card_free": "selected",
+	"shop_card_no_ads": "", "shop_card_no_ads_owned": "done"}
+const KIT_BUTTONS := {"shop_button_price": "primary", "shop_button_dia": "secondary", "shop_button_ad": "primary"}
+
+
+## With the kit the board starts lower (the plate sits across its top edge, no title band inside)
+## and reaches a little lower (RESTORE stays above the waterline)
+const KIT_TOP := 105.0
+const KIT_BOTTOM := 60.0
+
+
+static func _kit() -> bool:
+	return Art.has("kit_panel")
+
+
 ## A part of the screen from pack 38 art, stretched to its spot; a plain box until the art is there
 func _art(id: String, r: Rect2, fallback: Color, radius: int) -> Control:
+	if _kit() and KIT_CARDS.has(id):
+		var k: Control = main.kit_card(String(KIT_CARDS[id]))
+		k.position = r.position
+		k.size = r.size
+		k.pivot_offset = r.size / 2.0
+		return k
 	var tex := Art.tex(id)
 	var c: Control
 	if tex:
@@ -483,6 +546,8 @@ func _art(id: String, r: Rect2, fallback: Color, radius: int) -> Control:
 
 ## A button body: the art (empty face) or a plain pill
 func _button_body(art_id: String, sz: Vector2, color: Color) -> Control:
+	if _kit() and KIT_BUTTONS.has(art_id):
+		return main.kit_button(String(KIT_BUTTONS[art_id]), "", sz.x, sz.y)
 	if Art.tex(art_id):
 		return _art(art_id, Rect2(Vector2.ZERO, sz), color, 30)
 	var p := _panel(Rect2(Vector2.ZERO, sz), color, int(sz.y * 0.4))
@@ -531,6 +596,23 @@ func _dia_button(n: int, sz: Vector2) -> Control:
 
 ## The FREE card's button: the art has the TV and FREE drawn in
 func _ad_button(sz: Vector2) -> Control:
+	if _kit():
+		var kb := _button_body("shop_button_ad", sz, Color("#57cc99"))
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 8)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.position = Vector2(0, -sz.y * 0.06)
+		row.size = sz
+		kb.add_child(row)
+		var tv: TextureRect = main._image(Art.tex("icon_ad"))
+		tv.custom_minimum_size = Vector2(sz.y * 0.62, sz.y * 0.62)
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tv)
+		var fl: Label = main._label(int(sz.y * 0.44), Color.WHITE)
+		fl.text = "FREE"
+		row.add_child(fl)
+		return kb
 	if Art.tex("shop_button_ad"):
 		return _button_body("shop_button_ad", sz, Color("#7cc142"))
 	var b := _button_body("", sz, Color("#7cc142"))

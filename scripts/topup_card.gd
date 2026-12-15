@@ -13,13 +13,15 @@ const ShopScreen := preload("res://scripts/shop_screen.gd")
 const INK := Color("#2b2235")
 ## Pack 39 v2 layout, measured on topup_preview_pay/_shop.png: the panel art at its own size,
 ## NUM = the slot's free part right of the baked coin, PAY_NUM = the free right part of TOP UP
-const PANEL := Vector2(800, 760)
-const SLOT := Rect2(80, 313, 640, 185)
-const NUM := Rect2(280, 313, 390, 185)
-const BTN := Rect2(120, 529, 560, 180)
-const PAY_NUM := Rect2(292, 0, 240, 164)
-const CLOSE := Rect2(647, 40, 143, 143)
-const NUM_FONT := 120
+## UI kit layout (pack 44, 2026-12-15): kit panel with the NOT ENOUGH GOLD plate, the missing gold
+## on a kit card, TOP UP (teal) with the diamond price, or SHOP (green); every word in the game font.
+const PANEL := Vector2(820, 740)
+const SLOT := Rect2(90, 140, 640, 200)
+const NUM := Rect2(90, 140, 640, 200)
+const BTN := Rect2(110, 380, 600, 190)
+const PAY_NUM := Rect2(0, 0, 600, 176)
+const CLOSE := Rect2(706, -64, 140, 140)
+const NUM_FONT := 110
 
 var main: Node
 var card: Control
@@ -46,72 +48,53 @@ func build() -> void:
 	# Layout from the design tool's topup_preview_pay/_shop.png (pack 39); plain boxes without the art
 	var w := PANEL.x
 	var h := PANEL.y
-	var panel_tex := Art.tex("topup_panel")
-	if panel_tex:
-		var t: TextureRect = main._image(panel_tex)
-		t.stretch_mode = TextureRect.STRETCH_SCALE
-		card = t
-	else:
-		card = _box(PANEL, Color("#3e9a93"), 50)
-		var strip := _box(SLOT.size, Color("#f7e4c3"), 40)
-		strip.position = SLOT.position
-		card.add_child(strip)
+	card = main.kit_panel()
 	main._anchor(card, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0 + 26.0, w / 2.0, h / 2.0 + 26.0))
 	card.pivot_offset = PANEL / 2.0
 	add_child(card)
-	# The missing gold: the coin + the number, centred in the cream slot
+	main.kit_title(card, "NOT ENOUGH GOLD", w)
+	# The missing gold: the coin + the number, centred on a cream card
+	var slot: Control = main.kit_card()
+	slot.position = SLOT.position
+	slot.size = SLOT.size
+	card.add_child(slot)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = (NUM if panel_tex else SLOT).position + Vector2(0, -4)
-	row.size = (NUM if panel_tex else SLOT).size
+	row.position = NUM.position + Vector2(0, -6)
+	row.size = NUM.size
 	card.add_child(row)
-	if not panel_tex:
-		var coin: Control = main._coin_icon(120)
-		coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(coin)
+	var coin: Control = main._coin_icon(116)
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(coin)
 	missing_l = main._label(NUM_FONT, INK, false)
 	row.add_child(missing_l)
-	# Pay with diamonds (the shop's teal button) or, short of diamonds, the SHOP button
-	var pay_tex := Art.tex("topup_button_topup")
-	if pay_tex:
-		var pt: TextureRect = main._image(pay_tex)
-		pt.stretch_mode = TextureRect.STRETCH_SCALE
-		btn_pay = pt
-	else:
-		btn_pay = _pill(BTN.size, Color("#5bb8b0"))
+	# Pay with diamonds (teal TOP UP + diamond + price) or, short of diamonds, the green SHOP
+	btn_pay = main.kit_button("secondary", "", BTN.size.x, BTN.size.y)
 	btn_pay.position = BTN.position
-	btn_pay.size = BTN.size
-	btn_pay.pivot_offset = BTN.size / 2.0
 	card.add_child(btn_pay)
 	var prow := HBoxContainer.new()
 	prow.alignment = BoxContainer.ALIGNMENT_CENTER
 	prow.add_theme_constant_override("separation", 18)
 	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prow.position = PAY_NUM.position if pay_tex else Vector2(0, -10)
-	prow.size = PAY_NUM.size if pay_tex else BTN.size
+	prow.position = PAY_NUM.position
+	prow.size = PAY_NUM.size
 	btn_pay.add_child(prow)
-	pay_icon = main._diamond_icon(100)
+	var word: Label = main._label(76, Color.WHITE)
+	word.text = "TOP UP"
+	prow.add_child(word)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(12, 0)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prow.add_child(gap)
+	pay_icon = main._diamond_icon(84)
 	pay_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prow.add_child(pay_icon)
-	pay_l = main._label(94, Color.WHITE)
+	pay_l = main._label(76, Color.WHITE)
 	prow.add_child(pay_l)
-	var shop_tex := Art.tex("topup_button_shop")
-	if shop_tex:
-		var st: TextureRect = main._image(shop_tex)
-		st.stretch_mode = TextureRect.STRETCH_SCALE
-		btn_shop = st
-	else:
-		btn_shop = _pill(BTN.size, Color("#57cc99"))
-		var sl: Label = main._label(72, Color.WHITE)
-		sl.text = "SHOP"
-		sl.position = Vector2(0, -8)
-		sl.size = BTN.size
-		btn_shop.add_child(sl)
+	btn_shop = main.kit_button("primary", "SHOP", BTN.size.x, BTN.size.y, 80)
 	btn_shop.position = BTN.position
-	btn_shop.size = BTN.size
-	btn_shop.pivot_offset = BTN.size / 2.0
 	card.add_child(btn_shop)
 	btn_close = main._image(Art.tex("ui_button_close"))
 	btn_close.position = CLOSE.position
@@ -146,7 +129,7 @@ func open(missing: int, on_paid: Callable, over: Control = null) -> void:
 func _fit_number() -> void:
 	var font := missing_l.get_theme_font("font")
 	var size := NUM_FONT
-	while size > 64 and font.get_string_size(missing_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > NUM.size.x - 30:
+	while size > 64 and font.get_string_size(missing_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > NUM.size.x - 190:
 		size -= 4
 	missing_l.add_theme_font_size_override("font_size", size)
 
@@ -155,7 +138,12 @@ func _fit_number() -> void:
 func _place(over: Control) -> void:
 	var dy := 26.0
 	if over and over.is_visible_in_tree():
-		dy = over.get_global_rect().get_center().y - get_global_rect().get_center().y
+		# Cover the card and the UNLOCK button under it, so nothing peeks out below the window
+		var r := over.get_global_rect()
+		var buy: Control = main.get("btn_buy")
+		if buy and buy.is_visible_in_tree() and buy.get_global_rect().position.y > r.position.y:
+			r = r.merge(buy.get_global_rect())
+		dy = r.get_center().y - get_global_rect().get_center().y
 	card.offset_top = -PANEL.y / 2.0 + dy
 	card.offset_bottom = PANEL.y / 2.0 + dy
 
