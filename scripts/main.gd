@@ -2722,7 +2722,7 @@ const MENU_SPREAD_MAX := 300.0
 const MENU_BOTTOM_MARGIN := 80.0
 ## The bottom dock (layout A): height of one section (icon + name) and its lift off the edge
 const DOCK_H := 230.0
-const DOCK_LIFT := 70.0
+const DOCK_LIFT := 170.0
 const DOCK_SIDE := 48.0
 const DOCK_ICON := 150.0
 
@@ -2746,7 +2746,7 @@ func _layout_menu() -> void:
 	# The logo (70 px into the box) starts 40 px under the top row
 	var box_top := maxf(top_y + 90.0 + 40.0 - 70.0, (h - 1700.0) / 2.0)
 	var avail := h - box_top - MENU_BOTTOM_MARGIN
-	var spread := clampf(avail - 1700.0, 0.0, MENU_SPREAD_MAX * 0.35)
+	var spread := clampf(avail - 1700.0, 0.0, MENU_SPREAD_MAX * 0.8)
 	box_top += maxf(avail - 1700.0 - spread, 0.0) / 2.0
 	menu_box.anchor_top = 0.0
 	menu_box.anchor_bottom = 0.0
