@@ -147,13 +147,7 @@ func open() -> void:
 ## The DAILY title starts under the counter row (the counters sit in wider pills with the UI kit):
 ## on short phones the whole page moves down as far as the room under the last card allows
 func _fit_top() -> void:
-	var vh := get_viewport_rect().size.y
-	var top := vh / 2.0 - 850.0
-	var counters_end: float = 56.0 + main.top_pad() + 90.0
-	var dy := maxf(0.0, counters_end + 10.0 - (top + 50.0))
-	dy = minf(dy, maxf(0.0, vh - 20.0 - (top + 1580.0)))
-	_box.offset_top = -850.0 + dy
-	_box.offset_bottom = 850.0 + dy
+	main.fit_under_counters(_box, 50.0, 1580.0)
 
 
 func refresh() -> void:

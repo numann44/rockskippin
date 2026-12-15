@@ -622,6 +622,7 @@ var btn_maps: Control
 # Map cards screen
 var maps_root: Control
 var maps_title: Label
+var maps_box: Control
 var maps_strip: Control
 var map_cards: Array[Control] = []
 var map_dots: Array[Control] = []
@@ -1652,36 +1653,39 @@ func _build_hud() -> void:
 	(gold_root as HBoxContainer).alignment = BoxContainer.ALIGNMENT_END
 	gold_root.add_theme_constant_override("separation", 14)
 	gold_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(gold_root, Vector4(1, 0, 1, 0), Vector4(-760, 56, -48, 146))
+	# Right-aligned; the row may reach as far left as just past the back / settings button (x 170),
+	# so long numbers never push the pills off the right edge
+	_anchor(gold_root, Vector4(1, 0, 1, 0), Vector4(-910, 56, -48, 146))
 	hud_root.add_child(gold_root)
 	# Diamonds first (smaller number, rarer), then a gap, then the gold. With the UI kit each sits in
 	# a cream pill whose round + (part of the art) says that tapping the counters opens the shop.
 	var dia_box: Control = gold_root
 	var gold_box: Control = gold_root
-	if Art.has("kit_counter_pill"):
+	# On the kit's cream pill the numbers are dark ink (white read badly there)
+	var on_pill := Art.has("kit_counter_pill")
+	if on_pill:
 		var dp := _counter_pill()
 		gold_root.add_child(dp)
 		dia_box = dp.get_meta("row")
-	dia_icon = _diamond_icon(76)
+	dia_icon = _diamond_icon(62 if on_pill else 76)
 	dia_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dia_box.add_child(dia_icon)
-	# On the kit's cream pill the numbers are dark ink (white read badly there)
-	var on_pill := Art.has("kit_counter_pill")
-	dia_label = _label(64, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
+	dia_label = _label(56, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	dia_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	dia_label.text = str(dia.count)
 	dia_box.add_child(dia_label)
 	var cgap := Control.new()
-	cgap.custom_minimum_size = Vector2(26 if dia_box == gold_root else 4, 0)
+	cgap.custom_minimum_size = Vector2(26 if dia_box == gold_root else 10, 0)
 	cgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gold_root.add_child(cgap)
 	if dia_box != gold_root:
 		var gp := _counter_pill()
 		gold_root.add_child(gp)
 		gold_box = gp.get_meta("row")
-	gold_coin = _coin_icon(84)
+	gold_coin = _coin_icon(64 if on_pill else 84)
+	gold_coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gold_box.add_child(gold_coin)
-	gold_label = _label(64, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
+	gold_label = _label(56, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	gold_box.add_child(gold_label)
 	gold_label.text = str(gold)
@@ -2242,7 +2246,7 @@ func _wide_button(art_id: String, text: String, color: Color, w: float, h: float
 	var c: Control
 	var tex := Art.tex(art_id)
 	var tex_file := tex.resource_path.get_file() if tex else ""
-	if tex_file.begins_with("kit_button_"):
+	if tex_file.begins_with("kit_button_") and tex_file != "kit_button_close.png":
 		# UI kit face: nine-patch, so any width keeps the round ends
 		return kit_button(tex_file.trim_prefix("kit_button_").get_basename(), text, w, h)
 	if tex:
@@ -2477,7 +2481,8 @@ func _build_settings() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	settings_root.add_child(dim)
 	var panel := kit_panel()
-	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -400, 420, 420))
+	# Tall enough that the bottom names stay clear of the pebbles on the panel's waterline
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -420, 420, 500))
 	settings_root.add_child(panel)
 	settings_panel = panel
 	kit_title(panel, "SETTINGS", 840.0)
@@ -2514,6 +2519,18 @@ func _open_settings(on: bool) -> void:
 ## kit_button_* and kit tiles/icons. All words are written by the game in its own font; the art
 ## carries none. Parts stretch as nine-patches, so their corners and the panel's waterline keep shape.
 
+## A screen box (1080x1700, centred) whose title starts title_y into it: on short phones it moves
+## down so the title clears the counter row, as far as the room under content_end allows
+func fit_under_counters(box: Control, title_y: float, content_end: float) -> void:
+	var vh := get_viewport().get_visible_rect().size.y
+	var top := vh / 2.0 - 850.0
+	var counters_end := 56.0 + top_pad() + 90.0
+	var dy := maxf(0.0, counters_end + 10.0 - (top + title_y))
+	dy = minf(dy, maxf(0.0, vh - 20.0 - (top + content_end)))
+	box.offset_top = -850.0 + dy
+	box.offset_bottom = 850.0 + dy
+
+
 ## A counter pill (kit_counter_pill): the icon and number inside, the art's round + on the right
 func _counter_pill() -> Control:
 	var pc := PanelContainer.new()
@@ -2523,15 +2540,17 @@ func _counter_pill() -> Control:
 	sb.texture_margin_right = 110
 	sb.texture_margin_top = 40
 	sb.texture_margin_bottom = 40
-	sb.content_margin_left = 16
-	sb.content_margin_right = 118
-	sb.content_margin_top = 2
-	sb.content_margin_bottom = 2
+	# The cream part runs from x 15 to 305 of the 420 px art and the round + takes the rest: the
+	# icon and number keep clear of both ends, and the pill grows with the number
+	sb.content_margin_left = 24
+	sb.content_margin_right = 128
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.custom_minimum_size = Vector2(0, 100)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.add_child(row)
 	pc.set_meta("row", row)
@@ -2654,6 +2673,7 @@ func _build_maps() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(box, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-540, -850, 540, 850))
 	maps_root.add_child(box)
+	maps_box = box
 	maps_title = _label(84, Color.WHITE)
 	maps_title.text = "WORLDS"
 	_anchor(maps_title, Vector4(0, 0, 1, 0), Vector4(0, 60, 0, 170))
@@ -3584,6 +3604,7 @@ func _open_maps(step: int) -> void:
 	map_scroll = float(theme_index)
 	_refresh_maps()
 	_show_screen("maps")
+	fit_under_counters(maps_box, 60.0, 1530.0)
 	_layout_maps()
 	if step != 0:
 		_map_go(theme_index + step)

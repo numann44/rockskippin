@@ -28,25 +28,27 @@ const CREAM := Color("#f7e4c3")
 const GOLD_LIGHT := Color("#f3d58a")
 const AMOUNT_COLOR := Color("#4a3328")
 ## Layout from the design tool's shop_preview.png (pack 38), in a 1080x1920 box
-const BOARD := Rect2(45, 253, 983, 1533)
+## UI kit (pack 44) grid: the kit panel is drawn at KIT_PANEL_SCALE so its frame stays thin, and the
+## cards sit inside its cream area with the same margin on both sides (no part wider than the panel)
+const BOARD := Rect2(20, 253, 1040, 1533)
 const TITLE_Y := 340.0
-const NO_ADS_CARD := Rect2(64, 425, 948, 237)
-const NO_ADS_BTN := Rect2(682, 474, 286, 103)
-const TILE_X0 := 75.0
-const TILE_STEP_X := 320.0
+const NO_ADS_CARD := Rect2(102, 425, 876, 237)
+const NO_ADS_BTN := Rect2(648, 474, 286, 103)
+const TILE_X0 := 102.0
+const TILE_STEP_X := 300.0
 const ROW_Y := [679.0, 1021.0, 1363.0]
-const TILE := Vector2(288, 317)
+const TILE := Vector2(276, 317)
 const GOLD_TILE_H := 298.0
 ## Inside a card
-const TILE_BTN := Rect2(20, 212, 248, 89)
-const GOLD_BTN := Rect2(20, 194, 248, 89)
+const TILE_BTN := Rect2(14, 212, 248, 89)
+const GOLD_BTN := Rect2(14, 194, 248, 89)
 const PILE := Vector2(216, 162)
 const PILE_Y := 88.0
 const GOLD_PILE_Y := 72.0
 const AMOUNT_Y := 179.0
 const GOLD_AMOUNT_Y := 162.0
-const FREE_PLUS := Vector2(216, 93)
-const FREE_DOTS := Vector2(145, 174)
+const FREE_PLUS := Vector2(208, 93)
+const FREE_DOTS := Vector2(138, 174)
 const RESTORE_Y := 1715.0
 ## The board starts this far under the counter row's top (counter is 90 tall at 56 + top_pad)
 const BOARD_UNDER_COUNTER := 120.0
@@ -109,6 +111,7 @@ func build() -> void:
 		# A teal band behind the cards (as the old board had), so cream cards don't merge into
 		# the cream panel; _layout() stretches it from NO ADS to the gold row
 		_inset = _panel(Rect2(0, 0, 10, 10), TEAL, 40)
+		(_inset.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(0)
 		_box.add_child(_inset)
 	var title: Control
 	if _kit():
@@ -190,7 +193,7 @@ func build() -> void:
 	# --- RESTORE (iOS needs it; harmless on Android)
 	_restore = main._label(40, PANEL_TEXT, false) if _kit() else main._label(40, GOLD_LIGHT)
 	_restore.text = "RESTORE PURCHASES"
-	_restore.position = Vector2(200 if _kit() else 290, RESTORE_Y - 35)
+	_restore.position = Vector2(290, RESTORE_Y - 35)
 	_restore.size = Vector2(500, 70)
 	_box.add_child(_restore)
 	_place(_restore, ROW_SPREAD[4])
@@ -214,7 +217,8 @@ func _board_art() -> Control:
 	if _kit():
 		var kp: Control = main.kit_panel()
 		kp.position = BOARD.position + Vector2(0, KIT_TOP)
-		kp.size = BOARD.size + Vector2(0, KIT_BOTTOM - KIT_TOP)
+		kp.scale = Vector2(KIT_PANEL_SCALE, KIT_PANEL_SCALE)
+		kp.size = (BOARD.size + Vector2(0, KIT_BOTTOM - KIT_TOP)) / KIT_PANEL_SCALE
 		return kp
 	var tex := Art.tex("shop_board")
 	if tex == null:
@@ -247,13 +251,17 @@ func _layout() -> void:
 		extra = MAX_EXTRA
 	var dy := top - BOARD.position.y
 	_board.position.y = top + (KIT_TOP if _kit() else 0.0)
-	_board.size.y = BOARD.size.y + extra + ((KIT_BOTTOM - KIT_TOP) if _kit() else 0.0)
+	if _kit():
+		_board.size.y = (BOARD.size.y + extra + KIT_BOTTOM - KIT_TOP) / KIT_PANEL_SCALE
+	else:
+		_board.size.y = BOARD.size.y + extra
 	for p in _placed:
 		(p[0] as Control).position.y = float(p[1]) + dy + float(p[2]) * extra
 	if _inset and _last_tile:
-		var t0 := _no_ads_card.position.y - 16.0
-		_inset.position = Vector2(NO_ADS_CARD.position.x - 10.0, t0)
-		_inset.size = Vector2(NO_ADS_CARD.size.x + 20.0, _last_tile.position.y + GOLD_TILE_H + 16.0 - t0)
+		# Inside the panel's cream area, the same 22 px around the cards on every side
+		var t0 := _no_ads_card.position.y - INSET_PAD
+		_inset.position = Vector2(NO_ADS_CARD.position.x - INSET_PAD, t0)
+		_inset.size = Vector2(NO_ADS_CARD.size.x + 2.0 * INSET_PAD, _last_tile.position.y + GOLD_TILE_H + INSET_PAD - t0)
 
 
 ## The FREE card: its art has the diamond; "+1", today's 3 dots and the ad button go on top
@@ -527,6 +535,8 @@ const KIT_BUTTONS := {"shop_button_price": "primary", "shop_button_dia": "second
 ## With the kit the board starts lower (the plate sits across its top edge, no title band inside)
 ## and reaches a little lower (RESTORE stays above the waterline)
 const KIT_TOP := 105.0
+const KIT_PANEL_SCALE := 0.7
+const INSET_PAD := 22.0
 const KIT_BOTTOM := 60.0
 
 
