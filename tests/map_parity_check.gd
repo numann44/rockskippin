@@ -11,19 +11,25 @@ extends SceneTree
 ##
 ## Player model (same as tests/map_mix_sim.gd): tap error ~ normal(0, sd) ms, sd grows when the hop
 ## is short (SPEED_SENS) and on event hops (WEAK).
-## Run: godot --headless --path . --fixed-fps 240 -s tests/map_parity_check.gd -- --autoplay
-##        [--runs=40] [--players=average,good] [--maps=swamp,space] [--check] [--max-skips=600]
+## Quick regression (every map, long runs, the rhythm and events must keep coming, ~2 min):
+##   godot --headless --path . --fixed-fps 240 -s tests/map_parity_check.gd -- --autoplay --players=steady --runs=2 --max-skips=300 --check
+## Score comparison (slow: about an hour; the mean only settles with 100+ runs per map):
+##   godot --headless --path . --fixed-fps 240 -s tests/map_parity_check.gd -- --autoplay --runs=100 [--players=average,good] [--maps=swamp,space] [--check]
 
 const Main := preload("res://scripts/main.gd")
 const Themes := preload("res://scripts/themes.gd")
 
 const SPEED_SENS := 0.6
 const LAPSE := 0.001
-const PLAYERS := {"casual": 34.0, "average": 28.0, "good": 22.0, "expert": 16.0}
+## "steady" is a near-perfect player for the quick regression run (long runs on every map)
+const PLAYERS := {"casual": 34.0, "average": 28.0, "good": 22.0, "expert": 16.0, "steady": 6.0}
+## The score comparison needs many runs (scores have a long tail): only checked from this many runs,
+## except for the steady player, whose runs all reach --max-skips (same skips = same score on every map)
+const PARITY_RUNS := 100
 const WEAK := {"break_long": 1.25, "break_quick": 1.35, "tailwind": 1.2, "headwind": 1.2, "rush": 1.2}
 const LIMIT := 12.0
 ## Distances at which the base rhythm is sampled
-const AT := [10, 50, 100, 150, 200, 300]
+const AT := [10, 50, 100, 150, 200, 250, 300]
 
 var main: Node
 var maps: Array = []
@@ -237,13 +243,18 @@ func _report() -> void:
 	print("%-8s %-18s score %6.0f (%+6.1f%%) med %6.0f | skips %6.1f | ev/100 %4.1f late ev/100 %s | levels shown %4.1f | rhythm%s | %ds" % [
 		p, id, r["mean"], d, r["med"], r["skips"], 100.0 * ev_total / maxf(1, skip_total), late,
 		float(speed_ups) / maxf(1, runs), rh, (Time.get_ticks_msec() - start_ms) / 1000])
-	if id != "lake_morning" and absf(d) > LIMIT:
+	if id != "lake_morning" and (runs >= PARITY_RUNS or p == "steady") and absf(d) > LIMIT:
 		problems.append("%s %s: mean score %+.1f%% vs lake" % [p, id, d])
 	# The rhythm must still be getting faster up to FLOOR_AT on every map
 	if base_at.has(50) and base_at.has(100) and _mean(base_at[100]) >= _mean(base_at[50]) - 0.02:
 		problems.append("%s %s: rhythm not getting faster (50: %.3f, 100: %.3f)" % [p, id, _mean(base_at[50]), _mean(base_at[100])])
 	if long_skips_late > 0 and 100.0 * long_events_late / long_skips_late < 8.0:
 		problems.append("%s %s: events thin out late in long runs (%.1f per 100)" % [p, id, 100.0 * long_events_late / long_skips_late])
+	if p == "steady":
+		if long_skips_late <= 0:
+			problems.append("%s %s: no run got past skip 220" % [p, id])
+		if float(speed_ups) / maxf(1, runs) < 5.0:
+			problems.append("%s %s: SPEED UP shown only %.1f times per run" % [p, id, float(speed_ups) / maxf(1, runs)])
 
 
 func _finish() -> void:
