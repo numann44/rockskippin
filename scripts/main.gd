@@ -2356,13 +2356,13 @@ func _build_menu() -> void:
 
 	# Play
 	btn_play = _wide_button("ui_button_play_wide", "PLAY", Color("#57cc99"), 620, 200)
-	_anchor(btn_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 990, 310, 1190))
+	_anchor(btn_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1040, 310, 1240))
 	mbox.add_child(btn_play)
 	# In place of PLAY while a locked throwable is shown: UNLOCK, the coin and the price
 	var buy := _buy_button()
 	btn_buy = buy[0]
 	buy_price = buy[1]
-	_anchor(btn_buy, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 990, 310, 1190))
+	_anchor(btn_buy, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1040, 310, 1240))
 	mbox.add_child(btn_buy)
 	_refresh_lock()
 
