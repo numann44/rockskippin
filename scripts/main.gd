@@ -591,6 +591,11 @@ var pause_btn: Control
 var ready_root: Control
 var title_root: Control
 var menu_root: Control
+var menu_dock: Control
+var btn_settings: Control
+var settings_root: Control
+var settings_panel: Control
+var settings_close: Control
 ## The menu's 1080x1700 content box and each child's design offsets (see _layout_menu)
 var menu_box: Control
 var menu_base := {}
@@ -1030,6 +1035,18 @@ func top_pad() -> float:
 	return TOP_PAD + minf(inset, 160.0)
 
 
+## The gesture bar / rounded corner inset at the bottom of this phone, in screen units
+func bottom_pad() -> float:
+	var win := DisplayServer.window_get_size()
+	if win.y <= 0:
+		return 0.0
+	var safe := DisplayServer.get_display_safe_area()
+	var gap := float(win.y) - float(safe.position.y + safe.size.y)
+	if safe.size.y <= 0 or gap <= 0.0:
+		return 0.0
+	return minf(gap * get_viewport().get_visible_rect().size.y / float(win.y), 120.0)
+
+
 func _anchor(c: Control, anchors: Vector4, offsets: Vector4) -> void:
 	c.anchor_left = anchors.x
 	c.anchor_top = anchors.y
@@ -1231,6 +1248,19 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 				c.draw_rect(Rect2(o + Vector2(x, -36) * u, Vector2(20, 26) * u), Color("#e76f51") if k % 2 == 0 else ink)
 			c.draw_rect(Rect2(o + Vector2(-40, -36) * u, Vector2(80, 26) * u), TEXT_DARK, false, w * 0.8)
 			c.draw_rect(Rect2(o + Vector2(-10, 12) * u, Vector2(20, 24) * u), Color("#5bb8b0"))
+		"settings":
+			# A gear (placeholder until the style kit's ui_button_settings arrives)
+			for k in 8:
+				var a := TAU * k / 8.0
+				var d := Vector2(cos(a), sin(a))
+				var t := Vector2(-d.y, d.x)
+				var pts := PackedVector2Array([o + (d * 26 - t * 9) * u, o + (d * 42 - t * 7) * u,
+					o + (d * 42 + t * 7) * u, o + (d * 26 + t * 9) * u])
+				c.draw_colored_polygon(pts, ink)
+			c.draw_circle(o, 30 * u, ink)
+			c.draw_arc(o, 30 * u, 0, TAU, 32, TEXT_DARK, w * 0.6, true)
+			c.draw_circle(o, 12 * u, body)
+			c.draw_arc(o, 12 * u, 0, TAU, 24, TEXT_DARK, w * 0.6, true)
 		"help":
 			var l := _label(int(70 * u), ink)
 			l.text = "?"
@@ -2255,50 +2285,27 @@ func _build_menu() -> void:
 	menu_root.add_child(mbox)
 	menu_box = mbox
 
+	# Layout A (2026-12-15): logo, BEST line and map name on top, the throwable card and PLAY in the
+	# upper middle; SHOP, WORLDS, ALBUM and DAILY in a dock at the bottom of the screen; music, sound,
+	# how-to-play and RATE US inside the settings window behind the gear at the top left.
 	menu_logo = _image(Art.tex("ui_logo"))
-	_anchor(menu_logo, Vector4(0.5, 0, 0.5, 0), Vector4(-360, 70, 360, 430))
-	menu_logo.pivot_offset = Vector2(360, 180)
+	_anchor(menu_logo, Vector4(0.5, 0, 0.5, 0), Vector4(-320, 60, 320, 380))
+	menu_logo.pivot_offset = Vector2(320, 160)
 	mbox.add_child(menu_logo)
 
-	# Best score on a ribbon
-	var ribbon_tex := Art.tex("ui_ribbon")
-	var ribbon: Control
-	if ribbon_tex:
-		var ri := _image(ribbon_tex)
-		ri.stretch_mode = TextureRect.STRETCH_SCALE
-		ribbon = ri
-	else:
-		var rp := Panel.new()
-		var rsb := StyleBoxFlat.new()
-		rsb.bg_color = Color("#e76f51")
-		rsb.set_corner_radius_all(40)
-		rsb.set_border_width_all(7)
-		rsb.border_color = TEXT_DARK
-		rp.add_theme_stylebox_override("panel", rsb)
-		ribbon = rp
-	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(ribbon, Vector4(0.5, 0, 0.5, 0), Vector4(-330, 450, 330, 580))
-	mbox.add_child(ribbon)
-	menu_best = _label(56, Color.WHITE)
-	menu_best.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu_best.offset_bottom = -8
-	ribbon.add_child(menu_best)
+	# Best score: one line of text under the logo (the coded orange bar is gone)
+	menu_best = _label(54, Color("#ffd166"))
+	_anchor(menu_best, Vector4(0.5, 0, 0.5, 0), Vector4(-330, 392, 330, 462))
+	mbox.add_child(menu_best)
 	_refresh_menu_best()
 
-	# Theme row
-	# Maps are picked on the WORLDS screen: this button (and the name) opens it
-	btn_maps = _icon_button("ui_button_maps", "map", true)
-	btn_maps.custom_minimum_size = Vector2(110, 110)
-	btn_maps.pivot_offset = Vector2(55, 55)
-	_anchor(btn_maps, Vector4(0.5, 0, 0.5, 0), Vector4(325, 625, 435, 735))
-	mbox.add_child(btn_maps)
-	# (the "WORLD 1 / 8" caption is gone: the map name alone sits between MISSIONS and WORLDS)
+	# The map's name: tapping it opens WORLDS too
 	theme_caption = _label(30, Color(1, 1, 1, 0.85))
 	theme_caption.visible = false
 	mbox.add_child(theme_caption)
-	theme_label = _label(56, Color.WHITE)
-	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-305, 625, 305, 735))
-	theme_label.pivot_offset = Vector2(305, 55)
+	theme_label = _label(44, Color.WHITE)
+	_anchor(theme_label, Vector4(0.5, 0, 0.5, 0), Vector4(-305, 470, 305, 535))
+	theme_label.pivot_offset = Vector2(305, 32)
 	mbox.add_child(theme_label)
 	_refresh_theme_text()
 
@@ -2319,7 +2326,7 @@ func _build_menu() -> void:
 		cp.add_theme_stylebox_override("panel", csb)
 		card = cp
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(card, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 780, 300, 1150))
+	_anchor(card, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 570, 300, 940))
 	mbox.add_child(card)
 	stone_card = card
 	# Every picture is fitted by what is drawn on it into one box, so all throwables sit alike
@@ -2341,61 +2348,141 @@ func _build_menu() -> void:
 	stone_prev = _button("ui_button_next", "<", 110)
 	if stone_prev is TextureRect:
 		(stone_prev as TextureRect).flip_h = true
-	_anchor(stone_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-420, 910, -310, 1020))
+	_anchor(stone_prev, Vector4(0.5, 0, 0.5, 0), Vector4(-420, 700, -310, 810))
 	mbox.add_child(stone_prev)
 	stone_next = _button("ui_button_next", ">", 110)
-	_anchor(stone_next, Vector4(0.5, 0, 0.5, 0), Vector4(310, 910, 420, 1020))
+	_anchor(stone_next, Vector4(0.5, 0, 0.5, 0), Vector4(310, 700, 420, 810))
 	mbox.add_child(stone_next)
 
 	# Play
-	btn_play = _wide_button("ui_button_play_wide", "PLAY", Color("#57cc99"), 620, 210)
-	_anchor(btn_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1210, 310, 1420))
+	btn_play = _wide_button("ui_button_play_wide", "PLAY", Color("#57cc99"), 620, 200)
+	_anchor(btn_play, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 990, 310, 1190))
 	mbox.add_child(btn_play)
 	# In place of PLAY while a locked throwable is shown: UNLOCK, the coin and the price
 	var buy := _buy_button()
 	btn_buy = buy[0]
 	buy_price = buy[1]
-	_anchor(btn_buy, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 1210, 310, 1420))
+	_anchor(btn_buy, Vector4(0.5, 0, 0.5, 0), Vector4(-310, 990, 310, 1190))
 	mbox.add_child(btn_buy)
 	_refresh_lock()
 
-	# Music, sound effects, the creature album, how-to-play and RATE US, in one row under PLAY
-	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
-	_anchor(btn_music, Vector4(0.5, 0, 0.5, 0), Vector4(-495, 1470, -345, 1620))
-	mbox.add_child(btn_music)
-	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
-	_anchor(btn_sound, Vector4(0.5, 0, 0.5, 0), Vector4(-285, 1470, -135, 1620))
-	mbox.add_child(btn_sound)
-	btn_album = _icon_button("ui_button_album", "album", true)
-	_anchor(btn_album, Vector4(0.5, 0, 0.5, 0), Vector4(-75, 1470, 75, 1620))
-	mbox.add_child(btn_album)
-	btn_help = _icon_button("ui_button_help", "help", true)
-	_anchor(btn_help, Vector4(0.5, 0, 0.5, 0), Vector4(135, 1470, 285, 1620))
-	mbox.add_child(btn_help)
-	btn_rate = _icon_button("ui_button_rate", "rate", true)
-	_anchor(btn_rate, Vector4(0.5, 0, 0.5, 0), Vector4(345, 1470, 495, 1620))
-	mbox.add_child(btn_rate)
-
-	# Missions: the WORLDS button's mirror on the left of the map name, same size and height, with a
-	# red dot on its corner counting today's missions still open.
-	btn_missions = _icon_button("ui_button_missions", "missions", true)
-	btn_missions.custom_minimum_size = Vector2(110, 110)
-	btn_missions.pivot_offset = Vector2(55, 55)
-	_anchor(btn_missions, Vector4(0.5, 0, 0.5, 0), Vector4(-435, 625, -325, 735))
-	mbox.add_child(btn_missions)
+	# The dock: four sections with their names, on the screen's bottom edge (outside the menu box)
+	menu_dock = Control.new()
+	menu_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(menu_dock, Vector4(0, 1, 1, 1), Vector4(0, -DOCK_H - DOCK_LIFT, 0, -DOCK_LIFT))
+	menu_root.add_child(menu_dock)
+	btn_shop = _dock_slot("ui_button_shop", "shop", "SHOP", 0, true)
+	btn_maps = _dock_slot("ui_button_maps", "map", "WORLDS", 1)
+	btn_album = _dock_slot("ui_button_album", "album", "ALBUM", 2)
+	btn_missions = _dock_slot("ui_button_missions", "missions", "DAILY", 3)
 	missions_mark = _notice_mark(btn_missions)
 	album_mark = _notice_mark(btn_album)
 
-	# SHOP: top left of the screen, on the same line as the diamond + gold counter (which opens it too)
-	btn_shop = _icon_button("ui_button_shop", "shop", true)
-	btn_shop.custom_minimum_size = Vector2(130, 130)
-	btn_shop.pivot_offset = Vector2(65, 65)
-	_anchor(btn_shop, Vector4(0, 0, 0, 0), Vector4(40, 36, 170, 166))
-	menu_root.add_child(btn_shop)
+	# Settings: the gear at the top left opens a window with music, sound, how to play, RATE US
+	btn_settings = _icon_button("ui_button_settings", "settings", true)
+	btn_settings.custom_minimum_size = Vector2(120, 120)
+	btn_settings.pivot_offset = Vector2(60, 60)
+	_anchor(btn_settings, Vector4(0, 0, 0, 0), Vector4(40, 36, 160, 156))
+	menu_root.add_child(btn_settings)
+	_build_settings()
 	for c in mbox.get_children():
 		menu_base[c] = Vector2((c as Control).offset_top, (c as Control).offset_bottom)
 	get_viewport().size_changed.connect(_layout_menu)
 	_layout_menu()
+
+
+## One section of the bottom dock: its icon and its name under it. Four slots share the width with
+## equal gaps and side margins. The returned control is the icon (taps check the whole slot via
+## its "slot" meta). SHOP is the first slot and stands out with a warm gold plate behind it.
+func _dock_slot(art_id: String, icon: String, name: String, index: int, featured := false) -> Control:
+	var slot_w := (1080.0 - 2.0 * DOCK_SIDE) / 4.0
+	var slot := Control.new()
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(slot, Vector4(0.5, 0, 0.5, 1), Vector4(-540.0 + DOCK_SIDE + slot_w * index, 0,
+		-540.0 + DOCK_SIDE + slot_w * (index + 1), 0))
+	menu_dock.add_child(slot)
+	if featured:
+		# Placeholder until the style kit's dock art arrives: a soft gold plate behind the slot
+		var plate := Panel.new()
+		var psb := StyleBoxFlat.new()
+		psb.bg_color = Color(Color("#ffd166"), 0.9)
+		psb.set_corner_radius_all(44)
+		psb.set_border_width_all(6)
+		psb.border_color = TEXT_DARK
+		plate.add_theme_stylebox_override("panel", psb)
+		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_anchor(plate, Vector4(0, 0, 1, 1), Vector4(14, -6, -14, 4))
+		slot.add_child(plate)
+	var b := _icon_button(art_id, icon, true)
+	b.custom_minimum_size = Vector2(DOCK_ICON, DOCK_ICON)
+	b.size = Vector2(DOCK_ICON, DOCK_ICON)
+	b.pivot_offset = Vector2(DOCK_ICON, DOCK_ICON) / 2.0
+	_anchor(b, Vector4(0.5, 0, 0.5, 0), Vector4(-DOCK_ICON / 2.0, 12, DOCK_ICON / 2.0, 12 + DOCK_ICON))
+	slot.add_child(b)
+	var l := _label(38, TEXT_DARK if featured else Color.WHITE, not featured)
+	l.text = name
+	_anchor(l, Vector4(0, 1, 1, 1), Vector4(0, -66, 0, -12))
+	slot.add_child(l)
+	b.set_meta("slot", slot)
+	return b
+
+
+## A tap on a dock section: the icon or anywhere in its slot (name and gaps around it)
+func _hit_slot(b: Control, pos: Vector2) -> bool:
+	var slot: Control = b.get_meta("slot", b)
+	return slot.is_visible_in_tree() and slot.get_global_rect().has_point(pos)
+
+
+## The settings window (layout A): music, sound, how to play and RATE US, each an icon with its
+## name, two by two in the shared popup panel, closed by the X or a tap outside.
+func _build_settings() -> void:
+	settings_root = _full(Control.new())
+	menu_root.add_child(settings_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.6)
+	settings_root.add_child(dim)
+	var panel_tex := Art.tex("ui_panel_level_complete")
+	var panel: Control
+	if panel_tex:
+		var pi := _image(panel_tex)
+		pi.stretch_mode = TextureRect.STRETCH_SCALE
+		panel = pi
+	else:
+		panel = Panel.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -430, 420, 430))
+	settings_root.add_child(panel)
+	settings_panel = panel
+	var title := _label(72, TEXT_PANEL, false)
+	title.text = "SETTINGS"
+	_anchor(title, Vector4(0, 0, 1, 0), Vector4(0, 70, 0, 160))
+	panel.add_child(title)
+	settings_close = _image(Art.tex("ui_button_close")) if Art.tex("ui_button_close") else _icon_button("", "close", true)
+	settings_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(settings_close, Vector4(1, 0, 1, 0), Vector4(-100, -40, 20, 80))
+	settings_close.pivot_offset = Vector2(60, 60)
+	panel.add_child(settings_close)
+	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
+	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
+	btn_help = _icon_button("ui_button_help", "help", true)
+	btn_rate = _icon_button("ui_button_rate", "rate", true)
+	var items := [[btn_music, "MUSIC"], [btn_sound, "SOUND"], [btn_help, "HOW TO PLAY"], [btn_rate, "RATE US"]]
+	for i in items.size():
+		var b: Control = items[i][0]
+		var cx := -190.0 if i % 2 == 0 else 190.0
+		var cy := 220.0 + 290.0 * float(i / 2)
+		_anchor(b, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 75, cy, cx + 75, cy + 150))
+		panel.add_child(b)
+		var l := _label(38, TEXT_PANEL, false)
+		l.text = String(items[i][1])
+		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 180, cy + 158, cx + 180, cy + 210))
+		panel.add_child(l)
+	settings_root.visible = false
+
+
+func _open_settings(on: bool) -> void:
+	_play("click")
+	settings_root.visible = on
 
 
 # ================================================================= map cards
@@ -2633,6 +2720,11 @@ const MENU_TOP_DROP_MAX := 130.0
 ## the rest centres the menu between the top row and the bottom
 const MENU_SPREAD_MAX := 300.0
 const MENU_BOTTOM_MARGIN := 80.0
+## The bottom dock (layout A): height of one section (icon + name) and its lift off the edge
+const DOCK_H := 230.0
+const DOCK_LIFT := 70.0
+const DOCK_SIDE := 48.0
+const DOCK_ICON := 150.0
 
 
 ## The menu box sits under the top row; on tall phones every part moves down by its share of the
@@ -2643,15 +2735,18 @@ func _layout_menu() -> void:
 		return
 	var h := get_viewport().get_visible_rect().size.y
 	var top_y := menu_top_y()
-	btn_shop.offset_top = top_y - 20.0
-	btn_shop.offset_bottom = top_y + 110.0
+	btn_settings.offset_top = top_y - 15.0
+	btn_settings.offset_bottom = top_y + 105.0
+	var dock_lift := DOCK_LIFT + bottom_pad()
+	menu_dock.offset_top = -DOCK_H - dock_lift
+	menu_dock.offset_bottom = -dock_lift
 	if screen == "menu" and gold_root:
 		gold_root.offset_top = top_y
 		gold_root.offset_bottom = top_y + 90.0
 	# The logo (70 px into the box) starts 40 px under the top row
 	var box_top := maxf(top_y + 90.0 + 40.0 - 70.0, (h - 1700.0) / 2.0)
 	var avail := h - box_top - MENU_BOTTOM_MARGIN
-	var spread := clampf(avail - 1700.0, 0.0, MENU_SPREAD_MAX)
+	var spread := clampf(avail - 1700.0, 0.0, MENU_SPREAD_MAX * 0.35)
 	box_top += maxf(avail - 1700.0 - spread, 0.0) / 2.0
 	menu_box.anchor_top = 0.0
 	menu_box.anchor_bottom = 0.0
@@ -4171,15 +4266,35 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif screen == "maps":
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
+			elif screen == "menu" and settings_root.visible:
+				if _hit(btn_music, pos):
+					_press(btn_music)
+					_toggle_audio("music")
+				elif _hit(btn_sound, pos):
+					_toggle_audio("sound")
+					_press(btn_sound)
+				elif _hit(btn_help, pos):
+					_press(btn_help)
+					settings_root.visible = false
+					howto_root.visible = true
+				elif _hit(btn_rate, pos):
+					_press(btn_rate)
+					settings_root.visible = false
+					rate_root.open()
+				elif _hit(settings_close, pos) or not _hit(settings_panel, pos):
+					_open_settings(false)
 			elif screen == "menu":
-				if _hit(btn_shop, pos) or _hit(gold_root, pos):
+				if _hit(btn_settings, pos):
+					_press(btn_settings)
+					_open_settings(true)
+				elif _hit_slot(btn_shop, pos) or _hit(gold_root, pos):
 					_press(btn_shop)
 					_play("click")
 					_open_shop()
-				elif _hit(btn_maps, pos):
+				elif _hit_slot(btn_maps, pos):
 					_press(btn_maps)
 					_open_maps(0)
-				elif _hit(btn_missions, pos) or _hit(missions_mark, pos):
+				elif _hit_slot(btn_missions, pos) or _hit(missions_mark, pos):
 					_press(btn_missions)
 					_play("click")
 					_open_missions()
@@ -4199,19 +4314,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_save()
 					_play("throw", 1.3, -6.0)
 					_show_screen("play")
-				elif _hit(btn_music, pos):
-					_press(btn_music)
-					_toggle_audio("music")
-				elif _hit(btn_sound, pos):
-					_toggle_audio("sound")
-					_press(btn_sound)
-				elif _hit(btn_help, pos):
-					_press(btn_help)
-					howto_root.visible = true
-				elif _hit(btn_rate, pos):
-					_press(btn_rate)
-					rate_root.open()
-				elif _hit(btn_album, pos):
+				elif _hit_slot(btn_album, pos):
 					_press(btn_album)
 					_open_album()
 				elif _hit(stone_card, pos) and is_owned(thr):
@@ -4415,6 +4518,9 @@ func _on_back() -> void:
 		State.READY:
 			if howto_root.visible:
 				howto_root.visible = false
+				return
+			if settings_root.visible:
+				settings_root.visible = false
 				return
 			if rate_root.visible:
 				rate_root.close()
