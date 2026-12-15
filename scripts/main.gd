@@ -277,6 +277,8 @@ var countdown_tween: Tween
 ## Seconds each digit of the resume countdown stays on screen
 const COUNT_STEP := 0.7
 var autoplay := false
+## Test helper: false lets a test script do the autoplay taps itself (tests/map_parity_check.gd)
+var autoplay_taps := true
 ## Test helpers: autoplay taps a little early or a little late on every skip
 var autoplay_early := false
 var autoplay_late := false
@@ -5596,7 +5598,7 @@ func _process(delta: float) -> void:
 	music.boost(state == State.FLYING and (rushing or flying_long))
 	if demo:
 		_demo_tick(real_dt)
-	if autoplay and state == State.FLYING and pending == Grade.NONE:
+	if autoplay and autoplay_taps and state == State.FLYING and pending == Grade.NONE:
 		# Taps on the frame closest to touchdown (also works right after touchdown)
 		var plan := _demo_grade() if demo else ("E" if autoplay_early else ("L" if autoplay_late else "P"))
 		var lead := 0.08 if plan == "E" else (-0.08 if plan == "L" else delta * 0.5)
