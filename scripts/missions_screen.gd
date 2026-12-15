@@ -139,7 +139,6 @@ func build() -> void:
 
 
 func open() -> void:
-	_fit_top()
 	refresh()
 	_armed = false
 
@@ -147,7 +146,8 @@ func open() -> void:
 ## The DAILY title starts under the counter row (the counters sit in wider pills with the UI kit):
 ## on short phones the whole page moves down as far as the room under the last card allows
 func _fit_top() -> void:
-	main.fit_under_counters(_box, 50.0, 1580.0)
+	# The clock line ends 1580 in, or under the DIAMOND card (1827) while there is one
+	main.fit_under_counters(_box, 50.0, 1580.0 if main.missions.long.is_empty() else 1830.0)
 
 
 func refresh() -> void:
@@ -170,6 +170,7 @@ func refresh() -> void:
 	for i in _cards.size():
 		_fill_card(i)
 	_fill_long()
+	_fit_top()
 	# The clock line goes under the DIAMOND card while there is one
 	var clock_y := 1525.0 if ms.long.is_empty() else _long_card.position.y + CARD_H + 40.0
 	_refresh_l.offset_top = clock_y

@@ -2519,16 +2519,22 @@ func _open_settings(on: bool) -> void:
 ## kit_button_* and kit tiles/icons. All words are written by the game in its own font; the art
 ## carries none. Parts stretch as nine-patches, so their corners and the panel's waterline keep shape.
 
-## A screen box (1080x1700, centred) whose title starts title_y into it: on short phones it moves
-## down so the title clears the counter row, as far as the room under content_end allows
+## A screen box (1080x1700, centred) whose title starts title_y into it and whose content ends at
+## content_end: on short phones it moves down so the title clears the counter row, and when the
+## content would then run off the bottom it is drawn a little smaller (from its top centre)
 func fit_under_counters(box: Control, title_y: float, content_end: float) -> void:
 	var vh := get_viewport().get_visible_rect().size.y
 	var top := vh / 2.0 - 850.0
-	var counters_end := 56.0 + top_pad() + 90.0
-	var dy := maxf(0.0, counters_end + 10.0 - (top + title_y))
-	dy = minf(dy, maxf(0.0, vh - 20.0 - (top + content_end)))
-	box.offset_top = -850.0 + dy
-	box.offset_bottom = 850.0 + dy
+	var start := 56.0 + top_pad() + 90.0 + 10.0
+	var k := 1.0
+	var box_top := top
+	if top + title_y < start:
+		k = clampf((vh - 20.0 - start) / (content_end - title_y), 0.8, 1.0)
+		box_top = start - title_y * k
+	box.pivot_offset = Vector2(540, 0)
+	box.scale = Vector2(k, k)
+	box.offset_top = box_top - vh / 2.0
+	box.offset_bottom = box.offset_top + 1700.0
 
 
 ## A counter pill (kit_counter_pill): the icon and number inside, the art's round + on the right
