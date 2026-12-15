@@ -10,6 +10,8 @@ extends SceneTree
 ##    Once x2 is used, empty space closes the card again.
 ## C. CONTINUE? running out: taps made during it, and right as the card opens, do not leak into
 ##    the card (no fast-forward, no close).
+## D. The X on CONTINUE?: ignored for a moment after the offer appears, then it opens the card at
+##    once; the X tap and taps right after it do not reach the card. Android back does the same.
 
 var main: Node
 var fails := 0
@@ -151,6 +153,40 @@ func _run() -> void:
 	await _wait(0.5)
 	_tap()
 	_check(_state() == RESULT and not main.get("result_settled"), "tap 0.5 s after CONTINUE? is still ignored")
+
+	# ---------------------------------------------------------------- D. CONTINUE? X
+	await _wait(guard + 0.3)
+	_tap()
+	await _wait(0.3)
+	_tap()
+	await _wait(0.3)
+	main.set("score", 800)
+	main.set("state", main.State.SINKING)
+	main.call("_offer_continue")
+	var x: Control = main.get("cont_close")
+	_check(x.visible and x.is_visible_in_tree(), "CONTINUE? shows the X")
+	_check(not main.get("pause_btn").visible, "pause button hidden under the X")
+	_tap_on(x)
+	_check(main.get("cont_active") and _state() == main.State.SINKING, "X tapped right as CONTINUE? appears is ignored")
+	await _wait(main.CONT_CLOSE_GUARD + 0.05)
+	_tap_on(x)
+	_check(not main.get("cont_active") and _state() == RESULT, "X opens the game over card at once")
+	_tap()
+	_tap_on(main.get("btn_retry"))
+	_check(_state() == RESULT and not main.get("result_settled"), "taps right after the X do not reach the card")
+	await _wait(guard + 0.05)
+	_tap()
+	_check(_state() == RESULT and main.get("result_settled"), "after the guard the card fast-forwards as usual")
+	await _wait(0.3)
+	_tap_on(main.get("btn_home"))
+	await _wait(0.5)
+	# Android back on CONTINUE? = X
+	main.set("score", 800)
+	main.set("state", main.State.SINKING)
+	main.call("_offer_continue")
+	await _wait(main.CONT_CLOSE_GUARD + 0.05)
+	main.call("_on_back")
+	_check(not main.get("cont_active") and _state() == RESULT, "Android back on CONTINUE? opens the card")
 
 	print("DONE fails=%d" % fails)
 	quit(1 if fails > 0 else 0)

@@ -439,6 +439,10 @@ var cont_ring: Control
 var cont_num: Label
 var cont_dia_btn: Control
 var cont_ad_btn: Control
+## X on CONTINUE?: skip the countdown and go straight to the game over card
+var cont_close: Control
+## The X takes taps only from this time on, so a tap left over from the run cannot skip the offer
+var cont_close_at := 0.0
 ## x2 on the game over card (ad only): doubles the SCORE gold line once
 var x2_btn: Control
 ## Where x2 sits on the card (being chosen): "pill" a wide gold button under the total (the card
@@ -526,6 +530,8 @@ const RESULT_CLOSE_GUARD := 0.22
 ## Taps are ignored this long after the game over card opens, so fast in-run taps (or taps on the
 ## CONTINUE? moment) cannot fast-forward the card or start a new run by accident
 const RESULT_OPEN_GUARD := 1.0
+## The CONTINUE? X ignores taps this long after the offer appears (taps left over from the run)
+const CONT_CLOSE_GUARD := 0.4
 var ui_time := 0.0
 
 var world: Node2D
@@ -1966,7 +1972,8 @@ func _set_x2(on: bool) -> void:
 
 ## CONTINUE? after the stone sinks: the word in the free lettering of the run, a ring that runs
 ## down with the seconds left, and two choices: diamonds (ui_button_continue_diamond) or an ad
-## (ui_button_continue_ad with ui_icon_ad). Nothing else on screen; no tap = the run ends.
+## (ui_button_continue_ad with ui_icon_ad). No tap = the run ends; the X in the top-right corner
+## (ui_button_close, the daily gift's X, on the pause button's spot) ends it at once.
 func _build_continue() -> void:
 	cont_root = _full(Control.new())
 	cont_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1978,6 +1985,11 @@ func _build_continue() -> void:
 	word.text = "CONTINUE?"
 	_anchor(word, Vector4(0, 0, 1, 0), Vector4(0, 780, 0, 960))
 	cont_root.add_child(word)
+	cont_close = _wide_button("ui_button_close", "" if Art.tex("ui_button_close") else "X", Color("#e76f51"), 130, 130)
+	if cont_close is Panel:
+		((cont_close as Panel).get_theme_stylebox("panel") as StyleBoxFlat).set_corner_radius_all(65)
+	_anchor(cont_close, Vector4(1, 0, 1, 0), Vector4(-175, 70, -45, 200))
+	cont_root.add_child(cont_close)
 	# The ring (art ui_continue_ring, 300x300, a light ring the game wipes round) with the seconds
 	cont_ring = Control.new()
 	cont_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2062,6 +2074,9 @@ func _offer_continue() -> void:
 	cont_active = true
 	cont_left = Diamonds.REVIVE_WAIT
 	cont_root.visible = true
+	cont_close_at = _now() + CONT_CLOSE_GUARD
+	# The X sits where the pause button was; pause does nothing while the stone is under
+	pause_btn.visible = false
 	cont_root.modulate.a = 0.0
 	var can := dia.can_spend(Diamonds.REVIVE_COST)
 	cont_dia_btn.modulate = Color.WHITE if can else Color(1, 1, 1, 0.45)
@@ -2082,6 +2097,15 @@ func _update_continue(dt: float) -> void:
 	cont_ring.queue_redraw()
 	if cont_left <= 0.0:
 		_end_continue()
+
+
+## X (or Android back) on CONTINUE?: no revive, the game over card opens at once. Its own open
+## guard (RESULT_OPEN_GUARD) keeps this tap and any right after it from reaching the card.
+func _skip_continue() -> void:
+	if not cont_active:
+		return
+	_press(cont_close)
+	_end_continue()
 
 
 ## No choice (time ran out): the run ends as before
@@ -4221,6 +4245,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_continue_with("dia")
 				elif _hit(cont_ad_btn, pos):
 					_continue_with("ad")
+				elif _hit(cont_close, pos) and _now() >= cont_close_at:
+					_skip_continue()
 		State.RESULT:
 			if _now() < result_ready_at:
 				return
@@ -4399,6 +4425,9 @@ func _on_back() -> void:
 	match state:
 		State.FLYING:
 			_pause_if_running()
+		State.SINKING:
+			if cont_active and _now() >= cont_close_at:
+				_skip_continue()
 		State.RESULT:
 			if result_settled:
 				_go_home()
