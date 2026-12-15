@@ -6,7 +6,7 @@ extends SceneTree
 ## Per map it reports the mean / median score, skips per run, the base rhythm (seconds per skip) at
 ## several distances, SPEED UP count and events per 100 skips. With --check it fails (exit 1) when:
 ## - a map's mean score for any player type is more than LIMIT percent away from the lake's, or
-## - on any map the rhythm stops getting faster before FLOOR_AT, or events / SPEED UP stop coming
+## - on any map the rhythm stops getting faster before LATE_AT (skip 260), or events / SPEED UP stop coming
 ##   in a long run (the class of bug where a merge broke the director's wave reset).
 ##
 ## Player model (same as tests/map_mix_sim.gd): tap error ~ normal(0, sd) ms, sd grows when the hop
@@ -248,6 +248,9 @@ func _report() -> void:
 	# The rhythm must still be getting faster up to FLOOR_AT on every map
 	if base_at.has(50) and base_at.has(100) and _mean(base_at[100]) >= _mean(base_at[50]) - 0.02:
 		problems.append("%s %s: rhythm not getting faster (50: %.3f, 100: %.3f)" % [p, id, _mean(base_at[50]), _mean(base_at[100])])
+	# ...and keeps getting a little faster after it, up to LATE_AT
+	if base_at.has(150) and base_at.has(250) and _mean(base_at[250]) >= _mean(base_at[150]) - 0.01:
+		problems.append("%s %s: rhythm flat after skip 110 (150: %.3f, 250: %.3f)" % [p, id, _mean(base_at[150]), _mean(base_at[250])])
 	if long_skips_late > 0 and 100.0 * long_events_late / long_skips_late < 8.0:
 		problems.append("%s %s: events thin out late in long runs (%.1f per 100)" % [p, id, 100.0 * long_events_late / long_skips_late])
 	if p == "steady":
