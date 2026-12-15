@@ -66,6 +66,8 @@ const BOARD_MARGINS := Vector4(70, 210, 70, 140)
 var main: Node
 var _box: Control
 var _board: Control
+var _inset: Control
+var _last_tile: Control
 ## Parts that _layout() moves: [node, base y from the preview, share of the extra height]
 var _placed: Array = []
 var _back: Control
@@ -103,6 +105,11 @@ func build() -> void:
 	add_child(_box)
 	_board = _board_art()
 	_box.add_child(_board)
+	if _kit():
+		# A teal band behind the cards (as the old board had), so cream cards don't merge into
+		# the cream panel; _layout() stretches it from NO ADS to the gold row
+		_inset = _panel(Rect2(0, 0, 10, 10), TEAL, 40)
+		_box.add_child(_inset)
 	var title: Control
 	if _kit():
 		title = main.kit_plate("SHOP", 560.0, 150.0)
@@ -172,6 +179,7 @@ func build() -> void:
 		var tile := _art("shop_card_gold", r, BOX, 36)
 		_box.add_child(tile)
 		_place(tile, ROW_SPREAD[3])
+		_last_tile = tile
 		tile.add_child(_pile("shop_gold_%d" % (i + 1), GOLD_PILE_Y, i, false))
 		tile.add_child(_amount(int(g["gold"]), GOLD_AMOUNT_Y))
 		var b := _dia_button(int(g["dia"]), GOLD_BTN.size)
@@ -242,6 +250,10 @@ func _layout() -> void:
 	_board.size.y = BOARD.size.y + extra + ((KIT_BOTTOM - KIT_TOP) if _kit() else 0.0)
 	for p in _placed:
 		(p[0] as Control).position.y = float(p[1]) + dy + float(p[2]) * extra
+	if _inset and _last_tile:
+		var t0 := _no_ads_card.position.y - 16.0
+		_inset.position = Vector2(NO_ADS_CARD.position.x - 10.0, t0)
+		_inset.size = Vector2(NO_ADS_CARD.size.x + 20.0, _last_tile.position.y + GOLD_TILE_H + 16.0 - t0)
 
 
 ## The FREE card: its art has the diamond; "+1", today's 3 dots and the ad button go on top
@@ -566,7 +578,7 @@ func _face_label(size: int, sz: Vector2) -> Label:
 
 func _price_button(text: String, sz: Vector2, art_id: String, color: Color) -> Control:
 	var b := _button_body(art_id, sz, color)
-	var l := _face_label(int(sz.y * 0.48), sz)
+	var l := _face_label(int(sz.y * (0.54 if _kit() else 0.48)), sz)
 	l.text = text
 	b.add_child(l)
 	_fit(l, sz.x - 40.0)
@@ -586,7 +598,7 @@ func _dia_button(n: int, sz: Vector2) -> Control:
 	var d: Control = main._diamond_icon(sz.y * 0.6)
 	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(d)
-	var l: Label = main._label(int(sz.y * 0.48), Color.WHITE)
+	var l: Label = main._label(int(sz.y * (0.54 if _kit() else 0.48)), Color.WHITE)
 	l.text = _num(n)
 	row.add_child(l)
 	b.set_meta("label", l)
@@ -606,10 +618,10 @@ func _ad_button(sz: Vector2) -> Control:
 		row.size = sz
 		kb.add_child(row)
 		var tv: TextureRect = main._image(Art.tex("icon_ad"))
-		tv.custom_minimum_size = Vector2(sz.y * 0.62, sz.y * 0.62)
+		tv.custom_minimum_size = Vector2(sz.y * 0.72, sz.y * 0.72)
 		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(tv)
-		var fl: Label = main._label(int(sz.y * 0.44), Color.WHITE)
+		var fl: Label = main._label(int(sz.y * 0.56), Color.WHITE)
 		fl.text = "FREE"
 		row.add_child(fl)
 		return kb

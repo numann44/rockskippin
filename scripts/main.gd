@@ -647,7 +647,7 @@ const RESULT_CAP_Y := Vector2(92, 146)
 const RESULT_SCORE_Y := Vector2(146, 356)
 const RESULT_LINES_Y := Vector2(372, 732)
 const RESULT_LINES_W := 620.0
-const RESULT_LINE_H := 64.0
+const RESULT_LINE_H := 74.0
 const RESULT_TOTAL_Y := Vector2(738, 840)
 const RESULT_BUTTONS_Y := Vector2(846, 1050)
 var result_ribbon: Control
@@ -1571,7 +1571,7 @@ func _build_hud() -> void:
 	# lines never moves the score or the buttons: the lines get a fixed area of their own and
 	# tighten to fit it (_fill_result_lines). Slots are in card pixels from the top; the buttons
 	# keep clear of the pebbles at the bottom.
-	var cap := _label(44, Color(TEXT_PANEL, 0.6), false)
+	var cap := _label(58, Color(TEXT_PANEL, 0.75), false)
 	cap.text = "SCORE"
 	_anchor(cap, Vector4(0, 0, 1, 0), Vector4(70, RESULT_CAP_Y.x, -70, RESULT_CAP_Y.y))
 	result_panel.add_child(cap)
@@ -1665,7 +1665,9 @@ func _build_hud() -> void:
 	dia_icon = _diamond_icon(76)
 	dia_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dia_box.add_child(dia_icon)
-	dia_label = _label(68, Color.WHITE)
+	# On the kit's cream pill the numbers are dark ink (white read badly there)
+	var on_pill := Art.has("kit_counter_pill")
+	dia_label = _label(64, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	dia_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	dia_label.text = str(dia.count)
 	dia_box.add_child(dia_label)
@@ -1679,7 +1681,7 @@ func _build_hud() -> void:
 		gold_box = gp.get_meta("row")
 	gold_coin = _coin_icon(84)
 	gold_box.add_child(gold_coin)
-	gold_label = _label(68, Color.WHITE)
+	gold_label = _label(64, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	gold_box.add_child(gold_label)
 	gold_label.text = str(gold)
@@ -2450,7 +2452,9 @@ func _dock_slot(art_id: String, icon: String, name: String, index: int, featured
 	b.pivot_offset = Vector2(DOCK_ICON, DOCK_ICON) / 2.0
 	_anchor(b, Vector4(0.5, 0, 0.5, 0), Vector4(-DOCK_ICON / 2.0, 12, DOCK_ICON / 2.0, 12 + DOCK_ICON))
 	slot.add_child(b)
-	var l := _label(38, TEXT_DARK if featured else Color.WHITE, not featured)
+	# Dark words only on the placeholder plate; with the kit all four names look the same
+	var on_plate := featured and not Art.has("kit_tile_featured")
+	var l := _label(38, TEXT_DARK if on_plate else Color.WHITE, not on_plate)
 	l.text = name
 	_anchor(l, Vector4(0, 1, 1, 1), Vector4(0, -66, 0, -12))
 	slot.add_child(l)
@@ -2597,7 +2601,14 @@ func kit_plate(text: String, w := 640.0, h := 150.0) -> Control:
 	var p := kit_nine("kit_title_plate", Vector4(80, 60, 80, 60))
 	p.custom_minimum_size = Vector2(w, h)
 	p.size = Vector2(w, h)
-	var l := _label(int(h * 0.42), Color.WHITE)
+	# Big title words, shrunk only when a long title would touch the plate's round ends
+	var fs := int(h * 0.56)
+	var l := _label(fs, Color.WHITE)
+	var f: Font = l.get_theme_font("font")
+	while fs > 30 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w - 110.0:
+		fs -= 2
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_constant_override("outline_size", maxi(8, fs / 6))
 	l.text = text
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.offset_bottom = -h * 0.05
@@ -6929,7 +6940,7 @@ func _fill_result_lines(lines: Array) -> void:
 	# there are more lines than fit, so they never push into the score or the total
 	var area := RESULT_LINES_Y.y - RESULT_LINES_Y.x
 	var line_h := minf(RESULT_LINE_H, area / maxf(1.0, float(lines.size())))
-	var font := int(round(minf(48.0, line_h * 0.78)))
+	var font := int(round(minf(58.0, line_h * 0.78)))
 	for l in lines:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
