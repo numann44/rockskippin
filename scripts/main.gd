@@ -1062,6 +1062,9 @@ func _label(font_size: int, color: Color, outline := true, outline_color := TEXT
 	return l
 
 
+## How far a locked throwable's picture and name sit lower on the menu card (no mastery strip)
+const CARD_LOCKED_DY := 34.0
+
 var _drawn_cache := {}
 
 
@@ -3741,6 +3744,13 @@ func _refresh_lock() -> void:
 	var own := is_owned(thr)
 	stone_img.self_modulate = Color.WHITE
 	card_lock.visible = not own
+	# A locked throwable has no mastery strip under its name: the picture and name sit lower so the
+	# card is not empty at the bottom; owned, they move back up above the strip
+	var dy := 0.0 if own else CARD_LOCKED_DY
+	stone_img.offset_top = 40.0 + dy
+	stone_img.offset_bottom = 192.0 + dy
+	stone_name.offset_top = 224.0 + dy
+	stone_name.offset_bottom = 284.0 + dy
 	_refresh_mastery_card()
 	card_lock.scale = Vector2.ONE
 	card_lock.modulate.a = 1.0
