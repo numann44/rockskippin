@@ -1972,8 +1972,8 @@ func _set_x2(on: bool) -> void:
 
 ## CONTINUE? after the stone sinks: the word in the free lettering of the run, a ring that runs
 ## down with the seconds left, and two choices: diamonds (ui_button_continue_diamond) or an ad
-## (ui_button_continue_ad with ui_icon_ad). No tap = the run ends; the X in the top-right corner
-## (ui_button_close, the daily gift's X, on the pause button's spot) ends it at once.
+## (ui_button_continue_ad with ui_icon_ad). No tap = the run ends; a small X centred under the two
+## choices (ui_button_close, the daily gift's X) ends it at once.
 func _build_continue() -> void:
 	cont_root = _full(Control.new())
 	cont_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1985,11 +1985,9 @@ func _build_continue() -> void:
 	word.text = "CONTINUE?"
 	_anchor(word, Vector4(0, 0, 1, 0), Vector4(0, 780, 0, 960))
 	cont_root.add_child(word)
-	cont_close = _wide_button("ui_button_close", "" if Art.tex("ui_button_close") else "X", Color("#e76f51"), 130, 130)
+	cont_close = _wide_button("ui_button_close", "" if Art.tex("ui_button_close") else "X", Color("#e76f51"), 110, 110)
 	if cont_close is Panel:
-		((cont_close as Panel).get_theme_stylebox("panel") as StyleBoxFlat).set_corner_radius_all(65)
-	_anchor(cont_close, Vector4(1, 0, 1, 0), Vector4(-175, 70, -45, 200))
-	cont_root.add_child(cont_close)
+		((cont_close as Panel).get_theme_stylebox("panel") as StyleBoxFlat).set_corner_radius_all(55)
 	# The ring (art ui_continue_ring, 300x300, a light ring the game wipes round) with the seconds
 	cont_ring = Control.new()
 	cont_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2030,6 +2028,11 @@ func _build_continue() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(row, Vector4(0, 0, 1, 0), Vector4(0, 1380, 0, 1590))
 	cont_root.add_child(row)
+	# The X: smaller and quieter than the choices, with a clear gap under them so a thumb aimed
+	# at a choice does not land on it
+	_anchor(cont_close, Vector4(0.5, 0, 0.5, 0), Vector4(-55, 1660, 55, 1770))
+	cont_close.modulate = Color(1, 1, 1, 0.85)
+	cont_root.add_child(cont_close)
 	cont_dia_btn = _wide_button("ui_button_continue_diamond", "", Color("#4fb3d9"), 380, 200)
 	var drow := HBoxContainer.new()
 	drow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2075,8 +2078,6 @@ func _offer_continue() -> void:
 	cont_left = Diamonds.REVIVE_WAIT
 	cont_root.visible = true
 	cont_close_at = _now() + CONT_CLOSE_GUARD
-	# The X sits where the pause button was; pause does nothing while the stone is under
-	pause_btn.visible = false
 	cont_root.modulate.a = 0.0
 	var can := dia.can_spend(Diamonds.REVIVE_COST)
 	cont_dia_btn.modulate = Color.WHITE if can else Color(1, 1, 1, 0.45)
