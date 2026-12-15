@@ -102,6 +102,10 @@ const FIRST_HOP_HEIGHT := 150.0
 const START_HOP := 0.82
 const FLOOR_HOP := 0.36
 const FLOOR_AT := 110.0
+## Past FLOOR_AT the rhythm keeps getting a little faster, in a straight line down to LATE_HOP at skip
+## LATE_AT, then holds (a strong player still feels the pace grow on a long run)
+const LATE_HOP := 0.32
+const LATE_AT := 260.0
 ## Skips never get flatter than this (pixels), so the arc stays readable at speed
 const MIN_HOP_HEIGHT := 40.0
 ## Speed levels: every LEVEL_EVERY skips the level goes up (points grow, windows tighten)
@@ -277,6 +281,8 @@ var countdown_tween: Tween
 ## Seconds each digit of the resume countdown stays on screen
 const COUNT_STEP := 0.7
 var autoplay := false
+## Test helper: false lets a test script do the autoplay taps itself (tests/map_parity_check.gd)
+var autoplay_taps := true
 ## Test helpers: autoplay taps a little early or a little late on every skip
 var autoplay_early := false
 var autoplay_late := false
@@ -4790,6 +4796,8 @@ func _perfect_points(level: int, window: float) -> int:
 
 ## Rhythm for a skip count (before heavy stone, rhythm events and breathers)
 static func base_hop_time(n: int) -> float:
+	if n > FLOOR_AT:
+		return lerpf(FLOOR_HOP, LATE_HOP, clampf((float(n) - FLOOR_AT) / (LATE_AT - FLOOR_AT), 0.0, 1.0))
 	var p := clampf(float(n - 1) / (FLOOR_AT - 1.0), 0.0, 1.0)
 	return FLOOR_HOP + (START_HOP - FLOOR_HOP) * (1.0 - p) * (1.0 - p)
 
@@ -5071,7 +5079,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 			Input.vibrate_handheld(70)
 	if rhythm_break != 0:
 		_event("LONG!" if rhythm_break > 0 else "QUICK!", BREAK_COLOR, PRIO_RHYTHM)
-	if director.speed_up(speed_level, cur_base_hop, FLOOR_HOP * float(mix["tempo"]), events_busy):
+	if director.speed_up(speed_level, cur_base_hop, LATE_HOP * float(mix["tempo"]), events_busy):
 		# A new wave after a level up: the rhythm comes back from the rest a step faster
 		_event("SPEED UP!", SPEED_UP_COLOR, PRIO_RHYTHM)
 		speed_up_hops = 3
@@ -5606,7 +5614,7 @@ func _process(delta: float) -> void:
 	music.boost(state == State.FLYING and (rushing or flying_long))
 	if demo:
 		_demo_tick(real_dt)
-	if autoplay and state == State.FLYING and pending == Grade.NONE:
+	if autoplay and autoplay_taps and state == State.FLYING and pending == Grade.NONE:
 		# Taps on the frame closest to touchdown (also works right after touchdown)
 		var plan := _demo_grade() if demo else ("E" if autoplay_early else ("L" if autoplay_late else "P"))
 		var lead := 0.08 if plan == "E" else (-0.08 if plan == "L" else delta * 0.5)
