@@ -4,8 +4,8 @@ extends RefCounted
 ## last level, so the bar on the map card always has a next target. Reaching a level for the first
 ## time pays a small one-time gold reward that grows slowly with the level.
 ##
-## Maps play at different speeds (scripts/map_mix.gd tempo), so a level takes about the same effort
-## everywhere: the step is set per map from the skips per run the simulation measures.
+## Every map plays the same rhythm (2026-12-15: per-map tempo removed), so the step is the same
+## everywhere; kept per map so one could still differ.
 ## All the numbers live in this file. Shared by the game (main.gd, progress.gd) and the simulations.
 
 ## Skips per level on each map (Morning Lake = 10)
@@ -13,11 +13,11 @@ const STEP := {
 	"lake_morning": 10,
 	"tropical_beach": 10,
 	"swamp": 10,
-	"frozen_lake": 9,
+	"frozen_lake": 10,
 	"candy_land": 10,
-	"chocolate_factory": 12,
-	"lava_volcano": 9,
-	"space": 12,
+	"chocolate_factory": 10,
+	"lava_volcano": 10,
+	"space": 10,
 }
 
 ## Gold for reaching level n: BASE_GOLD + n / GOLD_EVERY

@@ -3,11 +3,14 @@ extends RefCounted
 ## pattern, RUSH, SPEED UP, FLY), but each has its own mix and flavour of them, so a new map plays
 ## noticeably differently. No new event types. Morning Lake is today's game (DEFAULT, unchanged).
 ##
-## Two things make a map's identity felt:
-## - its favourite event is in the director's rotation 2-3 times (and may come once more per wave),
-## - a knob that shows every time it comes (longer gusts, longer LONG glides, a shorter FLY gauge...).
-## Every map's expected score stays within a few percent of the lake (BEST is one shared record and
-## map stars are score goals): tests/map_mix_sim.gd checks that with the real director and rules.
+## What makes a map's identity felt: its favourite event is in the director's rotation more often
+## (and may come once more per wave), plus presentation (hop arc, wind and RUSH looks, flight length).
+## SCORE PARITY RULE (2026-12-15, after real play on 0.1.40 showed per-map tempo and points factors
+## moving scores by -31..+33% for the same skips): every map plays the same rhythm, pays the same
+## points and has the same event strength. Do not give a map its own tempo, speed, points, LONG/QUICK
+## strength, gust length/strength, RUSH power or FLY gauge/bonus/breather: a model of the player
+## cannot say how much a slower or faster rhythm helps a real one. tests/map_parity_check.gd plays the
+## real game on every map and fails when the same 300 skips pay more than 12% more or less than Lake.
 ## Onboarding runs always play DEFAULT.
 ##
 ## Each map also pays a small gold line for its speciality at game over (GOLD_LINES), next to the
@@ -69,46 +72,47 @@ const DEFAULT := {
 ## Only what differs from DEFAULT
 const PROFILES := {
 	"lake_morning": {},
-	## The windy map: wind most of the time, long gusts; light, quick-travelling hops
+	## The windy map: wind most of the time; the wind shapes the hop
 	"tropical_beach": {
-		"rotation": ["gust", "long", "gust", "quick", "gust", "gust", "rush"], "fav": "gust", "share_cap": 0.7,
-		"w": {"gust": 4.0, "pattern": 0.0}, "first_wind": true,
-		"gust_hops": 7, "gust_amp": 0.9, "speed": 1.1, "gust_arc": [0.7, 1.4], "gust_vis": 1.3, "points": 1.1, "gold": "wind", "tag": "WINDY",
+		"rotation": ["gust", "long", "gust", "quick", "gust", "gust", "rush"], "fav": "gust", "share_cap": 0.55,
+		"w": {"gust": 2.5, "pattern": 0.0}, "first_wind": true,
+		"gust_arc": [0.7, 1.4], "gust_vis": 1.3, "gold": "wind", "tag": "WINDY",
 	},
 	## Creature-heavy QUICK map: QUICK is most of the breaks, low swampy hops
 	"swamp": {
 		"rotation": ["quick", "long", "quick", "quick", "gust", "quick", "rush"], "fav": "quick", "share_cap": 0.7,
-		"w": {"quick": 3.0, "gust": 0.4}, "qshare": 2.0, "arc": 0.65, "speed": 0.9, "points": 1.06, "gold": "quick", "tag": "CRITTERS",
+		"w": {"quick": 3.0, "gust": 0.4}, "arc": 0.65, "gold": "quick", "tag": "CRITTERS",
 	},
-	## Ice: fast, low, sliding hops and many long glides
+	## Ice: low, sliding hops and many long glides
 	"frozen_lake": {
-		"rotation": ["long", "long", "gust", "long", "long", "rush"], "fav": "long", "share_cap": 0.7,
-		"w": {"long": 3.0, "quick": 0.3, "pattern": 0.0}, "long_f": 2.0,
-		"tempo": 0.9, "speed": 1.3, "arc": 0.7, "after_long_speed": 1.35, "points": 1.27, "gold": "long", "tag": "LONG GLIDES",
+		"rotation": ["long", "long", "gust", "long", "long", "rush"], "fav": "long", "share_cap": 0.6,
+		"w": {"long": 2.0, "quick": 0.6, "pattern": 0.0},
+		"arc": 0.7, "after_long_speed": 1.35, "gold": "long", "tag": "LONG GLIDES",
 	},
 	## Bouncy: high springy arcs and the LONG-normal-QUICK pattern from the start
 	"candy_land": {
-		"rotation": ["pattern", "quick", "pattern", "long", "pattern", "rush"], "fav": "pattern", "share_cap": 0.7,
-		"w": {"pattern": 4.0}, "pattern_level": 1, "quick_scale": 1.1, "arc": 1.5, "perfect_arc": 1.8, "near_arc": 0.7, "points": 0.95,
+		"rotation": ["pattern", "quick", "pattern", "long", "pattern", "rush"], "fav": "pattern", "share_cap": 0.55,
+		"w": {"pattern": 2.5}, "pattern_level": 1, "arc": 1.5, "perfect_arc": 1.8, "near_arc": 0.7,
 		"gold": "pattern", "tag": "BOUNCY",
 	},
-	## Thick chocolate: a slower, heavier rhythm, flat short hops, and FLY all the time
+	## Thick chocolate: flat short hops and long, slow-looking flights
 	"chocolate_factory": {
-		"energy_full": 8, "energy_show": 4, "flight_bonus": 30, "flight_time": 3.6,
-		"tempo": 1.1, "speed": 0.85, "arc": 0.8, "points": 0.7, "gold": "fly", "tag": "MORE FLY",
+		## (its favourite "event" is FLY: a shorter gauge, flights as rewarding as anywhere else)
+		"energy_full": 9, "energy_show": 5, "flight_time": 3.6,
+		"arc": 0.8, "gold": "fly", "tag": "MORE FLY",
 	},
-	## Lava: a faster pace and RUSH early and often
+	## Lava: RUSH early and often
 	"lava_volcano": {
 		"rotation": ["rush", "long", "rush", "quick", "rush", "gust", "rush"], "fav": "rush", "share_cap": 0.7,
 		"w": {"rush": 3.0, "pattern": 0.0}, "rush_from": 8, "rush_gap": 10, "rush_gap_late": 10, "rush_cost": 1.0,
-		"tempo": 0.92, "speed": 1.1, "rush_vis": 1.4, "rush_squirt": 1.7, "points": 1.23, "gold": "rush", "tag": "RUSH ZONE",
+		"rush_vis": 1.4, "rush_squirt": 1.7, "gold": "rush", "tag": "RUSH ZONE",
 	},
-	## Space: no wind, slow floaty high hops, deep LONGs, long slow flights
+	## Space: no wind, floaty high hops, more LONG and QUICK, long slow flights
 	"space": {
-		"rotation": ["long", "quick", "long", "pattern", "long", "rush"], "fav": "long", "share_cap": 0.6,
-		"w": {"long": 2.0, "gust": 0.0}, "no_wind": true,
-		"long_f": 2.0, "quick_scale": 1.15, "rush_power": 1.2, "breather": 4,
-		"tempo": 1.18, "speed": 0.9, "arc": 1.4, "flight_time": 4.0, "points": 0.72, "gold": "distance", "tag": "NO WIND",
+		"rotation": ["long", "quick", "quick", "pattern", "long", "rush"], "fav": "long", "share_cap": 0.5,
+		"w": {"long": 1.5, "quick": 1.5, "gust": 0.0}, "no_wind": true,
+
+		"arc": 1.4, "flight_time": 4.0, "gold": "distance", "tag": "NO WIND",
 	},
 }
 
@@ -125,14 +129,12 @@ const GOLD_LINES := {
 ## Meters per count of the "distance" line
 const DISTANCE_STEP := 250
 
-
 static func profile(map_id: String) -> Dictionary:
 	var p := DEFAULT.duplicate(true)
 	var over: Dictionary = PROFILES.get(map_id, {})
 	for k in over:
 		p[k] = over[k]
 	return p
-
 
 ## The map's gold line for a run ({} when it pays nothing). count = what the speciality counts
 ## (gusts ridden out, PERFECT QUICKs, ..., meters for "distance").
@@ -145,14 +147,12 @@ static func gold_line(p: Dictionary, count: int) -> Dictionary:
 		return {}
 	return {"label": String(GOLD_LINES[kind]["label"]), "count": n, "gold": n * int(GOLD_LINES[kind]["per"])}
 
-
 ## The gust ramp for a gust of n hops (eases in and out, as the default 5-hop one)
 static func gust_ramp(n: int) -> Array:
 	var r := []
 	for i in n:
 		r.append(0.5 if i == 0 or i == n - 1 else 1.0)
 	return r
-
 
 ## A QUICK hop's time with the map's QUICK strength (never under the fair floor of main.gd)
 static func quick_time(hop: float, quick: float, scale: float, floor_t: float) -> float:

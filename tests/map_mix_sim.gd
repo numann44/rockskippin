@@ -27,7 +27,9 @@ const WEAK := {"long": 1.25, "quick": 1.35, "gust": 1.2, "rush": 1.2}
 const KINDS := ["gust", "long", "quick", "pattern", "rush", "speed_up", "fly"]
 
 ## Lake (default) vs each map: the mean score of every player type must stay within LIMIT (percent)
-const LIMIT := 10.0
+## (2026-12-15: this model PASSED while real play on 0.1.40 differed by up to a third per map; the
+## real check is tests/map_parity_check.gd, this limit is only a coarse alarm for the event mix)
+const LIMIT := 20.0
 const MAPS := ["lake_morning", "tropical_beach", "swamp", "frozen_lake", "candy_land", "chocolate_factory", "lava_volcano", "space"]
 
 var rng := RandomNumberGenerator.new()
