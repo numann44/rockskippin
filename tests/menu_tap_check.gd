@@ -76,6 +76,8 @@ func _process(_delta: float) -> bool:
 		0:
 			if frames < 20:
 				return false
+			# This check walks the whole menu: show every part at once (a fresh save starts with few)
+			(main.get("guide_seen") as Dictionary).erase("staged")
 			main.call("_show_screen", "menu")
 			# The menu may open the missions by itself on a new day: close that first
 			if _screen() == "missions":

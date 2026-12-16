@@ -404,6 +404,13 @@ var missions_root: Control
 ## First-time hints, each shown once ever (saved): the teaching line under an in-run callout, a
 ## screen's one line on its first open, and the gentle pulse of a menu button never opened yet
 var guide_seen := {}
+## The day a staged (brand-new) player first launched, and the last day the missions were opened
+var guide_first_day := ""
+var missions_seen_day := ""
+## A tab is flying in on the menu (taps wait)
+var tab_intro_busy := false
+## A game over line tapped: the screen it opens once the card has closed
+var result_door := ""
 ## True for the player's very first run ever (started from TAP TO START): its result leads to the menu
 var first_run := false
 ## The skip the last TAP! cue of the new-player assist was shown for
@@ -418,6 +425,8 @@ var btn_missions: Control
 ## (a red dot with the count) and new creatures not looked at yet in the album (a red dot, or NEW)
 var missions_mark: Control
 var album_mark: Control
+var maps_mark: Control
+var shop_mark: Control
 ## "dot" or "new": how the album's mark looks
 var album_mark_style := "dot"
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
@@ -2178,6 +2187,8 @@ func _revive_offer_ok() -> bool:
 
 func _offer_continue() -> void:
 	cont_active = true
+	if not (demo or autoplay):
+		guide_seen["met_diamonds"] = true
 	cont_left = Diamonds.REVIVE_WAIT
 	cont_root.visible = true
 	cont_close_at = _now() + CONT_CLOSE_GUARD
@@ -2479,6 +2490,8 @@ func _build_menu() -> void:
 	btn_missions = _dock_slot("ui_button_missions", "missions", "DAILY", 3)
 	missions_mark = _notice_mark(btn_missions)
 	album_mark = _notice_mark(btn_album)
+	maps_mark = _notice_mark(btn_maps)
+	shop_mark = _notice_mark(btn_shop)
 
 	# Settings: the gear at the top left opens a window with music, sound, how to play, RATE US
 	btn_settings = _icon_button("ui_button_settings", "settings", true)
@@ -2976,7 +2989,7 @@ func _refresh_mastery_card() -> void:
 		return
 	var tid := String(thr["id"])
 	var per := int(progress.throwable_perfects.get(tid, 0))
-	mastery_row.visible = is_owned(thr)
+	mastery_row.visible = is_owned(thr) and _tab_on("mastery")
 	mastery_row.set_meta("lv", Mastery.level(per))
 	mastery_row.set_meta("frac", Mastery.frac(per))
 	mastery_row.queue_redraw()
@@ -3169,6 +3182,7 @@ func _refresh_missions_day() -> void:
 
 func _open_missions() -> void:
 	_refresh_missions_day()
+	missions_seen_day = _today()
 	missions_root.open()
 	_show_screen("missions")
 
@@ -3181,65 +3195,308 @@ const TEACH_LINES := {
 }
 
 
-## Menu buttons that pulse gently until their screen is first opened: screen -> its button
-func _unopened_buttons() -> Dictionary:
-	return {"maps": btn_maps, "missions": btn_missions, "album": btn_album, "mastery": mastery_row}
+## ---------------------------------------------------------------- menu that grows (2026-12-16)
+## A brand-new player starts with a menu of only the stone and PLAY. Each part appears the first
+## time it has something in it, in this order, one per menu visit: the reward that brought it flies
+## into it, it bounces once and keeps a red dot until it is opened. No words, no arrows.
+## Every save from before this (first_game_done already true) keeps the whole menu at once.
+const TAB_ORDER := ["album", "mastery", "maps", "missions", "arrows", "shop"]
+## The dock's sections in their fixed left-to-right order (hidden ones close up)
+const DOCK_TABS := ["shop", "maps", "album", "missions"]
+## SHOP appears with the first CONTINUE? (diamonds met) or after this many runs
+const SHOP_AFTER_RUNS := 5
 
 
-## A gentle beat on each menu button whose screen the player has not opened yet (no words)
-func _pulse_unopened() -> void:
-	if screen != "menu" or state != State.READY or not first_game_done or demo or autoplay:
+func _staged() -> bool:
+	return guide_seen.has("staged")
+
+
+func _tab_on(id: String) -> bool:
+	return not _staged() or guide_seen.has("tab_" + id)
+
+
+## True once the part has something in it for this player
+func _tab_due(id: String) -> bool:
+	match id:
+		"album":
+			return not album.seen.is_empty()
+		"mastery":
+			return int(progress.totals.get("perfects", 0)) > 0
+		"maps":
+			for v in progress.level_paid.values():
+				if int(v) > 0:
+					return true
+			return not _affordable_maps().is_empty()
+		"missions":
+			return missions.done_total > 0 or (guide_first_day != "" and _today() != guide_first_day)
+		"arrows":
+			for t in Throwables.all():
+				if not t.has("dia") and not is_owned(t) and int(t.get("price", 0)) <= gold:
+					return true
+			return false
+		"shop":
+			return guide_seen.has("met_diamonds") or int(progress.totals.get("runs", 0)) >= SHOP_AFTER_RUNS
+	return false
+
+
+func _dock_button(id: String) -> Control:
+	return {"shop": btn_shop, "maps": btn_maps, "album": btn_album, "missions": btn_missions}[id]
+
+
+func _dock_mark(id: String) -> Control:
+	return {"shop": shop_mark, "maps": maps_mark, "album": album_mark, "missions": missions_mark}[id]
+
+
+## Shows only the parts this player has; the dock's sections close up around the centre
+func _apply_tabs() -> void:
+	if menu_dock == null:
 		return
-	var buttons := _unopened_buttons()
-	for which in buttons:
-		if guide_seen.has("opened_" + which):
-			continue
-		var c: Control = buttons[which]
-		if c == mastery_row and not mastery_row.is_visible_in_tree():
-			continue
-		if c.pivot_offset == Vector2.ZERO:
-			c.pivot_offset = c.size / 2.0
-		# A short swell every 1.6 s, resting in between
-		var k := fmod(ui_time, 1.6) / 1.6
-		c.scale = Vector2.ONE * (1.0 + 0.09 * maxf(0.0, sin(k * TAU * 2.0)) * float(k < 0.25))
+	for id in DOCK_TABS:
+		(_dock_button(id).get_meta("slot") as Control).visible = _tab_on(id)
+	_layout_dock(false)
+	stone_prev.visible = _tab_on("arrows")
+	stone_next.visible = _tab_on("arrows")
+	if mastery_row:
+		mastery_row.visible = is_owned(thr) and _tab_on("mastery")
 
 
-## The one line a screen shows on its first open, in place of its title, then the title comes back
-const SCREEN_HINTS := {
-	"maps": "skip far here to level up",
-	"mastery": "PERFECTs evolve your stone",
-}
+## Places the visible dock sections side by side, centred (4 sections = the full-width layout)
+func _layout_dock(animate: bool) -> void:
+	var slot_w := (1080.0 - 2.0 * DOCK_SIDE) / 4.0
+	var shown := []
+	for id in DOCK_TABS:
+		var slot: Control = _dock_button(id).get_meta("slot")
+		if slot.visible:
+			shown.append(slot)
+	var left := -slot_w * shown.size() / 2.0
+	for i in shown.size():
+		var slot: Control = shown[i]
+		var l := left + slot_w * i
+		if animate and slot.modulate.a > 0.0:
+			var tw := create_tween().set_parallel()
+			tw.tween_property(slot, "offset_left", l, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(slot, "offset_right", l + slot_w, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		else:
+			slot.offset_left = l
+			slot.offset_right = l + slot_w
 
 
-func _maybe_screen_hint(which: String) -> void:
-	var key := "hint_" + which
-	if demo or autoplay or not SCREEN_HINTS.has(which) or guide_seen.has(key):
+## Back on the menu: a part that is due arrives first; then the day's gift / missions as before
+func _menu_arrived() -> void:
+	if screen != "menu" or state != State.READY or demo or autoplay or result_door != "":
 		return
-	var head: Label = maps_title if which == "maps" else mastery_root.get("head_label")
-	if head == null:
-		return
-	guide_seen[key] = true
+	if not tab_intro_busy:
+		for id in TAB_ORDER:
+			if not _tab_on(id) and _tab_due(id):
+				_tab_intro(id)
+				return
+	_maybe_auto_open_missions()
+	_maybe_rate_prompt()
+
+
+func _tab_intro(id: String) -> void:
+	tab_intro_busy = true
+	guide_seen["tab_" + id] = true
 	_save()
-	var hint := _label(50, GOLD)
-	hint.text = String(SCREEN_HINTS[which])
-	hint.anchor_left = head.anchor_left
-	hint.anchor_right = head.anchor_right
-	hint.anchor_top = head.anchor_top
-	hint.anchor_bottom = head.anchor_bottom
-	hint.offset_left = head.offset_left + 20
-	hint.offset_right = head.offset_right - 20
-	hint.offset_top = head.offset_top
-	hint.offset_bottom = head.offset_bottom
-	hint.modulate.a = 0.0
-	head.get_parent().add_child(hint)
+	match id:
+		"mastery":
+			_intro_mastery()
+		"arrows":
+			_intro_arrows()
+		_:
+			_intro_dock(id)
+
+
+func _tab_intro_done() -> void:
+	tab_intro_busy = false
+	_refresh_menu_marks()
+	# The next part waits for the next menu visit; the day's gift / missions may come now
+	_maybe_auto_open_missions()
+
+
+## What flies into a dock section: the newest creature, the map level badge, the mission tick,
+## a diamond. Returns [control, start point].
+func _tab_flyer(id: String) -> Array:
+	# In the open water between PLAY and the dock, clear of the stone card
+	var mid := Vector2(540, (btn_play.get_global_rect().end.y + menu_dock.get_global_rect().position.y) / 2.0)
+	match id:
+		"album":
+			var cid := ""
+			var top := -1
+			for k in album.fresh:
+				if int(album.fresh[k]) > top:
+					top = int(album.fresh[k])
+					cid = String(k)
+			if cid == "" and not album.seen.is_empty():
+				cid = String(album.seen.keys()[-1])
+			var pic := _image(Art.tex(cid))
+			pic.size = Vector2(260, 220)
+			return [pic, mid]
+		"maps":
+			var b := _level_badge()
+			var lv := 0
+			for v in progress.level_paid.values():
+				lv = maxi(lv, int(v))
+			(b.get_meta("num") as Label).text = str(maxi(1, lv))
+			b.scale = Vector2.ONE * 2.4
+			return [b, mid]
+		"missions":
+			var pic := _image(Art.tex("missions_check"))
+			pic.size = Vector2(170, 170)
+			return [pic, mid]
+		_:
+			var d := _diamond_icon(110)
+			d.size = Vector2(110, 110)
+			return [d, dia_label.get_global_rect().get_center() + Vector2(-90, 0)]
+
+
+func _intro_dock(id: String) -> void:
+	var b := _dock_button(id)
+	var slot: Control = b.get_meta("slot")
+	slot.visible = true
+	slot.modulate.a = 0.0
+	_layout_dock(true)
+	var fl := _tab_flyer(id)
+	var c: Control = fl[0]
+	var from: Vector2 = fl[1]
+	var big: float = c.scale.x
+	c.top_level = true
+	c.pivot_offset = c.size / 2.0
+	# Over the menu (the HUD layer's own children sit under the menu)
+	ready_root.add_child(c)
+	c.global_position = from - c.size / 2.0
+	var from_counter := id == "shop"
+	c.scale = Vector2.ONE * (big if from_counter else 0.0)
 	var tw := create_tween()
-	tw.tween_interval(0.4)
-	tw.tween_property(head, "modulate:a", 0.0, 0.25)
-	tw.tween_property(hint, "modulate:a", 1.0, 0.25)
-	tw.tween_interval(3.2)
-	tw.tween_property(hint, "modulate:a", 0.0, 0.3)
-	tw.tween_property(head, "modulate:a", 1.0, 0.3)
-	tw.tween_callback(hint.queue_free)
+	if not from_counter:
+		# The reward shows itself once in the middle, then goes home
+		tw.tween_callback(func() -> void: _play("click", 1.2, -4.0))
+		tw.tween_property(c, "scale", Vector2.ONE * big, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.45)
+	else:
+		tw.tween_interval(0.5)
+	tw.tween_method(func(t: float) -> void:
+		var to := slot.get_global_rect().position + Vector2(slot.size.x / 2.0, 12.0 + DOCK_ICON / 2.0)
+		var ctrl := from.lerp(to, 0.5) + Vector2(0, -260 if not from_counter else 200)
+		var p := from.lerp(ctrl, t).lerp(ctrl.lerp(to, t), t)
+		c.global_position = p - c.size / 2.0
+		c.scale = Vector2.ONE * lerpf(big, big * 0.4, t)
+		c.rotation = sin(t * PI) * 0.25, 0.0, 1.0, 0.6).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		c.queue_free()
+		slot.modulate.a = 1.0
+		b.scale = Vector2.ONE * 0.35
+		_play("perfect", 1.3, -6.0)
+		_refresh_menu_marks()
+		var m := _dock_mark(id)
+		if m.visible:
+			m.pivot_offset = m.size / 2.0
+			m.scale = Vector2.ZERO)
+	tw.tween_property(b, "scale", Vector2.ONE * 1.12, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		var m := _dock_mark(id)
+		if m.visible:
+			create_tween().tween_property(m, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+	tw.tween_interval(0.5)
+	tw.tween_callback(_tab_intro_done)
+
+
+## The mastery strip fades in on the stone card and its bar fills from empty to where it is
+func _intro_mastery() -> void:
+	_refresh_mastery_card()
+	mastery_row.visible = true
+	var frac := float(mastery_row.get_meta("frac"))
+	mastery_row.set_meta("frac", 0.0)
+	mastery_row.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(mastery_row, "modulate:a", 1.0, 0.3)
+	tw.tween_method(func(v: float) -> void:
+		mastery_row.set_meta("frac", v)
+		mastery_row.queue_redraw(), 0.0, maxf(frac, 0.04), 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		_play("perfect", 1.4, -8.0)
+		stone_img.pivot_offset = stone_img.size / 2.0
+		_pop(stone_img, 1.12))
+	tw.tween_interval(0.5)
+	tw.tween_callback(_tab_intro_done)
+
+
+## The stone arrows come in (some stone is now affordable) and the right one nudges twice
+func _intro_arrows() -> void:
+	var tw := create_tween()
+	tw.tween_interval(0.3)
+	for a in [stone_prev, stone_next]:
+		var ar: Control = a
+		ar.visible = true
+		ar.pivot_offset = ar.size / 2.0
+		ar.scale = Vector2.ZERO
+		tw.parallel().tween_property(ar, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void: _play("click", 1.3, -4.0))
+	var x0 := stone_next.position.x
+	for i in 2:
+		tw.tween_property(stone_next, "position:x", x0 + 18.0, 0.12).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(stone_next, "position:x", x0, 0.16).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(0.3)
+	tw.tween_callback(_tab_intro_done)
+
+
+## Locked maps the gold now pays for that WORLDS has not shown since
+func _affordable_maps() -> Array:
+	var out := []
+	for t in Themes.all():
+		if not is_map_owned(t) and int(t.get("price", 0)) <= gold and not guide_seen.has("afford_" + String(t["id"])):
+			out.append(String(t["id"]))
+	return out
+
+
+## A screen was opened: its tab's "never opened" dot goes, WORLDS forgets the maps it has shown
+func _note_opened(which: String) -> void:
+	var changed := not guide_seen.has("opened_" + which)
+	guide_seen["opened_" + which] = true
+	if which == "maps":
+		for mid in _affordable_maps():
+			guide_seen["afford_" + mid] = true
+			changed = true
+	if changed and not (demo or autoplay):
+		_save()
+
+
+## The screen a game over line opens: NEW creatures -> album, LEVEL -> WORLDS, MASTERY -> mastery,
+## GOAL -> daily missions ("" for the rest)
+func _door_for(l: Dictionary) -> String:
+	if l.has("dia"):
+		return ""
+	var t := String(l["label"])
+	if t == "NEW":
+		return "album"
+	if t.begins_with("LEVEL "):
+		return "maps"
+	if t.begins_with("MASTER"):
+		return "mastery"
+	if t.begins_with("GOAL"):
+		return "missions"
+	return ""
+
+
+func _result_door_at(pos: Vector2) -> String:
+	for row in result_lines.get_children():
+		if row.has_meta("door") and _hit(row, pos):
+			return String(row.get_meta("door"))
+	return ""
+
+
+func _open_door(d: String) -> void:
+	match d:
+		"album":
+			_open_album()
+		"maps":
+			_open_maps(0)
+		"mastery":
+			_open_mastery()
+		"missions":
+			_open_missions()
 
 
 ## The teaching line for a callout the first time it shows ("" after that, and in test runs)
@@ -3259,7 +3516,8 @@ func _teach_chip(key: String) -> void:
 
 ## The first menu visit of a day opens the missions by themselves (not before the very first run)
 func _maybe_auto_open_missions() -> void:
-	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY or login_open:
+	if demo or autoplay or not first_game_done or screen != "menu" or state != State.READY or login_open \
+			or tab_intro_busy or not _tab_on("missions"):
 		return
 	# The day's login gift comes first; closing it opens the missions (one flow)
 	if dia.can_claim_login(_today()) and not login_snoozed:
@@ -4033,14 +4291,11 @@ func _show_screen(which: String) -> void:
 	if which == "menu":
 		_refresh_mastery_card()
 		_refresh_missions_day()
-		_maybe_auto_open_missions.call_deferred()
-		_maybe_rate_prompt()
-	elif _unopened_buttons().has(which):
-		if not guide_seen.has("opened_" + which):
-			guide_seen["opened_" + which] = true
-			(_unopened_buttons()[which] as Control).scale = Vector2.ONE
-			_save()
-		_maybe_screen_hint(which)
+		_apply_tabs()
+		_refresh_menu_marks()
+		_menu_arrived.call_deferred()
+	elif which in ["maps", "missions", "album", "mastery", "shop"]:
+		_note_opened(which)
 	stone.visible = which == "play"
 	score_label.visible = which == "play"
 	if demo and demo_step > 1:
@@ -4312,20 +4567,31 @@ func _set_mark(m: Control, text) -> void:
 	m.queue_redraw()
 
 
-## The menu's marks: rewards waiting for COLLECT (count) or else today's open missions (count),
-## and unseen new creatures in the album
+## The menu's marks (2026-12-16: a mark only while something waits): DAILY shows the rewards
+## waiting for COLLECT (count), or a plain dot while the day's missions were not looked at yet;
+## ALBUM a dot for unseen new creatures; WORLDS a dot for a tab never opened or a map the gold now
+## pays for; SHOP a dot until it is first opened
 func _refresh_menu_marks() -> void:
 	var waiting: int = missions.to_collect()
 	var open := 0
 	for mi in missions.list:
 		if not bool(mi["done"]):
 			open += 1
-	var n := waiting if waiting > 0 else open
-	_set_mark(missions_mark, n if n > 0 else null)
+	if waiting > 0:
+		_set_mark(missions_mark, waiting)
+	elif open > 0 and missions_seen_day != _today():
+		_set_mark(missions_mark, "")
+	else:
+		_set_mark(missions_mark, null)
 	if album.has_fresh() or album.set_waiting():
 		_set_mark(album_mark, "NEW" if album_mark_style == "new" else "")
 	else:
 		_set_mark(album_mark, null)
+	var maps_wait := _staged() and not guide_seen.has("opened_maps")
+	if not maps_wait:
+		maps_wait = not _affordable_maps().is_empty()
+	_set_mark(maps_mark, "" if maps_wait else null)
+	_set_mark(shop_mark, "" if _staged() and not guide_seen.has("opened_shop") else null)
 
 
 ## Shrinks a one-line label's font until its text fits the width
@@ -4403,6 +4669,8 @@ func _load_save() -> void:
 		first_game_done = bool(cf.get_value("progress", "first_game_done", best_skips > 0))
 		for k in cf.get_value("guide", "seen", []):
 			guide_seen[String(k)] = true
+		guide_first_day = String(cf.get_value("guide", "first_day", ""))
+		missions_seen_day = String(cf.get_value("guide", "missions_day", ""))
 		gold = maxi(0, int(cf.get_value("gold", "coins", 0)))
 		# The last map picked, if it is still open (test runs pick their own with --theme)
 		var last_map := String(cf.get_value("maps", "last", ""))
@@ -4457,9 +4725,15 @@ func _load_save() -> void:
 			rates[k[0]] = adaptive.event_rate(k[1])
 		# Saves from before the skill profile: players with a few runs count as already onboarded
 		skill.load_from(cf, int(adaptive.d["total_runs"]), rates)
+	# A brand-new player (no run played yet) sees the menu grow tab by tab; every existing save
+	# keeps the whole menu (scripts: _tab_on)
+	if not first_game_done and not (demo or autoplay) and not _has_arg("--all-tabs"):
+		guide_seen["staged"] = true
+		if guide_first_day == "":
+			guide_first_day = _today()
 	# Saves from before the guide with a few runs behind them have nothing left to learn
 	if not cf.has_section("guide") and first_game_done and int(progress.totals.get("runs", 0)) >= 3:
-		for k in TEACH_LINES.keys() + ["hint_maps", "hint_mastery", "opened_maps", "opened_missions", "opened_album", "opened_mastery"]:
+		for k in TEACH_LINES.keys() + ["opened_maps", "opened_missions", "opened_album", "opened_mastery", "opened_shop"]:
 			guide_seen[k] = true
 
 
@@ -4527,6 +4801,8 @@ func _save() -> void:
 		cf.erase_section_key("settings", "sound")
 	cf.set_value("progress", "first_game_done", first_game_done)
 	cf.set_value("guide", "seen", guide_seen.keys())
+	cf.set_value("guide", "first_day", guide_first_day)
+	cf.set_value("guide", "missions_day", missions_seen_day)
 	cf.set_value("gold", "coins", gold)
 	cf.set_value("gold", "owned", owned.keys())
 	if is_owned(thr):
@@ -4621,11 +4897,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					Ads.show_privacy_options(func() -> void: _layout_settings_row())
 				elif _hit(settings_close, pos) or not _hit(settings_panel, pos):
 					_open_settings(false)
+			elif screen == "menu" and tab_intro_busy:
+				pass
 			elif screen == "menu":
 				if _hit(btn_settings, pos):
 					_press(btn_settings)
 					_open_settings(true)
-				elif _hit_slot(btn_shop, pos) or _hit(gold_root, pos):
+				elif _hit_slot(btn_shop, pos) or (_tab_on("shop") and _hit(gold_root, pos)):
 					_press(btn_shop)
 					_play("click")
 					_open_shop()
@@ -4636,7 +4914,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_press(btn_missions)
 					_play("click")
 					_open_missions()
-				elif _hit(theme_label, pos) or _hit(theme_caption, pos):
+				elif _tab_on("maps") and (_hit(theme_label, pos) or _hit(theme_caption, pos)):
 					_play("click")
 					_open_maps(0)
 				elif _hit(stone_prev, pos):
@@ -4655,7 +4933,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit_slot(btn_album, pos):
 					_press(btn_album)
 					_open_album()
-				elif _hit(stone_card, pos) and is_owned(thr):
+				elif _hit(stone_card, pos) and is_owned(thr) and _tab_on("mastery"):
 					_press(stone_img)
 					_open_mastery()
 			else:
@@ -4685,6 +4963,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_use_x2()
 				return
 			if x2_busy:
+				return
+			# A line that names a screen (NEW creatures, LEVEL, MASTERY, GOAL) opens it
+			var door := _result_door_at(pos)
+			if door != "":
+				_play("click")
+				result_door = door
+				_leave_result(true)
 				return
 			var on_home := _hit(btn_home, pos)
 			var on_retry := btn_retry.visible and _hit(btn_retry, pos)
@@ -4821,6 +5106,10 @@ func _go_home() -> void:
 	_refresh_mastery_card()
 	# Back in the menu: the neighbouring maps and throwables load again in the background
 	_prefetch_neighbors()
+	if result_door != "":
+		# Kept set while the screen opens: loading its pictures can run the menu's deferred arrival
+		_open_door(result_door)
+		result_door = ""
 
 
 func _set_paused(on: bool) -> void:
@@ -6040,7 +6329,6 @@ func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.001)
 	ui_time += real_dt
 	_update_time_scale(real_dt)
-	_pulse_unopened()
 	if login_open and not login_claimed:
 		for t in login_tiles.get_children():
 			if t.has_meta("today"):
@@ -7178,6 +7466,9 @@ func _fill_result_lines(lines: Array) -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.custom_minimum_size = Vector2(RESULT_LINES_W, line_h)
 		row.pivot_offset = Vector2(RESULT_LINES_W, line_h) / 2.0
+		var door := _door_for(l)
+		if door != "":
+			row.set_meta("door", door)
 		var name_l := _label(font, TEXT_PANEL, false)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
