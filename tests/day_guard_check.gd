@@ -9,6 +9,7 @@ const DayGuard := preload("res://scripts/day_guard.gd")
 const Diamonds := preload("res://scripts/diamonds.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Missions := preload("res://scripts/missions.gd")
+const NetTime := preload("res://scripts/net_time.gd")
 
 const H := 3600.0
 const D := 86400.0
@@ -35,6 +36,8 @@ class Phone:
 	var has_boot := true
 	var ticks := 0.0
 	var app_alive := true
+	## The internet time check answered (the real time) at this launch
+	var online := false
 
 	func wall() -> float:
 		return real + offset
@@ -76,7 +79,11 @@ class Game:
 		var b: float = phone.boot if phone.has_boot else -1.0
 		var n: int = phone.boot_n if phone.has_boot else -1
 		var t: float = phone.ticks if phone.app_alive else -1.0
-		var d := g.update(phone.wall(), phone.bias, b, n, t)
+		var d: String
+		if phone.online:
+			d = g.update(phone.real, phone.bias, b, n, t, true)
+		else:
+			d = g.update(phone.wall(), phone.bias, b, n, t)
 		days_seen[d] = true
 		return d
 
@@ -130,6 +137,8 @@ func _initialize() -> void:
 	_travel_and_summer_time()
 	_wrong_clock_fixed()
 	_old_save()
+	_online()
+	_net_time_parts()
 	print("RESULT: %s (%d failed)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -387,3 +396,66 @@ func _old_save() -> void:
 	_ok(game.gifts == 0, "nothing until 12-20 has passed")
 	_honest_days(game, p, 1)
 	_ok(game.gifts == 1, "12-21: the gift comes again")
+
+
+## With the internet time: the restart loop gives nothing, honest wrong clocks are fixed at once,
+## a flaky network never costs a day
+func _online() -> void:
+	var p := Phone.new()
+	p.online = true
+	var game := Game.new(p)
+	game.visit()
+	for i in 10:
+		p.offset += D
+		p.restart_phone()
+		p.wait(60.0)
+		p.open_app()
+		game.reload()
+		game.visit()
+	_ok(game.gifts == 1, "online: date +1 day and phone restart x10: no early day (%d)" % (game.gifts - 1))
+	# Offline restart steps borrow; coming online again does not hand anything out until paid back
+	var q := Phone.new()
+	var g2 := Game.new(q)
+	g2.visit()
+	for i in 3:
+		q.offset += D
+		q.restart_phone()
+		q.wait(60.0)
+		q.open_app()
+		g2.reload()
+		g2.visit()
+	q.online = true
+	_honest_days(g2, q, 6)
+	_ok(g2.gifts <= 7, "3 days borrowed offline, then online: paid back within 6 days (%d of 7)" % g2.gifts)
+	# A week behind, online: the right day at once
+	var r := Phone.new()
+	r.offset = -7.0 * D
+	var g3 := Game.new(r)
+	g3.visit()
+	r.wait(H)
+	r.online = true
+	g3.visit()
+	_ok(g3.g.day == DayGuard.date_of(r.real + r.bias), "clock a week behind, online: today's real date at once (%s)" % g3.g.day)
+	# Honest phone 3 h fast, network on and off at random: one day per day, none lost
+	var f := Phone.new()
+	f.offset = 3.0 * H
+	var g4 := Game.new(f)
+	g4.visit()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 20:
+		for hrs in [3.0, 9.0, 2.0, 10.0]:
+			f.wait(hrs * H)
+			f.online = rng.randf() < 0.5
+			g4.visit()
+	_ok(g4.gifts >= 20 and g4.gifts <= 22, "phone 3 h fast, flaky network, 20 days: %d gifts (21 honest)" % g4.gifts)
+
+
+func _net_time_parts() -> void:
+	var t := NetTime.parse_http_date("Wed, 16 Dec 2026 17:22:17 GMT")
+	_ok(t == 1797379200.0 + 17.0 * H + 22.0 * 60.0 + 17.0, "Date header parsed (%.0f)" % t)
+	_ok(NetTime.parse_http_date("garbage") < 0.0, "a broken Date header is ignored")
+	_ok(NetTime.estimate(START, 100.0, 5.0, 400.0, 30.0) == START + 300.0, "answer moves on with the boot clock")
+	_ok(NetTime.estimate(START, -1.0, 5.0, -1.0, 65.0) == START + 60.0, "no boot clock: fresh answer moves on with app time")
+	_ok(NetTime.estimate(START, -1.0, 5.0, -1.0, 500.0) < 0.0, "no boot clock: an old answer is not used")
+	_ok(NetTime.estimate(1000.0, 1.0, 1.0, 2.0, 2.0) < 0.0, "an absurd time is not used")

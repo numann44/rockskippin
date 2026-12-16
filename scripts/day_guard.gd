@@ -17,6 +17,8 @@ extends RefCounted
 ## - When the phone's clock is behind `trusted` (it was moved back, or a clock that was ahead got
 ##   corrected), `trusted` keeps going at AHEAD_RATE (half speed) until they meet. Days taken
 ##   early are paid back that way; nothing is handed out twice.
+## - When the real time is known from the internet (scripts/net_time.gd), it is used instead of
+##   the phone's clock and believed: `trusted` jumps up to it if behind (never down).
 ## The day is the local date of `trusted` (current time zone, summer time included) and it only
 ## ever moves forward: flying west or changing the time zone back never opens a day again.
 ##
@@ -51,8 +53,9 @@ var _last_ticks := -1.0
 
 ## Moves the guard on and returns the day. wall: the phone's unix time; bias: the current time
 ## zone offset in seconds (summer time included); boot_s: seconds since boot (-1 = unknown);
-## boot_n: the phone's boot count (-1 = unknown); ticks_s: seconds since this app started.
-func update(wall: float, bias: float, boot_s: float = -1.0, boot_n: int = -1, ticks_s: float = -1.0) -> String:
+## boot_n: the phone's boot count (-1 = unknown); ticks_s: seconds since this app started;
+## verified: `wall` is the real time from the internet, not the phone's clock.
+func update(wall: float, bias: float, boot_s: float = -1.0, boot_n: int = -1, ticks_s: float = -1.0, verified := false) -> String:
 	if trusted <= 0.0:
 		trusted = wall
 		high_wall = wall
@@ -60,7 +63,7 @@ func update(wall: float, bias: float, boot_s: float = -1.0, boot_n: int = -1, ti
 		var real := _elapsed(wall, boot_s, boot_n, ticks_s)
 		var t := trusted + real
 		var gap := wall - t
-		if absf(gap) <= SNAP:
+		if absf(gap) <= SNAP or (verified and gap > 0.0):
 			t = maxf(t, wall)
 		elif gap > 0.0:
 			t += minf(gap - SNAP, real * CATCH_UP)
@@ -162,10 +165,11 @@ static func system_boot_n() -> int:
 	return _boot_n
 
 
-## update() with the phone's own clocks
-func update_now() -> String:
-	return update(Time.get_unix_time_from_system(), system_bias(), system_boot_s(), system_boot_n(),
-		Time.get_ticks_msec() / 1000.0)
+## update() with the phone's own clocks; net_wall: the real time from the internet (-1 = none)
+func update_now(net_wall: float = -1.0) -> String:
+	var verified := net_wall > 0.0
+	return update(net_wall if verified else Time.get_unix_time_from_system(), system_bias(),
+		system_boot_s(), system_boot_n(), Time.get_ticks_msec() / 1000.0, verified)
 
 
 func seconds_to_next_day_now() -> float:
