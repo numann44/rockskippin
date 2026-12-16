@@ -12,6 +12,7 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
 - `backgrounds/`: per theme `bg_<theme>_sky` (1080x1920), `_far` (1080x800), `_mid` (1080x600), `_liquid` (1080x700 tile),
   plus `palettes.json` (liquid and splash colors, copied into `scripts/themes.gd`) and `parallax-layout.json`
 - `obstacles/`: obstacles, pickups and targets (buoy art is kept but no longer drawn in a run)
+- `ui/boot_splash.png`: boot splash (1080x1920, project setting stretch mode Cover, so tall phones crop the sides and tablets the top/bottom; keep the logo and stones away from the edges)
 - `ui/app_icon/`: app icon pack 45 (Android adaptive foreground + background 432, iOS 1024 also used as the legacy Android and project icon, Play Store 512; no monochrome layer on purpose)
 - `ui/`: buttons, stars, logo, result panel, and white FX sheets tinted in code
 - `ui/` also holds the score pack (`ui_badge_x1..x5`, `ui_icon_crown`, `ui_icon_heavy`, `fx_burst_rays`) and, when delivered,
