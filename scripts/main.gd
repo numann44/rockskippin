@@ -48,6 +48,7 @@ const LandmarksScript := preload("res://scripts/landmarks.gd")
 const ShopScript := preload("res://scripts/shop.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
 const Store := preload("res://scripts/store.gd")
+const AdRules := preload("res://scripts/ad_rules.gd")
 const TopupCard := preload("res://scripts/topup_card.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
@@ -428,6 +429,12 @@ var rate_root: Control
 var shop_root: Control
 var btn_shop: Control
 var shop = ShopScript.new()
+## When the game over interstitial may show (scripts/ad_rules.gd); saved
+var ad_rules = AdRules.new()
+## True while the game over card waits for its interstitial to close
+var ad_busy := false
+## The game over card on screen was a NEW BEST (no interstitial on leaving it)
+var result_new_best := false
 ## Screen the SHOP goes back to ("menu", or "maps" when opened from a map's top-up)
 var shop_return := "menu"
 ## Top-up window: UNLOCK without enough gold (scripts/topup_card.gd)
@@ -621,6 +628,12 @@ var btn_play: Control
 var btn_music: Control
 var btn_sound: Control
 var btn_help: Control
+## SETTINGS bottom row: PRIVACY (the policy page) and AD CHOICES (Google's consent form again,
+## shown only where the law requires it: EEA/UK)
+var btn_privacy: Control
+var btn_ad_choices: Control
+## Where the privacy policy is hosted (legal/privacy-policy.html, published once the user approves)
+const PRIVACY_URL := "https://numann44.github.io/rockskippin-legal/privacy.html"
 var stone_prev: Control
 var stone_next: Control
 var speed_level := 1
@@ -768,6 +781,7 @@ func _ready() -> void:
 	if "--howto" in args:
 		howto_root.visible = true
 	_prefetch_neighbors()
+	_start_services()
 
 
 # ================================================================= setup
@@ -2153,6 +2167,8 @@ func _offer_continue() -> void:
 	cont_root.modulate.a = 0.0
 	var can := dia.can_spend(Diamonds.REVIVE_COST)
 	cont_dia_btn.modulate = Color.WHITE if can else Color(1, 1, 1, 0.45)
+	# The ad choice is dimmed and does nothing while no ad is ready (offline, none loaded yet)
+	cont_ad_btn.modulate = Color.WHITE if Ads.rewarded_ready("revive") else Color(1, 1, 1, 0.45)
 	var tw := create_tween()
 	tw.tween_property(cont_root, "modulate:a", 1.0, 0.2)
 	cont_dia_btn.scale = Vector2(0.6, 0.6)
@@ -2202,7 +2218,6 @@ func _continue_with(kind: String) -> void:
 	else:
 		_press(cont_ad_btn)
 		cont_active = false
-		# STUB ad (scripts/ads.gd): the reward is granted at once until AdMob is in
 		Ads.show_rewarded(get_tree(), "revive", func(ok: bool) -> void:
 			if ok:
 				_revive()
@@ -2512,8 +2527,8 @@ func _build_settings() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	settings_root.add_child(dim)
 	var panel := kit_panel()
-	# Tall enough that the bottom names stay clear of the pebbles on the panel's waterline
-	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -420, 420, 500))
+	# Tall enough that the bottom row stays clear of the pebbles on the panel's waterline
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -505, 420, 585))
 	settings_root.add_child(panel)
 	settings_panel = panel
 	kit_title(panel, "SETTINGS", 840.0)
@@ -2537,11 +2552,33 @@ func _build_settings() -> void:
 		l.text = String(items[i][1])
 		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 180, cy + 158, cx + 180, cy + 210))
 		panel.add_child(l)
+	# Bottom row: the shared kit's teal button (pack 44), words in the game font
+	btn_privacy = kit_button("secondary", "PRIVACY", 340, 120, 50)
+	btn_ad_choices = kit_button("secondary", "AD CHOICES", 340, 120, 50)
+	for b in [btn_privacy, btn_ad_choices]:
+		panel.add_child(b)
+	_layout_settings_row()
 	settings_root.visible = false
+
+
+## PRIVACY alone in the middle, or PRIVACY and AD CHOICES side by side where Google's consent SDK
+## says the player must be able to change their choice
+func _layout_settings_row() -> void:
+	var two := Ads.privacy_options_required()
+	btn_ad_choices.visible = two
+	var y := 712.0
+	var w := 340.0
+	if two:
+		btn_privacy.position = Vector2(420 - 20 - w, y)
+		btn_ad_choices.position = Vector2(420 + 20, y)
+	else:
+		btn_privacy.position = Vector2(420 - w / 2.0, y)
 
 
 func _open_settings(on: bool) -> void:
 	_play("click")
+	if on:
+		_layout_settings_row()
 	settings_root.visible = on
 
 
@@ -2958,7 +2995,7 @@ func _layout_menu() -> void:
 
 
 ## The SHOP (scripts/shop_screen.gd): NO ADS, diamond packs, free diamonds for an ad, gold for
-## diamonds. Purchases and the ad are stubs for now (store.gd, ads.gd).
+## diamonds. Purchases through scripts/store.gd, the free diamond's ad through scripts/ads.gd.
 func _build_shop() -> void:
 	shop_root = ShopScreen.new()
 	shop_root.main = self
@@ -2969,6 +3006,61 @@ func _build_shop() -> void:
 		_play("click")
 		_save()
 		_show_screen(shop_return))
+
+
+## Ads (consent form first where the law needs it) and the store start once the game is up.
+## Tests and recorded runs keep the stubs quiet the same way (they never show anything).
+func _start_services() -> void:
+	Ads.start(get_tree())
+	Store.changed = func() -> void:
+		if is_instance_valid(shop_root) and shop_root.visible:
+			shop_root.refresh()
+	Store.start(get_tree(), _store_grant)
+
+
+## Every store purchase is delivered here, once per purchase token (scripts/shop.gd grant): the
+## reward is saved before the store is told it may consume / acknowledge it.
+func _store_grant(product_id: String, token: String) -> bool:
+	if demo or autoplay:
+		return false
+	var ok: bool = shop.grant(product_id, token, dia)
+	if ok:
+		_save()
+		# A purchase that arrives outside the shop's own flow (a pending payment completed, a
+		# restore) still shows on the counter
+		get_tree().create_timer(1.0).timeout.connect(_count_dia)
+	return ok
+
+
+## The game over card closes (HOME, RETRY, Android back). On some closes an interstitial shows
+## first (scripts/ad_rules.gd decides; never with NO ADS); the card waits under it, then goes on.
+func _leave_result(to_home: bool) -> void:
+	if ad_busy:
+		return
+	var go := func() -> void:
+		ad_busy = false
+		if state != State.RESULT:
+			return
+		if to_home:
+			if adaptive_on:
+				adaptive.on_quit()
+			_go_home()
+		else:
+			if adaptive_on:
+				adaptive.on_retry(Time.get_unix_time_from_system())
+			_reset()
+	var now := Time.get_unix_time_from_system()
+	ad_rules.note_full_screen(maxf(ad_rules.last_full_at, Ads.last_full_screen_at))
+	if not (demo or autoplay) and shop.interstitials_allowed() and Ads.interstitial_ready() \
+			and ad_rules.should_show(_today(), now, result_new_best):
+		ad_busy = true
+		Ads.show_interstitial(get_tree(), func(shown: bool) -> void:
+			if shown:
+				ad_rules.note_interstitial(_today(), Time.get_unix_time_from_system())
+				_save()
+			go.call())
+		return
+	go.call()
 
 
 func _open_shop() -> void:
@@ -4280,10 +4372,12 @@ func _load_save() -> void:
 	missions.load_from(cf)
 	dia.load_from(cf)
 	shop.load_from(cf)
+	ad_rules.load_from(cf)
 	rate.load_from(cf)
 	# Diamonds to start with (players from before diamonds get them once too)
 	if not (demo or autoplay):
 		dia.ensure_start()
+		ad_rules.ensure_first_day(_today())
 	shown_dia = dia.count
 	latency.load_from(cf)
 	if adaptive == null:
@@ -4378,6 +4472,7 @@ func _save() -> void:
 		missions.save_to(cf)
 		dia.save_to(cf)
 		shop.save_to(cf)
+		ad_rules.save_to(cf)
 		rate.save_to(cf)
 	latency.save_to(cf)
 	if cf.has_section("run_bank"):
@@ -4451,6 +4546,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_press(btn_rate)
 					settings_root.visible = false
 					rate_root.open()
+				elif _hit(btn_privacy, pos):
+					_press(btn_privacy)
+					OS.shell_open(PRIVACY_URL)
+				elif btn_ad_choices.visible and _hit(btn_ad_choices, pos):
+					_press(btn_ad_choices)
+					Ads.show_privacy_options(func() -> void: _layout_settings_row())
 				elif _hit(settings_close, pos) or not _hit(settings_panel, pos):
 					_open_settings(false)
 			elif screen == "menu":
@@ -4502,12 +4603,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if cont_active:
 				if _hit(cont_dia_btn, pos) and dia.can_spend(Diamonds.REVIVE_COST):
 					_continue_with("dia")
-				elif _hit(cont_ad_btn, pos):
+				elif _hit(cont_ad_btn, pos) and Ads.rewarded_ready("revive"):
 					_continue_with("ad")
 				elif _hit(cont_close, pos) and _now() >= cont_close_at:
 					_skip_continue()
 		State.RESULT:
-			if _now() < result_ready_at:
+			if ad_busy or _now() < result_ready_at:
 				return
 			# Still counting: any tap (buttons included) just shows everything at once
 			if not result_settled:
@@ -4524,15 +4625,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			# buttons close it: a tap on empty space does nothing
 			if _result_waiting() and not (on_home or on_retry):
 				return
-			if on_home or not btn_retry.visible:
-				if adaptive_on:
-					adaptive.on_quit()
-				_go_home()
-			else:
-				if adaptive_on:
-					adaptive.on_retry(Time.get_unix_time_from_system())
+			if not (on_home or not btn_retry.visible):
 				_press(btn_retry)
-				_reset()
+			_leave_result(on_home or not btn_retry.visible)
 
 
 func _notification(what: int) -> void:
@@ -4545,6 +4640,8 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_RESUMED:
 			# Back in the same process: the run goes on and pays at its game over as usual
 			_clear_run_bank()
+			Ads.on_resume()
+			Store.on_resume()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_on_back()
 	# Quitting: let the profile go so nothing leaks at exit
@@ -4688,8 +4785,8 @@ func _on_back() -> void:
 			if cont_active and _now() >= cont_close_at:
 				_skip_continue()
 		State.RESULT:
-			if result_settled:
-				_go_home()
+			if result_settled and not (ad_busy or x2_busy):
+				_leave_result(true)
 		State.READY:
 			if howto_root.visible:
 				howto_root.visible = false
@@ -6788,7 +6885,9 @@ func _show_result() -> void:
 	if first_run and not test_run:
 		missions.mark_auto_opened(_today())
 	first_run = false
+	result_new_best = new_best and score > 0
 	if not test_run:
+		ad_rules.note_game_over()
 		latency.end_run()
 		first_game_done = true
 		rate.note_run(_today())
@@ -6951,7 +7050,8 @@ func _result_waiting() -> bool:
 
 
 func _show_x2() -> void:
-	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold)
+	# x2 needs an ad ready to show (offline or none loaded: the card is as without x2)
+	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold) and Ads.rewarded_ready("double_gold")
 	_set_x2(ok)
 	if not ok:
 		return
@@ -6960,7 +7060,7 @@ func _show_x2() -> void:
 	tw.tween_property(x2_btn, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## x2 tapped: an ad (STUB, scripts/ads.gd), then the SCORE line doubles, the total counts up and
+## x2 tapped: a rewarded ad (scripts/ads.gd), then the SCORE line doubles, the total counts up and
 ## the extra coins fly to the counter. Once per card.
 func _use_x2() -> void:
 	if x2_busy or not x2_btn.visible:
