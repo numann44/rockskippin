@@ -1599,12 +1599,10 @@ func _build_hud() -> void:
 	# lines never moves the score or the buttons: the lines get a fixed area of their own and
 	# tighten to fit it (_fill_result_lines). Slots are in card pixels from the top; the buttons
 	# keep clear of the pebbles at the bottom.
-	var cap := _label(58, Color(TEXT_PANEL, 0.75), false)
-	cap.text = "SCORE"
-	_anchor(cap, Vector4(0, 0, 1, 0), Vector4(70, RESULT_CAP_Y.x, -70, RESULT_CAP_Y.y))
-	result_panel.add_child(cap)
+	# The big number alone is the score: no SCORE caption over it, so the word SCORE is used once,
+	# on the gold line it pays (the number takes the caption's slot too)
 	result_score = _label(190, TEXT_PANEL, false)
-	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_SCORE_Y.x, -40, RESULT_SCORE_Y.y))
+	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_CAP_Y.x, -40, RESULT_SCORE_Y.y))
 	result_panel.add_child(result_score)
 	result_lines = VBoxContainer.new()
 	result_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -7115,7 +7113,10 @@ func _fill_result_lines(lines: Array) -> void:
 		var name_l := _label(font, TEXT_PANEL, false)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if int(l["count"]) > 0 else "")
+		# A line with pictures (NEW creatures) shows no count: the pictures are the count, and an
+		# "x2" there would read like the x2 button under it
+		var counted: bool = int(l["count"]) > 0 and not l.has("icons")
+		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if counted else "")
 		if l.has("icons"):
 			# NEW creatures: the word, then a few of their pictures in a row
 			name_l.size_flags_horizontal = Control.SIZE_FILL

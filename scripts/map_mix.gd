@@ -145,6 +145,9 @@ static func gold_line(p: Dictionary, count: int) -> Dictionary:
 	var n := count / DISTANCE_STEP if kind == "distance" else count
 	if n <= 0:
 		return {}
+	if kind == "distance":
+		# Names the meters gone ("DISTANCE 1380 m"); its 250 m steps only set the gold
+		return {"label": "%s %d m" % [GOLD_LINES[kind]["label"], count], "count": 0, "gold": n * int(GOLD_LINES[kind]["per"])}
 	return {"label": String(GOLD_LINES[kind]["label"]), "count": n, "gold": n * int(GOLD_LINES[kind]["per"])}
 
 ## The gust ramp for a gust of n hops (eases in and out, as the default 5-hop one)
