@@ -633,8 +633,8 @@ var btn_help: Control
 ## shown only where the law requires it: EEA/UK)
 var btn_privacy: Control
 var btn_ad_choices: Control
-## Where the privacy policy is hosted (legal/privacy-policy.html, published once the user approves)
-const PRIVACY_URL := "https://numann44.github.io/rockskippin-legal/privacy.html"
+## The privacy policy (GitHub Pages repo numann44/numann44.github.io; source copy legal/privacy-policy.html)
+const PRIVACY_URL := "https://numann44.github.io/privacy.html"
 var stone_prev: Control
 var stone_next: Control
 var speed_level := 1
