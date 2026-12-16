@@ -2369,10 +2369,6 @@ func _build_title() -> void:
 	tip.text = "then tap again when it touches the water"
 	_anchor(tip, Vector4(0, 1, 1, 1), Vector4(0, -350 - bp, 0, -290 - bp))
 	title_root.add_child(tip)
-	var ver := _label(26, Color(1, 1, 1, 0.7))
-	ver.text = "v0.5"
-	_anchor(ver, Vector4(0, 1, 1, 1), Vector4(0, -90 - bp, 0, -50 - bp))
-	title_root.add_child(ver)
 
 
 func _build_menu() -> void:
