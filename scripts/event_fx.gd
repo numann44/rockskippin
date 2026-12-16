@@ -45,6 +45,36 @@ var _edge: GradientTexture2D
 var _wisp_tex: Array[Texture2D] = []
 var _bit_tex: Array[Texture2D] = []
 var _bit_map := ""
+## The RUSH edge darkening / side glow: one shader rect, so the fade is smooth on any screen height
+## (it was drawn as 12 stacked strips, which showed as bands on tall phones)
+var _edges: ColorRect
+var _edges_mat: ShaderMaterial
+
+const EDGE_SHADER := """
+shader_type canvas_item;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float amount = 0.0;
+uniform vec2 rect_size = vec2(1080.0, 1920.0);
+// Width of the darkening at each side, and where (from the top) it starts fading in
+uniform float side_w = 170.0;
+uniform float top_y = 420.0;
+// Share of the height below top_y over which the sides fade in (smoothstep)
+uniform float fade_k = 0.5;
+// Height of the darkening along the bottom edge (0 = none)
+uniform float bottom_w = 0.0;
+
+void fragment() {
+	vec2 p = UV * rect_size;
+	float dx = min(p.x, rect_size.x - p.x);
+	float side = clamp(1.0 - dx / side_w, 0.0, 1.0);
+	float u = (p.y - top_y) / max(rect_size.y - top_y, 1.0);
+	float a = side * smoothstep(0.0, fade_k, u);
+	if (bottom_w > 0.0) {
+		a = max(a, clamp(1.0 - (rect_size.y - p.y) / bottom_w, 0.0, 1.0));
+	}
+	COLOR = vec4(tint.rgb, tint.a * amount * a);
+}
+"""
 
 
 func _ready() -> void:
@@ -70,6 +100,16 @@ func _ready() -> void:
 	_edge.height = 4
 	_edge.fill_from = Vector2(0, 0)
 	_edge.fill_to = Vector2(1, 0)
+	var sh := Shader.new()
+	sh.code = EDGE_SHADER
+	_edges_mat = ShaderMaterial.new()
+	_edges_mat.shader = sh
+	_edges = ColorRect.new()
+	_edges.material = _edges_mat
+	_edges.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_edges.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_edges.visible = false
+	add_child(_edges)
 
 
 func _process(delta: float) -> void:
@@ -103,6 +143,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	_edges.visible = false
 	if gust_k > 0.01:
 		match look:
 			1, 4, 5, 6, 7, 8:
@@ -235,22 +276,25 @@ func _draw_ripples() -> void:
 		draw_polyline(pts, Color(c, c.a * clampf(sin(clampf(r.x / 1.4, 0.0, 1.0) * PI) * 2.0, 0.0, 1.0)), 5.0, true)
 
 
-## Warm glow along both screen sides (top part kept clear for the HUD)
+## Warm glow along both screen sides (top part kept clear for the HUD), strongest low down by
+## the liquid and fading out toward the HUD at the top
 func _draw_side_glow(alpha: float, width_k: float) -> void:
-	var w := size.x * width_k
-	var top := size.y * 0.18
-	var h := size.y - top
 	var a0 := clampf(alpha, 0.0, 0.6) * maxf(rush_k, _beat)
-	var n := 12
-	for side in 2:
-		if side == 1:
-			draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))
-		for i in n:
-			# Strongest low down by the liquid, fading out toward the HUD at the top
-			var u := (float(i) + 0.5) / float(n)
-			var fade := smoothstep(0.0, 0.55, u)
-			draw_texture_rect(_edge, Rect2(0, top + h * float(i) / float(n), w, h / float(n) + 1.0), false, Color(RUSH_COLOR, a0 * fade))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_show_edges(Color(RUSH_COLOR, 1.0), a0, size.x * width_k, size.y * 0.18, 0.55, 0.0)
+
+
+## Shows the shader rect with these settings (see EDGE_SHADER)
+func _show_edges(tint: Color, amount: float, side_w: float, top_y: float, fade_k: float, bottom_w: float) -> void:
+	if amount <= 0.0:
+		return
+	_edges_mat.set_shader_parameter("tint", tint)
+	_edges_mat.set_shader_parameter("amount", amount)
+	_edges_mat.set_shader_parameter("rect_size", size)
+	_edges_mat.set_shader_parameter("side_w", maxf(side_w, 1.0))
+	_edges_mat.set_shader_parameter("top_y", top_y)
+	_edges_mat.set_shader_parameter("fade_k", fade_k)
+	_edges_mat.set_shader_parameter("bottom_w", bottom_w)
+	_edges.visible = true
 
 
 ## A short warm flash around the whole frame on a RUSH landing
@@ -269,19 +313,5 @@ func _draw_frame_flash(alpha: float) -> void:
 
 ## Soft darkening around the screen edges (warm brown, reads on bright and on orange maps alike)
 func _draw_vignette(alpha: float) -> void:
-	if alpha <= 0.0:
-		return
-	var c := Color(Color("#3a1d0e"), alpha)
 	var w := size.x * 0.16
-	var top := size.y * 0.22
-	var n := 12
-	for side in 2:
-		if side == 1:
-			draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))
-		for i in n:
-			var u := (float(i) + 0.5) / float(n)
-			var fade := smoothstep(0.0, 0.5, u)
-			draw_texture_rect(_edge, Rect2(0, top + (size.y - top) * float(i) / float(n), w, (size.y - top) / float(n) + 1.0), false, Color(c, c.a * fade))
-	draw_set_transform(Vector2(0, size.y), -PI / 2.0, Vector2.ONE)
-	draw_texture_rect(_edge, Rect2(0, 0, w * 0.8, size.x), false, c)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_show_edges(Color("#3a1d0e"), alpha, w, size.y * 0.22, 0.5, w * 0.8)
