@@ -12,7 +12,8 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
 - `backgrounds/`: per theme `bg_<theme>_sky` (1080x1920), `_far` (1080x800), `_mid` (1080x600), `_liquid` (1080x700 tile),
   plus `palettes.json` (liquid and splash colors, copied into `scripts/themes.gd`) and `parallax-layout.json`
 - `obstacles/`: obstacles, pickups and targets (buoy art is kept but no longer drawn in a run)
-- `ui/`: buttons, stars, logo, app icon, result panel, and white FX sheets tinted in code
+- `ui/app_icon/`: app icon pack 45 (Android adaptive foreground + background 432, iOS 1024 also used as the legacy Android and project icon, Play Store 512; no monochrome layer on purpose)
+- `ui/`: buttons, stars, logo, result panel, and white FX sheets tinted in code
 - `ui/` also holds the score pack (`ui_badge_x1..x5`, `ui_icon_crown`, `ui_icon_heavy`, `fx_burst_rays`) and, when delivered,
   the flight pack (`ui_energy_frame` 720x110 with a 600x56 window, `ui_energy_fill` 600x56 stripe, `ui_energy_full_glow`,
   `fx_wind_streaks`, `fx_flight_trail`, `ui_flight_wings`), the menu pack (`splash_key_art`, `ui_button_play_wide`,
