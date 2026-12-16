@@ -19,6 +19,7 @@ extends Control
 
 signal closed
 
+const Num := preload("res://scripts/num.gd")
 const Mastery := preload("res://scripts/mastery.gd")
 const Art := preload("res://scripts/art.gd")
 const Throwables := preload("res://scripts/throwables.gd")
@@ -50,6 +51,10 @@ const BIG_DY := 85.0
 const LOOK_MASTER := 250.0
 ## Hops on the progress trail under the name
 const TRAIL_HOPS := 10
+
+## How close a step's "5,000 PERFECT +200" line may come to the screen's side (it touched the
+## edge on short phones before, user 2026-12-16)
+const EDGE_MARGIN := 48.0
 
 var main: Node
 var index := 0
@@ -162,9 +167,9 @@ func refresh() -> void:
 	_big.texture = main.drawn_tex(Art.tex(Mastery.art_id(tid, main.progress.look_level(tid) if own else lv)))
 	var frac := 1.0 if lv >= Mastery.MAX else Mastery.frac(per)
 	if lv >= Mastery.MAX:
-		_bar_text.text = "%d PERFECT" % per
+		_bar_text.text = Num.fmt(per) + " PERFECT"
 	else:
-		_bar_text.text = "%d / %d PERFECT" % [per, Mastery.next_at(lv)]
+		_bar_text.text = "%s / %s PERFECT" % [Num.fmt(per), Num.fmt(Mastery.next_at(lv))]
 	_fill_trail(frac if own else 0.0)
 	_fill_stops(tid, lv, own)
 
@@ -263,26 +268,41 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 			_stops.add_child(lk)
 		if n == 0 or reached:
 			continue
-		var g := HBoxContainer.new()
-		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		g.alignment = BoxContainer.ALIGNMENT_CENTER
-		g.add_theme_constant_override("separation", 6)
-		# Wide enough for 5-digit needs; kept inside the screen for steps near its edges
-		g.size = Vector2(440, 44)
-		g.position = Vector2(clampf(p.x - 220.0, 16.0, _stops.size.x - 16.0 - 440.0), below + 50)
-		# A step near the right edge keeps its line against that edge, away from the next step's look
-		if p.x + 220.0 > _stops.size.x - 16.0:
-			g.alignment = BoxContainer.ALIGNMENT_END
 		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
-		need.text = "%d PERFECT " % int(Mastery.LEVELS[n - 1])
-		g.add_child(need)
+		need.text = Num.fmt(int(Mastery.LEVELS[n - 1])) + " PERFECT "
 		var coin: Control = main._coin_icon(36)
 		coin.custom_minimum_size = Vector2(36, 36)
-		g.add_child(coin)
 		var gl: Label = main._label(32, Color("#ffd166"))
-		gl.text = "+%d" % int(Mastery.GOLD[n - 1])
-		g.add_child(gl)
-		_stops.add_child(g)
+		gl.text = Num.plus(int(Mastery.GOLD[n - 1]))
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 6)
+		if p.x + 220.0 <= _stops.size.x - EDGE_MARGIN:
+			# One line centred under the step: "1,000 PERFECT (coin) +50"
+			row.size = Vector2(440, 44)
+			row.position = Vector2(maxf(p.x - 220.0, EDGE_MARGIN), below + 50)
+			row.add_child(need)
+			row.add_child(coin)
+			row.add_child(gl)
+			_stops.add_child(row)
+		else:
+			# A step at the right edge: the need over the gold, centred under the step, so the line
+			# neither reaches the screen's edge nor runs into the next step's look on short phones
+			var w := 300.0
+			var col := VBoxContainer.new()
+			col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			col.add_theme_constant_override("separation", 0)
+			col.size = Vector2(w, 88)
+			col.position = Vector2(minf(p.x - w / 2.0, _stops.size.x - EDGE_MARGIN - w), below + 46)
+			need.text = need.text.strip_edges()
+			need.custom_minimum_size = Vector2(w, 44)
+			col.add_child(need)
+			row.custom_minimum_size = Vector2(w, 44)
+			row.add_child(coin)
+			row.add_child(gl)
+			col.add_child(row)
+			_stops.add_child(col)
 
 
 ## Hop arcs from one step to the next: gold when that level is reached, grey before

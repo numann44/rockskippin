@@ -22,6 +22,7 @@ extends RefCounted
 ## Every tuning number lives at the top of this file. Shared by the game (main.gd), the missions
 ## screen and the simulation (tests/missions_sim.gd).
 
+const Num := preload("res://scripts/num.gd")
 const Throwables := preload("res://scripts/throwables.gd")
 const Themes := preload("res://scripts/themes.gd")
 
@@ -373,10 +374,7 @@ static func progress_text(m: Dictionary) -> String:
 
 
 static func _num(n: int) -> String:
-	var s := str(n)
-	if n >= 10000:
-		return s.substr(0, s.length() - 3) + "," + s.substr(s.length() - 3)
-	return s
+	return Num.fmt(n)
 
 
 static func _thr_name(id: String) -> String:

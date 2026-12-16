@@ -8,6 +8,7 @@ extends Node2D
 ##   -> the stone sinks and the run ends. The first too-early tap on a hop is forgiven.
 ## Skips get faster as the run goes on, so the rhythm keeps getting harder.
 
+const Num := preload("res://scripts/num.gd")
 const Themes := preload("res://scripts/themes.gd")
 const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
@@ -1053,18 +1054,31 @@ func _build_world() -> void:
 const TOP_PAD := 130.0
 
 
+## Tests only (tests/screen_fit.gd): pretend this phone has a camera cutout at the top (x) and a
+## gesture bar at the bottom (y) this tall, in screen units. Negative = ask the phone.
+static var debug_safe := Vector2(-1.0, -1.0)
+
+
+## The camera cutout / status bar inset at the top of this phone, in screen units
+func top_inset() -> float:
+	if debug_safe.x >= 0.0:
+		return debug_safe.x
+	var win := DisplayServer.window_get_size()
+	if win.y <= 0:
+		return 0.0
+	var safe := DisplayServer.get_display_safe_area()
+	return minf(maxf(float(safe.position.y), 0.0) * get_viewport().get_visible_rect().size.y / float(win.y), 160.0)
+
+
 ## TOP_PAD plus the camera cutout / status bar inset of this phone, in screen units
 func top_pad() -> float:
-	var win := DisplayServer.window_get_size()
-	var inset := 0.0
-	if win.y > 0:
-		var safe := DisplayServer.get_display_safe_area()
-		inset = maxf(float(safe.position.y), 0.0) * get_viewport().get_visible_rect().size.y / float(win.y)
-	return TOP_PAD + minf(inset, 160.0)
+	return TOP_PAD + top_inset()
 
 
 ## The gesture bar / rounded corner inset at the bottom of this phone, in screen units
 func bottom_pad() -> float:
+	if debug_safe.y >= 0.0:
+		return debug_safe.y
 	var win := DisplayServer.window_get_size()
 	if win.y <= 0:
 		return 0.0
@@ -1374,10 +1388,10 @@ func _fly_diamonds(n: int, from: Vector2) -> void:
 ## The diamond counter catches up with the real count
 func _count_dia() -> void:
 	if shown_dia == dia.count:
-		dia_label.text = str(dia.count)
+		dia_label.text = Num.fmt(dia.count)
 		return
 	shown_dia = dia.count
-	dia_label.text = str(dia.count)
+	dia_label.text = Num.fmt(dia.count)
 	_pop(dia_icon, 1.3)
 	_play("perfect", 1.8, -8.0)
 
@@ -1549,7 +1563,9 @@ func _build_hud() -> void:
 		hud_root.add_child(heavy_icon)
 
 	pause_btn = _button("ui_button_pause", "II", 130)
-	_anchor(pause_btn, Vector4(1, 0, 1, 0), Vector4(-175, 70, -45, 200))
+	# Below a camera cutout / status bar when the phone has one
+	var py := maxf(70.0, top_inset() + 20.0)
+	_anchor(pause_btn, Vector4(1, 0, 1, 0), Vector4(-175, py, -45, py + 130.0))
 	hud_root.add_child(pause_btn)
 
 	# --- title, menu and pre-throw hint (ready state)
@@ -1699,7 +1715,7 @@ func _build_hud() -> void:
 	dia_box.add_child(dia_icon)
 	dia_label = _label(56, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	dia_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	dia_label.text = str(dia.count)
+	dia_label.text = Num.fmt(dia.count)
 	dia_box.add_child(dia_label)
 	var cgap := Control.new()
 	cgap.custom_minimum_size = Vector2(26 if dia_box == gold_root else 10, 0)
@@ -1715,7 +1731,7 @@ func _build_hud() -> void:
 	gold_label = _label(56, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	gold_box.add_child(gold_label)
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	gold_root.visible = false
 
 	_build_continue()
@@ -1866,7 +1882,7 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 	var icon_px := 140.0 if big else 96.0
 	var ic := _diamond_icon(icon_px) if is_dia else _coin_icon(icon_px)
 	var amt := _label(72 if big else 50, DIA_TEXT if is_dia else GOLD_TEXT, false)
-	amt.text = "+%d" % int(r.get("dia", r.get("gold", 0)))
+	amt.text = Num.plus(int(r.get("dia", r.get("gold", 0))))
 	var done := st == "done"
 	var tick_tex := Art.tex("missions_check") if done else null
 	if tick_tex:
@@ -2132,7 +2148,7 @@ func _build_continue() -> void:
 	dic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	drow.add_child(dic)
 	var dl := _label(84, Color.WHITE)
-	dl.text = str(Diamonds.REVIVE_COST)
+	dl.text = Num.fmt(Diamonds.REVIVE_COST)
 	drow.add_child(dl)
 	row.add_child(cont_dia_btn)
 	# Ad choice: leaf green (clearly not the diamond's aqua), the ad TV and the word FREE
@@ -2213,7 +2229,7 @@ func _continue_with(kind: String) -> void:
 			return
 		_press(cont_dia_btn)
 		shown_dia = dia.count
-		dia_label.text = str(dia.count)
+		dia_label.text = Num.fmt(dia.count)
 		_save()
 		_revive()
 	else:
@@ -2343,18 +2359,16 @@ func _build_title() -> void:
 	title_root.add_child(tagline)
 	tap_label = _label(80, Color.WHITE)
 	tap_label.text = "TAP TO START"
-	_anchor(tap_label, Vector4(0, 1, 1, 1), Vector4(0, -470, 0, -360))
+	# The bottom lines stay clear of a gesture bar / home indicator
+	var bp := bottom_pad()
+	_anchor(tap_label, Vector4(0, 1, 1, 1), Vector4(0, -470 - bp, 0, -360 - bp))
 	tap_label.pivot_offset = Vector2(540, 55)
 	title_root.add_child(tap_label)
 	# A brand-new player starts right away: the one thing to know comes with TAP TO START
 	var tip := _label(42, Color.WHITE)
 	tip.text = "then tap again when it touches the water"
-	_anchor(tip, Vector4(0, 1, 1, 1), Vector4(0, -350, 0, -290))
+	_anchor(tip, Vector4(0, 1, 1, 1), Vector4(0, -350 - bp, 0, -290 - bp))
 	title_root.add_child(tip)
-	var ver := _label(26, Color(1, 1, 1, 0.7))
-	ver.text = "v0.5"
-	_anchor(ver, Vector4(0, 1, 1, 1), Vector4(0, -90, 0, -50))
-	title_root.add_child(ver)
 
 
 func _build_menu() -> void:
@@ -2588,22 +2602,45 @@ func _open_settings(on: bool) -> void:
 ## kit_button_* and kit tiles/icons. All words are written by the game in its own font; the art
 ## carries none. Parts stretch as nine-patches, so their corners and the panel's waterline keep shape.
 
-## A screen box (1080x1700, centred) whose title starts title_y into it and whose content ends at
-## content_end: on short phones it moves down so the title clears the counter row, and when the
-## content would then run off the bottom it is drawn a little smaller (from its top centre)
-func fit_under_counters(box: Control, title_y: float, content_end: float) -> void:
+## Room kept under a full screen's last line, above the gesture bar
+const FIT_BOTTOM := 70.0
+
+
+## Lays a full screen's box (1080x1700, title title_y into it, last line ending content_end) into
+## the room between the counter row and the bottom, the rule shared by DAILY and WORLDS:
+## - short phones: as fit_under_counters (moved down under the counters, drawn smaller if needed)
+## - taller phones: the spare height first opens the screen's own gaps (gaps: the most each may
+##   take, in order; the screen decides where each goes), then what is left is split above and
+##   below so the whole screen sits centred in its room, never an empty band at the bottom.
+## Returns the height each gap got.
+func fit_box(box: Control, title_y: float, content_end: float, gaps: Array) -> Array:
 	var vh := get_viewport().get_visible_rect().size.y
-	var top := vh / 2.0 - 850.0
 	var start := 56.0 + top_pad() + 90.0 + 10.0
+	var bottom := vh - bottom_pad() - FIT_BOTTOM
+	var need := content_end - title_y
+	var room := bottom - start
+	var out := []
+	for g in gaps:
+		out.append(0.0)
 	var k := 1.0
-	var box_top := top
-	if top + title_y < start:
-		k = clampf((vh - 20.0 - start) / (content_end - title_y), 0.8, 1.0)
+	var box_top := start - title_y
+	if room < need:
+		k = clampf(room / need, 0.8, 1.0)
 		box_top = start - title_y * k
+	else:
+		var spare := room - need
+		var total := 0.0
+		for g in gaps:
+			total += float(g)
+		var give := minf(spare, total)
+		for i in gaps.size():
+			out[i] = float(gaps[i]) * give / maxf(total, 1.0)
+		box_top += (spare - give) / 2.0
 	box.pivot_offset = Vector2(540, 0)
 	box.scale = Vector2(k, k)
 	box.offset_top = box_top - vh / 2.0
 	box.offset_bottom = box.offset_top + 1700.0
+	return out
 
 
 ## A counter pill (kit_counter_pill): the icon and number inside, the art's round + on the right
@@ -2712,8 +2749,8 @@ func kit_plate(text: String, w := 640.0, h := 150.0) -> Control:
 
 
 ## Puts a title plate centred across the top edge of a panel of width w
-func kit_title(panel: Control, text: String, w: float) -> Control:
-	var pw := minf(w - 120.0, 640.0)
+func kit_title(panel: Control, text: String, w: float, max_w := 640.0) -> Control:
+	var pw := minf(w - 120.0, max_w)
 	var plate := kit_plate(text, pw, 150.0)
 	plate.position = Vector2((w - pw) / 2.0, -75.0)
 	panel.add_child(plate)
@@ -3243,7 +3280,7 @@ func _try_swap_mission(i: int, button: Control) -> void:
 		return
 	gold -= price
 	shown_gold = gold
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	_save()
 	_play("click", 1.3, -3.0)
 	missions_root.refresh()
@@ -3423,7 +3460,7 @@ func _buy_button() -> Array:
 ## Shows a buy button as ready (enough gold) or faded (not yet), like the throwable one.
 ## With diamonds = true the price is in diamonds (diamond icon, the diamond count decides).
 func _style_buy(b: Control, price_label: Label, price: int, diamonds := false) -> void:
-	price_label.text = str(price)
+	price_label.text = Num.fmt(price)
 	if b.has_meta("gem"):
 		(b.get_meta("coin") as Control).visible = not diamonds
 		(b.get_meta("gem") as Control).visible = diamonds
@@ -3596,14 +3633,9 @@ func _bar_piece(id: String, w: float) -> NinePatchRect:
 	return n
 
 
-## 12345 -> "12,345"
+## 12345 -> "12,345" (scripts/num.gd)
 func _thousands(n: int) -> String:
-	var s := str(absi(n))
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return ("-" if n < 0 else "") + s + out
+	return Num.fmt(n)
 
 
 ## Fills a card's picture from the map's background layers, laid out as in the game (art/backgrounds/
@@ -3704,7 +3736,7 @@ func _refresh_maps() -> void:
 			fill.visible = frac > 0.0
 			# The bar art is shown at half size: its width is set in art pixels (round ends need 52)
 			fill.size.x = 2.0 * maxf(52.0, MAP_STAR_BAR.x * frac)
-			(card.get_meta("bar_count") as Label).text = "%s / %s" % [_thousands(done), _thousands(goal)]
+			(card.get_meta("bar_count") as Label).text = "%s / %s" % [Num.fmt(done), Num.fmt(goal)]
 		# Without the level line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
@@ -3726,6 +3758,36 @@ func _refresh_maps() -> void:
 			map_lock_tween.tween_property(lock, "rotation", r, 0.07)
 
 
+## The most WORLDS takes from a tall phone's spare height: under the title, card growth (in px of
+## card height, the card scales by it), between card and dots, between dots and the button
+const MAPS_GAPS := [80.0, 120.0, 40.0, 70.0]
+## How much bigger the cards are drawn on this phone (1 on 16:9)
+var maps_card_k := 1.0
+
+
+## WORLDS in the room under the counters (fit_box): on tall phones the card grows a little and the
+## gaps open, the rest centres the screen, so no empty band is left under UNLOCK / PLAY
+func _fit_maps() -> void:
+	var got := fit_box(maps_box, 60.0, 1530.0, MAPS_GAPS)
+	var g0: float = got[0]
+	maps_card_k = 1.0 + float(got[1]) / MAP_CARD_H
+	var grow: float = MAP_CARD_H * (maps_card_k - 1.0)
+	# The strip scales round its centre: move it so its top stays g0 under the title
+	maps_strip.offset_top = 210.0 + g0 + grow / 2.0
+	maps_strip.offset_bottom = maps_strip.offset_top + MAP_CARD_H
+	maps_strip.scale = Vector2.ONE * maps_card_k
+	for b in [map_prev, map_next]:
+		(b as Control).offset_top = 600.0 + g0 + grow / 2.0
+		(b as Control).offset_bottom = 710.0 + g0 + grow / 2.0
+	var dy_dots := g0 + grow + float(got[2])
+	map_dots[0].get_parent().offset_top = 1235.0 + dy_dots
+	map_dots[0].get_parent().offset_bottom = 1275.0 + dy_dots
+	var dy_btn := dy_dots + float(got[3])
+	for b in [map_play, map_buy]:
+		(b as Control).offset_top = 1320.0 + dy_btn
+		(b as Control).offset_bottom = 1530.0 + dy_btn
+
+
 ## Opens the map cards on the current map, or already moving one card to the side (menu arrows).
 func _open_maps(step: int) -> void:
 	map_drag = 0.0
@@ -3733,8 +3795,8 @@ func _open_maps(step: int) -> void:
 	map_touch_down = false
 	map_scroll = float(theme_index)
 	_refresh_maps()
+	_fit_maps()
 	_show_screen("maps")
-	fit_under_counters(maps_box, 60.0, 1530.0)
 	_layout_maps()
 	if step != 0:
 		_map_go(theme_index + step)
@@ -3959,7 +4021,7 @@ func _show_screen(which: String) -> void:
 	hint_root.visible = which == "play"
 	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album" or which == "shop"
 	# On WORLDS, missions and the album the coin row comes down with the back button (the menu keeps its spot)
-	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" or which == "shop" else 0.0)
+	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" or which == "shop" else top_inset())
 	if which == "menu":
 		gold_y = menu_top_y()
 	gold_root.offset_top = gold_y
@@ -3990,8 +4052,8 @@ func _show_screen(which: String) -> void:
 		btn_play.scale = Vector2(0.6, 0.6)
 		tw.parallel().tween_property(btn_play, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	elif which == "maps":
-		maps_strip.scale = Vector2(0.85, 0.85)
-		tw.parallel().tween_property(maps_strip, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		maps_strip.scale = Vector2.ONE * 0.85 * maps_card_k
+		tw.parallel().tween_property(maps_strip, "scale", Vector2.ONE * maps_card_k, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	elif which == "title":
 		logo.scale = Vector2(0.3, 0.3)
 		tw.parallel().tween_property(logo, "scale", Vector2.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
@@ -4093,7 +4155,7 @@ func _refresh_ghost() -> void:
 
 
 func _refresh_menu_best() -> void:
-	menu_best.text = "BEST  %d" % best_score if best_score > 0 else "NO RECORD YET"
+	menu_best.text = "BEST  " + Num.fmt(best_score) if best_score > 0 else "NO RECORD YET"
 
 
 ## Shows the card and the big button for the throwable on the card: owned = PLAY, else UNLOCK and
@@ -4182,8 +4244,8 @@ func _count_gold(duration: float) -> void:
 	gold_tween = create_tween()
 	gold_tween.tween_method(func(v: float) -> void:
 		shown_gold = v
-		gold_label.text = str(int(round(v))), shown_gold, float(gold), duration)
-	gold_tween.tween_callback(func() -> void: gold_label.text = str(gold))
+		gold_label.text = Num.fmt(int(round(v))), shown_gold, float(gold), duration)
+	gold_tween.tween_callback(func() -> void: gold_label.text = Num.fmt(gold))
 
 
 ## A small notification mark on a menu button's top right corner: a red dot with a white number,
@@ -6175,7 +6237,7 @@ func _update_hud(real_dt: float) -> void:
 	shown_score = lerpf(shown_score, float(score), minf(1.0, 14.0 * real_dt))
 	if absf(shown_score - score) < 0.5:
 		shown_score = score
-	score_label.text = str(int(round(shown_score)))
+	score_label.text = Num.fmt(int(round(shown_score)))
 	var in_run := state != State.READY
 	best_label.visible = score_label.visible and best_score > 0
 	var to_go := best_score - score
@@ -6184,10 +6246,10 @@ func _update_hud(real_dt: float) -> void:
 		best_label.add_theme_color_override("font_color", GOLD)
 	elif in_run and to_go < maxi(10, best_score / 4):
 		# Close to the record: show what is left instead
-		best_label.text = "%d TO GO" % (to_go + 1)
+		best_label.text = Num.fmt(to_go + 1) + " TO GO"
 		best_label.add_theme_color_override("font_color", MINT)
 	else:
-		best_label.text = "BEST %d" % best_score
+		best_label.text = "BEST " + Num.fmt(best_score)
 		best_label.add_theme_color_override("font_color", GOLD)
 	_place_cues()
 	mult_badge.visible = in_run and state != State.RESULT
@@ -6941,13 +7003,13 @@ func _show_result() -> void:
 	result_settled = false
 	result_coins_flown = false
 	shown_gold = gold
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	if not test_run:
 		gold += earned
 		_save()
 	_fill_result_lines(lines)
 	result_ribbon.visible = new_best and score > 0
-	result_score.text = str(score) if demo else "0"
+	result_score.text = Num.fmt(score) if demo else "0"
 	# The run's HUD hides behind the panel so the numbers show only once
 	score_label.visible = false
 	_clear_event()
@@ -6959,9 +7021,9 @@ func _show_result() -> void:
 	result_tween = count
 	count.tween_interval(0.2)
 	if not demo:
-		count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(score), clampf(0.25 + score * 0.002, 0.3, 0.8))
+		count.tween_method(func(v: float): result_score.text = Num.fmt(int(round(v))), 0.0, float(score), clampf(0.25 + score * 0.002, 0.3, 0.8))
 	# Make sure the final number always lands, even if a frame of the count is skipped
-	count.tween_callback(func(): result_score.text = str(score))
+	count.tween_callback(func(): result_score.text = Num.fmt(score))
 	if new_best and score > 0:
 		result_ribbon.scale = Vector2.ZERO
 		count.tween_callback(func():
@@ -6979,9 +7041,9 @@ func _show_result() -> void:
 		result_total.modulate.a = 1.0
 		result_total.pivot_offset = result_total.size / 2.0
 		_pop(result_total, 1.25))
-	count.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), 0.0, float(earned), clampf(0.15 + earned * 0.002, 0.25, 0.5))
+	count.tween_method(func(v: float) -> void: result_total_label.text = Num.plus(int(round(v))), 0.0, float(earned), clampf(0.15 + earned * 0.002, 0.25, 0.5))
 	count.tween_callback(func() -> void:
-		result_total_label.text = "+%d" % earned
+		result_total_label.text = Num.plus(earned)
 		_result_coins(0.3, 0.4))
 	# The card counts as settled once the coins have reached the counter
 	count.tween_interval(0.75)
@@ -7007,10 +7069,10 @@ func _result_coins(delay: float, duration: float) -> void:
 		gold_tween.kill()
 	gold_tween = create_tween()
 	gold_tween.tween_interval(delay)
-	gold_tween.tween_method(func(v: float) -> void: gold_label.text = str(int(round(v))), from, to, duration)
+	gold_tween.tween_method(func(v: float) -> void: gold_label.text = Num.fmt(int(round(v))), from, to, duration)
 	gold_tween.tween_callback(func() -> void:
 		shown_gold = to
-		gold_label.text = str(int(round(to)))
+		gold_label.text = Num.fmt(int(round(to)))
 		_pop(gold_coin, 1.3)
 		if shown_dia != dia.count:
 			_count_dia()
@@ -7029,7 +7091,7 @@ func _finish_result() -> void:
 		result_tween = null
 	result_panel.scale = Vector2.ONE
 	result_root.modulate.a = 1.0
-	result_score.text = str(score)
+	result_score.text = Num.fmt(score)
 	if result_ribbon.visible and result_ribbon.scale != Vector2.ONE:
 		if result_ribbon.scale == Vector2.ZERO:
 			_play("perfect", 1.1)
@@ -7039,7 +7101,7 @@ func _finish_result() -> void:
 		(l as Control).scale = Vector2.ONE
 	result_total.modulate.a = 1.0
 	result_total.scale = Vector2.ONE
-	result_total_label.text = "+%d" % result_earned
+	result_total_label.text = Num.plus(result_earned)
 	_result_coins(0.05, 0.2)
 	result_ready_at = _now() + RESULT_CLOSE_GUARD
 	_show_x2()
@@ -7085,14 +7147,14 @@ func _use_x2() -> void:
 		if is_instance_valid(result_score_row):
 			var gl := result_score_row.get_child(result_score_row.get_child_count() - 1) as Label
 			if gl:
-				gl.text = "+%d" % (result_score_gold * 2)
+				gl.text = Num.plus(result_score_gold * 2)
 				_pop(result_score_row, 1.15)
 		var from_total := result_earned
 		result_earned += extra
 		var tw := create_tween()
-		tw.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), float(from_total), float(result_earned), 0.4)
+		tw.tween_method(func(v: float) -> void: result_total_label.text = Num.plus(int(round(v))), float(from_total), float(result_earned), 0.4)
 		tw.tween_callback(func() -> void:
-			result_total_label.text = "+%d" % result_earned
+			result_total_label.text = Num.plus(result_earned)
 			_pop(result_total, 1.2)
 			_fly_coins(extra, 0.4)
 			get_tree().create_timer(0.3).timeout.connect(func() -> void: _count_gold(0.5)))
@@ -7140,12 +7202,12 @@ func _fill_result_lines(lines: Array) -> void:
 			row.add_child(dic)
 			var dl := _label(font, DIA_TEXT, false)
 			dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			dl.text = "+%d" % int(l["dia"])
+			dl.text = Num.plus(int(l["dia"]))
 			row.add_child(dl)
 		else:
 			var gold_l := _label(font, GOLD_TEXT, false)
 			gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			gold_l.text = "" if l.get("no_gold", false) else "+%d" % int(l["gold"])
+			gold_l.text = "" if l.get("no_gold", false) else Num.plus(int(l["gold"]))
 			row.add_child(gold_l)
 		if result_lines.get_child_count() == 0:
 			result_score_row = row
@@ -7273,10 +7335,10 @@ func _reset() -> void:
 	if gold_tween:
 		gold_tween.kill()
 	shown_gold = gold
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	gold_label.modulate = Color.WHITE
 	shown_dia = dia.count
-	dia_label.text = str(dia.count)
+	dia_label.text = Num.fmt(dia.count)
 	revived = false
 	cont_active = false
 	cont_root.visible = false

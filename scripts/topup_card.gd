@@ -7,6 +7,7 @@ extends Control
 
 signal closed
 
+const Num := preload("res://scripts/num.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Art := preload("res://scripts/art.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
@@ -15,12 +16,12 @@ const INK := Color("#2b2235")
 ## NUM = the slot's free part right of the baked coin, PAY_NUM = the free right part of TOP UP
 ## UI kit layout (pack 44, 2026-12-15): kit panel with the NOT ENOUGH GOLD plate, the missing gold
 ## on a kit card, TOP UP (teal) with the diamond price, or SHOP (green); every word in the game font.
-const PANEL := Vector2(820, 740)
-const SLOT := Rect2(90, 140, 640, 200)
-const NUM := Rect2(90, 140, 640, 200)
-const BTN := Rect2(110, 380, 600, 190)
+const PANEL := Vector2(900, 740)
+const SLOT := Rect2(130, 140, 640, 200)
+const NUM := Rect2(130, 140, 640, 200)
+const BTN := Rect2(150, 380, 600, 190)
 const PAY_NUM := Rect2(0, 0, 600, 176)
-const CLOSE := Rect2(706, -64, 140, 140)
+const CLOSE := Rect2(786, -64, 140, 140)
 const NUM_FONT := 110
 
 var main: Node
@@ -52,7 +53,9 @@ func build() -> void:
 	main._anchor(card, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-w / 2.0, -h / 2.0 + 26.0, w / 2.0, h / 2.0 + 26.0))
 	card.pivot_offset = PANEL / 2.0
 	add_child(card)
-	main.kit_title(card, "NOT ENOUGH GOLD", w)
+	# The long title gets a wider plate (and the panel 80 px more room) so its words are not
+	# shrunk far below the other windows' titles (user, 2026-12-16)
+	main.kit_title(card, "NOT ENOUGH GOLD", w, 720.0)
 	# The missing gold: the coin + the number, centred on a cream card
 	var slot: Control = main.kit_card()
 	slot.position = SLOT.position
@@ -110,9 +113,9 @@ func open(missing: int, on_paid: Callable, over: Control = null) -> void:
 	_missing = missing
 	_cost = Shop.topup_cost(missing)
 	_on_paid = on_paid
-	missing_l.text = "+" + ShopScreen._num(missing)
+	missing_l.text = Num.plus(missing)
 	_fit_number()
-	pay_l.text = str(_cost)
+	pay_l.text = Num.fmt(_cost)
 	var can: bool = main.dia.can_spend(_cost)
 	btn_pay.visible = can
 	btn_shop.visible = not can
