@@ -42,3 +42,9 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
 - `fonts/`: Lilita One by Juan Montoreano (SIL Open Font License 1.1, see `LilitaOne-OFL.txt`), the game's UI font
 
 To replace a picture, drop a new PNG with the same name; Godot re-imports it automatically.
+
+Size (2026-12-16): pictures no code draws live in `art_unused/` (not imported, not in the app; see its README).
+All pictures are stored lossless (WebP lossless at the strongest setting: `rendering/textures/webp_compression`
+in `project.godot`, method 6, factor 100), so the game shows exactly the same pixels. After pulling this change,
+delete the `.godot/imported/` folder once (or reimport all art) so the existing cache is rebuilt with the new
+setting; Godot does not reimport on its own when only that project setting changes.
