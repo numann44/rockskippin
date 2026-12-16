@@ -12,6 +12,7 @@ const Num := preload("res://scripts/num.gd")
 const Themes := preload("res://scripts/themes.gd")
 const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
+const IntroScript := preload("res://scripts/intro.gd")
 const StoneScript := preload("res://scripts/stone.gd")
 const CueScript := preload("res://scripts/cue.gd")
 const WindScript := preload("res://scripts/wind.gd")
@@ -784,6 +785,22 @@ func _ready() -> void:
 		howto_root.visible = true
 	_prefetch_neighbors()
 	_start_services()
+	_maybe_intro(args)
+
+
+## The boot splash comes alive for a moment on every cold launch (tap skips it).
+## Tests, screenshots and autoplay (anything run with --script, --screen=, --autoplay, --demo)
+## start straight in, unless --intro asks for it.
+func _maybe_intro(args: PackedStringArray) -> void:
+	var forced := "--intro" in args
+	var engine_args := OS.get_cmdline_args()
+	var scripted := "--script" in engine_args or "-s" in engine_args
+	if not forced and ("--no-intro" in args or scripted or autoplay or demo or _has_arg("--screen=")):
+		return
+	if not IntroScript.available():
+		return
+	var target: Control = menu_logo if screen == "menu" else (logo if screen == "title" else null)
+	add_child(IntroScript.new().setup(target))
 
 
 # ================================================================= setup
