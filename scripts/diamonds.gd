@@ -83,8 +83,9 @@ static func for_rank(r: int) -> int:
 
 # ------------------------------------------------------------------ daily login
 
+## Once a day; a claim dated after today (the phone's date was moved) waits until that day has passed
 func can_claim_login(today: String) -> bool:
-	return login_date != today
+	return login_date < today
 
 
 ## Today's login reward without taking it: {"gold": n} or {"dia": n}, with "day" (1..7)
@@ -113,7 +114,7 @@ func can_x2(today: String, run_gold: int) -> bool:
 
 
 func use_x2(today: String) -> void:
-	if x2_date != today:
+	if x2_date < today:
 		x2_date = today
 		x2_used = 0
 	x2_used += 1

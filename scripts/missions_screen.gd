@@ -195,8 +195,7 @@ func _process(delta: float) -> void:
 ## "NEW GOALS IN 9h 41m": time left until local midnight
 func _update_clock() -> void:
 	_clock = 20.0
-	var t := Time.get_time_dict_from_system()
-	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	var left := int(ceil(main._seconds_to_next_day()))
 	_refresh_l.text = "NEW GOALS IN %dh %02dm" % [left / 3600, (left % 3600) / 60]
 
 

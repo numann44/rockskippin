@@ -171,7 +171,8 @@ static func today() -> String:
 ## Makes sure the missions belong to `date`; on a new day it builds 3 new ones. Returns true when
 ## it refreshed. ctx: {"throwables": [owned ids], "maps": [owned ids], "met": {"fly": bool, "rush": bool}}
 func ensure_day(date: String, ctx: Dictionary) -> bool:
-	if day == date and list.size() == SLOTS.size():
+	# Same day, or a day dated after `date` (the phone's date was moved back): keep the list
+	if day >= date and list.size() == SLOTS.size():
 		_drop_locked(ctx)
 		return false
 	if salt == 0:
@@ -685,7 +686,7 @@ func all_done() -> bool:
 ## The missions screen opens by itself on the first visit to the menu each day, until the player
 ## closes it once that day.
 func should_auto_open(date: String) -> bool:
-	return auto_opened != date
+	return auto_opened < date
 
 
 func mark_auto_opened(date: String) -> void:

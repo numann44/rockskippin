@@ -26,6 +26,8 @@ const ObstacleScript := preload("res://scripts/obstacle.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const SkillScript := preload("res://scripts/skill.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
+const DayGuardScript := preload("res://scripts/day_guard.gd")
+const NetTimeScript := preload("res://scripts/net_time.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const BiomeFxScript := preload("res://scripts/biome_fx.gd")
 const Biomes := preload("res://scripts/biomes.gd")
@@ -421,6 +423,11 @@ var album_mark: Control
 var album_mark_style := "dot"
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
 var day_override := ""
+## The clock behind every daily reset: moving the phone's date never hands a day out twice
+var day_guard = DayGuardScript.new()
+## The real time from the internet for the guard (null in tests and demos); while its first answer
+## is on the way, no new day begins (the game itself does not wait)
+var net_time: Node
 ## Diamonds, the daily login and the x2 uses (scripts/diamonds.gd); counter next to the gold
 var dia = Diamonds.new()
 ## Store rating + feedback (scripts/rate.gd) and the RATE US card the menu's RATE button opens
@@ -744,6 +751,7 @@ func _ready() -> void:
 	throwable_index = posmod(throwable_index, things.size())
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
+	_start_net_time()
 	_load_save()
 	# TAP TO START is only for a brand-new player: every later launch opens on the menu
 	if screen == "title" and first_game_done and not _has_arg("--screen="):
@@ -3083,9 +3091,45 @@ func _build_missions() -> void:
 		_show_screen("menu"))
 
 
-## Today's date for the missions (local time; tests can set it with --day=)
+## Today for everything daily (login gift, free diamond ads, missions, ad caps): the local date of
+## the day guard's own clock, which moving the phone's date back and forth cannot replay
+## (scripts/day_guard.gd). Tests can set it with --day=.
 func _today() -> String:
-	return day_override if day_override != "" else MissionsScript.today()
+	if day_override != "":
+		return day_override
+	if net_time != null and net_time.pending and day_guard.day != "":
+		return day_guard.day
+	return day_guard.update_now(_net_wall())
+
+
+func _net_wall() -> float:
+	if net_time == null:
+		return -1.0
+	return net_time.now_estimate(DayGuardScript.system_boot_s(), Time.get_ticks_msec() / 1000.0)
+
+
+## Starts the internet time check at launch (not in tests, demos or a headless run)
+func _start_net_time() -> void:
+	if demo or autoplay or day_override != "" or "--no-net-time" in OS.get_cmdline_user_args() \
+			or DisplayServer.get_name() == "headless":
+		return
+	net_time = NetTimeScript.new()
+	add_child(net_time)
+	# The answer (or no answer) decides the day: refresh what waited for it
+	net_time.done.connect(func(_ok: bool) -> void:
+		_refresh_missions_day()
+		if screen == "menu":
+			_maybe_auto_open_missions())
+	net_time.check()
+
+
+## Seconds until the next daily reset (phone clock), for the countdown labels
+func _seconds_to_next_day() -> float:
+	if day_override != "":
+		var t := Time.get_time_dict_from_system()
+		return 86400.0 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	day_guard.update_now()
+	return day_guard.seconds_to_next_day_now()
 
 
 ## What the missions may ask for: owned throwables and maps, mechanics the player has done once
@@ -4371,6 +4415,7 @@ func _load_save() -> void:
 	album.load_from(cf)
 	progress.load_from(cf)
 	missions.load_from(cf)
+	day_guard.load_from(cf)
 	dia.load_from(cf)
 	shop.load_from(cf)
 	ad_rules.load_from(cf)
@@ -4471,6 +4516,7 @@ func _save() -> void:
 		album.save_to(cf)
 		progress.save_to(cf)
 		missions.save_to(cf)
+		day_guard.save_to(cf)
 		dia.save_to(cf)
 		shop.save_to(cf)
 		ad_rules.save_to(cf)
@@ -4641,6 +4687,8 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_RESUMED:
 			# Back in the same process: the run goes on and pays at its game over as usual
 			_clear_run_bank()
+			if net_time != null:
+				net_time.check_if_old()
 			Ads.on_resume()
 			Store.on_resume()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
