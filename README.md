@@ -195,6 +195,12 @@ godot --headless --path . -s tests/record_ease_sim.gd -- --runs=3000 --sd=22 --t
 - `audio/stones/<id>_{launch,normal,perfect,perfect_chain}.wav`: each throwable's own throw, EARLY/LATE skip
   and PERFECT sounds (`perfect_chain` from the 3rd PERFECT in a row). They come first; the older synthesized
   `audio/throwables/` sounds are only used where a file is missing (the sink sounds).
+- `audio/ui/`: menu and reward sounds (button tap, window open/close, error, swap, gold, diamond, purchase,
+  gift, mission, level up, new record, new card), played with `_play("<key>")`; the keys are in `SFX` in
+  `scripts/main.gd`. These and the Seashell, Ninja Star and Shield sounds were made with Google Flow Music,
+  with the game's own sounds as references, then cut and level matched.
+- `tests/sfx_check.gd`: checks that every throwable has its 5 sounds and that the levels, lengths and reward
+  sounds are right
 - `tests/capture_music.gd`: records a run with sound (PERFECT streak, a slip, sinking) to hear the music
 - `art/`: all images, see `art/README.md`
 

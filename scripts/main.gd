@@ -66,8 +66,24 @@ const SFX := {
 	"near": preload("res://audio/near.wav"),
 	"perfect": preload("res://audio/perfect.wav"),
 	"sink": preload("res://audio/sink.wav"),
-	"click": preload("res://audio/click.wav"),
+	# Menus and rewards (audio/ui)
+	"click": preload("res://audio/ui/button_tap.wav"),
+	"open": preload("res://audio/ui/window_open.wav"),
+	"close": preload("res://audio/ui/window_close.wav"),
+	"error": preload("res://audio/ui/error.wav"),
+	"swap": preload("res://audio/ui/swap.wav"),
+	"gold": preload("res://audio/ui/gold_collect.wav"),
+	"diamond": preload("res://audio/ui/diamond_collect.wav"),
+	"purchase": preload("res://audio/ui/purchase.wav"),
+	"gift": preload("res://audio/ui/gift.wav"),
+	"mission": preload("res://audio/ui/mission_done.wav"),
+	"level_up": preload("res://audio/ui/level_up.wav"),
+	"record": preload("res://audio/ui/new_record.wav"),
+	"new_card": preload("res://audio/ui/new_card.wav"),
 }
+
+## Screens that open over the menu as windows, with a soft swish in and out
+const WINDOW_SCREENS := ["shop", "missions", "mastery", "album", "maps"]
 
 enum State { READY, FLYING, SINKING, RESULT }
 ## NEAR is a tap in the wider window: shown as EARLY (before touchdown) or LATE (after it)
@@ -1393,7 +1409,7 @@ func _count_dia() -> void:
 	shown_dia = dia.count
 	dia_label.text = Num.fmt(dia.count)
 	_pop(dia_icon, 1.3)
-	_play("perfect", 1.8, -8.0)
+	_play("diamond", 1.0, -7.0)
 
 
 ## The padlock on a locked throwable (art pack 12: ui_lock), placeholder drawn until the art arrives.
@@ -1954,10 +1970,10 @@ func _claim_login() -> void:
 	if r.has("gold"):
 		gold += int(r["gold"])
 		_fly_coins(int(r["gold"]), 0.5, from)
-		get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+		get_tree().create_timer(0.35).timeout.connect(_gold_arrives)
 	else:
 		_fly_diamonds(int(r["dia"]), from)
-	_play("perfect", 1.5, -4.0)
+	_play("gift", 1.0, -4.0)
 	_save()
 	_fill_login()
 	login_collect.visible = false
@@ -3271,18 +3287,18 @@ func _try_swap_mission(i: int, button: Control) -> void:
 		return
 	var price: int = missions.swap_price()
 	if gold < price:
-		_play("click", 0.7, -4.0)
+		_play("error", 1.0, -4.0)
 		missions_root.shake(button)
 		return
 	if not missions.swap(i, _mission_ctx()):
-		_play("click", 0.7, -4.0)
+		_play("error", 1.0, -4.0)
 		missions_root.shake(button)
 		return
 	gold -= price
 	shown_gold = gold
 	gold_label.text = Num.fmt(gold)
 	_save()
-	_play("click", 1.3, -3.0)
+	_play("swap", 1.0, -3.0)
 	missions_root.refresh()
 	missions_root.pop(i)
 
@@ -3302,10 +3318,10 @@ func _mission_tick() -> void:
 			get_tree().create_timer(0.7).timeout.connect(func() -> void:
 				if state == State.FLYING:
 					_event("GOAL!", GOLD, PRIO_BEST)
-					_play("perfect", 2.0, -4.0))
+					_play("mission", 1.0, -5.0))
 		else:
 			_event("GOAL!", GOLD, PRIO_BEST)
-			_play("perfect", 2.0, -4.0)
+			_play("mission", 1.0, -5.0)
 
 
 ## The game over line of the missions: ONE line saying how many finished in this run ("GOAL",
@@ -3332,7 +3348,7 @@ func _collect_mission(i: int, button: Control) -> void:
 		dia.add(dn2)
 		_fly_diamonds(dn2, button.get_global_rect().get_center())
 		_save()
-		_play("perfect", 1.5, -4.0)
+		_play("mission", 1.0, -4.0)
 		missions_root.refresh()
 		_refresh_menu_marks()
 		return
@@ -3353,9 +3369,9 @@ func _collect_mission(i: int, button: Control) -> void:
 		dia.add(dn)
 		_fly_diamonds(dn, button.get_global_rect().get_center())
 	_save()
-	_play("perfect", 1.5, -4.0)
+	_play("level_up" if rank_up > 0 else "mission", 1.0, -4.0)
 	_fly_coins(g, 0.5, button.get_global_rect().get_center())
-	get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	get_tree().create_timer(0.35).timeout.connect(_gold_arrives)
 	missions_root.refresh()
 	_refresh_menu_marks()
 
@@ -3374,12 +3390,18 @@ func _collect_album_tier(map_id: String, tier: String, button: Control) -> void:
 		dia.add(dn)
 		_fly_diamonds(dn, at)
 	_save()
-	_play("perfect", 1.5, -4.0)
+	_play("mission", 1.0, -4.0)
 	if g > 0:
 		_fly_coins(g, 0.5, at)
-		get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+		get_tree().create_timer(0.35).timeout.connect(_gold_arrives)
 	album_root.refill_keep_scroll()
 	_refresh_menu_marks()
+
+
+## Collected coins reach the counter: a clink, and the number counts up
+func _gold_arrives() -> void:
+	_play("gold", 1.0, -8.0)
+	_count_gold(0.6)
 
 
 func _open_album() -> void:
@@ -3422,7 +3444,7 @@ func _album_new_word(o: Node2D) -> void:
 	tw.tween_property(l, "position:y", l.position.y - 40, 0.45)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.45)
 	tw.tween_callback(l.queue_free)
-	_play("perfect", 1.6, -8.0)
+	_play("new_card", 1.0, -8.0)
 
 
 ## UNLOCK button: the word, a coin and the price. Returns [button, price label].
@@ -3911,7 +3933,7 @@ func _try_buy_map() -> void:
 	var price := int(theme_cfg["price"])
 	if gold < price:
 		_press(map_buy)
-		_play("click")
+		_play("error", 1.0, -4.0)
 		topup_root.open(price - gold, _try_buy_map)
 		return
 	_press(map_buy)
@@ -3923,8 +3945,7 @@ func _try_buy_map() -> void:
 	map_selected = theme_index
 	_save()
 	_count_gold(0.5)
-	_play("perfect", 1.2)
-	_play("perfect", 0.9, -6.0)
+	_play("purchase", 1.0, -3.0)
 	Input.vibrate_handheld(80)
 	var card := map_cards[theme_index]
 	var pic: Control = card.get_meta("pic")
@@ -4007,6 +4028,11 @@ func _build_howto() -> void:
 func _show_screen(which: String) -> void:
 	var was := screen
 	screen = which
+	if which != was:
+		if which in WINDOW_SCREENS:
+			_play("open", 1.0, -6.0)
+		elif which == "menu" and was in WINDOW_SCREENS:
+			_play("close", 1.0, -6.0)
 	if which == "play":
 		login_snoozed = false
 	if (was == "play") != (which == "play") or (was == "maps") != (which == "maps"):
@@ -4193,14 +4219,14 @@ func _try_buy() -> void:
 		# Diamond-only throwable: never bought with gold; too few diamonds opens the SHOP
 		_press(btn_buy)
 		if not dia.spend(int(thr["dia"])):
-			_play("click")
+			_play("error", 1.0, -4.0)
 			_open_shop()
 			return
 		_count_dia()
 	elif gold < price:
 		# Not enough gold: offer to cover what is missing with diamonds
 		_press(btn_buy)
-		_play("click")
+		_play("error", 1.0, -4.0)
 		topup_root.open(price - gold, _try_buy, stone_card)
 		return
 	else:
@@ -4209,7 +4235,7 @@ func _try_buy() -> void:
 	owned[String(thr["id"])] = true
 	_save()
 	_count_gold(0.5)
-	_play("perfect", 1.2)
+	_play("purchase", 1.0, -3.0)
 	_play_thr("perfect", 1.0, -3.0)
 	Input.vibrate_handheld(60)
 	# The padlock pops off and the throwable gives a little bounce
@@ -7025,7 +7051,7 @@ func _show_result() -> void:
 	if new_best and score > 0:
 		result_ribbon.scale = Vector2.ZERO
 		count.tween_callback(func():
-			_play("perfect", 1.1)
+			_play("record", 1.0, -3.0)
 			result_ribbon.scale = Vector2(1.4, 1.4))
 		count.tween_property(result_ribbon, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	# Then the gold lines pop in one by one, the total counts up and coins fly to the counter
@@ -7033,7 +7059,10 @@ func _show_result() -> void:
 		count.tween_callback(func() -> void:
 			l.modulate.a = 1.0
 			l.scale = Vector2(1.15, 1.15)
-			_play("click", 1.4, -6.0))
+			if l.get_meta("level_up", false):
+				_play("level_up", 1.0, -5.0)
+			else:
+				_play("click", 1.4, -6.0))
 		count.tween_property(l, "scale", Vector2.ONE, 0.09)
 	count.tween_callback(func() -> void:
 		result_total.modulate.a = 1.0
@@ -7074,7 +7103,7 @@ func _result_coins(delay: float, duration: float) -> void:
 		_pop(gold_coin, 1.3)
 		if shown_dia != dia.count:
 			_count_dia()
-		_play("perfect", 1.5, -8.0))
+		_play("gold", 1.0, -8.0))
 
 
 ## Ends the game over count-up: every line, the score and the total land at once, the coins
@@ -7092,7 +7121,7 @@ func _finish_result() -> void:
 	result_score.text = Num.fmt(score)
 	if result_ribbon.visible and result_ribbon.scale != Vector2.ONE:
 		if result_ribbon.scale == Vector2.ZERO:
-			_play("perfect", 1.1)
+			_play("record", 1.0, -3.0)
 		result_ribbon.scale = Vector2.ONE
 	for l in result_lines.get_children():
 		(l as Control).modulate.a = 1.0
@@ -7209,6 +7238,8 @@ func _fill_result_lines(lines: Array) -> void:
 			row.add_child(gold_l)
 		if result_lines.get_child_count() == 0:
 			result_score_row = row
+		# A mastery level reached has its own jingle when its line pops in
+		row.set_meta("level_up", String(l["label"]).begins_with("MASTER"))
 		row.modulate.a = 0.0
 		result_lines.add_child(row)
 	result_total_label.text = "+0"
