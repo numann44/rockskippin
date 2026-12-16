@@ -17,6 +17,7 @@ extends Control
 
 signal closed
 
+const Num := preload("res://scripts/num.gd")
 const Missions := preload("res://scripts/missions.gd")
 const Art := preload("res://scripts/art.gd")
 const Themes := preload("res://scripts/themes.gd")
@@ -32,6 +33,11 @@ const CARD_W := 960.0
 const CARD_H := 290.0
 const CARD_Y0 := 470.0
 const CARD_GAP := 34.0
+## The most extra room each gap of the page takes on tall phones: under the rank block, between
+## the cards, before the clock line (the rest of the spare height centres the page)
+const GAP_HEAD := 150.0
+const GAP_CARDS := 80.0
+const GAP_TAIL := 110.0
 ## Rank badge size on screen (the art's disc is about 60% of its canvas; the rest is decoration)
 const BADGE := 230.0
 
@@ -56,6 +62,9 @@ var _back: Control
 ## A touch went down while this screen was up (see _input)
 var _armed := false
 var _clock := 0.0
+## How far the lines under the cards moved down on this phone (_fit_top)
+var _tail_dy := 0.0
+var _end_gap := 0.0
 
 
 func build() -> void:
@@ -143,11 +152,31 @@ func open() -> void:
 	_armed = false
 
 
-## The DAILY title starts under the counter row (the counters sit in wider pills with the UI kit):
-## on short phones the whole page moves down as far as the room under the last card allows
+## The DAILY page in the room under the counter row (main.fit_box): on short phones it moves down
+## and, with the DIAMOND card, is drawn a little smaller; on taller phones the spare height opens
+## the gaps (under the rank, between the cards, before the clock) and the rest centres the page,
+## so there is no empty half under the cards (user, 2026-12-16)
 func _fit_top() -> void:
+	var has_long: bool = not main.missions.long.is_empty()
 	# The clock line ends 1580 in, or under the DIAMOND card (1827) while there is one
-	main.fit_under_counters(_box, 50.0, 1580.0 if main.missions.long.is_empty() else 1830.0)
+	var gaps := [GAP_HEAD, GAP_CARDS, GAP_CARDS]
+	if has_long:
+		gaps.append(GAP_CARDS)
+	gaps.append(GAP_TAIL)
+	var got: Array = main.fit_box(_box, 50.0, 1830.0 if has_long else 1580.0, gaps)
+	var dy := float(got[0])
+	for i in _cards.size():
+		if i > 0:
+			dy += float(got[i])
+		(_cards[i] as Control).position.y = CARD_Y0 + i * (CARD_H + CARD_GAP) + dy
+	if has_long:
+		dy += float(got[3])
+	_long_card.position.y = CARD_Y0 + Missions.SLOTS.size() * (CARD_H + CARD_GAP) + dy
+	_end_gap = float(got[got.size() - 1])
+	_tail_dy = dy + _end_gap
+	_bonus.offset_top = 1450.0 + _tail_dy
+	_bonus.offset_bottom = 1520.0 + _tail_dy
+	_bonus_collect.position.y = 1430.0 + _tail_dy
 
 
 func refresh() -> void:
@@ -172,11 +201,11 @@ func refresh() -> void:
 	_fill_long()
 	_fit_top()
 	# The clock line goes under the DIAMOND card while there is one
-	var clock_y := 1525.0 if ms.long.is_empty() else _long_card.position.y + CARD_H + 40.0
+	var clock_y := 1525.0 + _tail_dy if ms.long.is_empty() else _long_card.position.y + CARD_H + 40.0 + _end_gap
 	_refresh_l.offset_top = clock_y
 	_refresh_l.offset_bottom = clock_y + 55.0
 	_bonus.visible = Missions.ALL_DONE_BONUS > 0
-	_bonus.text = "ALL 3 DONE  +%d" % Missions.ALL_DONE_BONUS
+	_bonus.text = "ALL 3 DONE  " + Num.plus(Missions.ALL_DONE_BONUS)
 	_bonus.add_theme_color_override("font_color", GOLD if ms.all_done() else Color.WHITE)
 	_bonus_collect.visible = ms.can_collect_bonus()
 	# With its button showing, the line moves left so the two sit side by side
@@ -274,7 +303,7 @@ func _fill_card(i: int) -> void:
 	holder.add_child(coin)
 	var g: Label = main._label(48, GOLD_TEXT, false)
 	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	g.text = "+%d" % Missions.gold_of(m)
+	g.text = Num.plus(Missions.gold_of(m))
 	g.position = Vector2(834, 28)
 	g.size = Vector2(92, 76)
 	holder.add_child(g)
@@ -325,7 +354,7 @@ func _fill_card(i: int) -> void:
 	sl.size = Vector2(sw.size.x, 50)
 	sw.add_child(sl)
 	var pl: Label = main._label(30, GOLD if price > 0 else Color.WHITE)
-	pl.text = "FREE" if price == 0 else str(price)
+	pl.text = "FREE" if price == 0 else Num.fmt(price)
 	pl.position = Vector2(0, 48)
 	pl.size = Vector2(sw.size.x, 44)
 	if price > 0:
@@ -404,7 +433,7 @@ func _fill_long() -> void:
 	_long_card.add_child(d)
 	var g: Label = main._label(48, Color("#3a8fb7"), false)
 	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	g.text = "+%d" % Missions.LONG_DIAMONDS
+	g.text = Num.plus(Missions.LONG_DIAMONDS)
 	g.position = Vector2(834, 28)
 	g.size = Vector2(92, 76)
 	_long_card.add_child(g)

@@ -11,6 +11,7 @@ extends Control
 
 signal closed
 
+const Num := preload("res://scripts/num.gd")
 const Album := preload("res://scripts/album.gd")
 const Art := preload("res://scripts/art.gd")
 const Themes := preload("res://scripts/themes.gd")
@@ -128,7 +129,7 @@ func build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	main._anchor(_scroll, Vector4(0, 0, 1, 1), Vector4(30, 355 + pad, -30, -20))
+	main._anchor(_scroll, Vector4(0, 0, 1, 1), Vector4(30, 355 + pad, -30, -20.0 - main.bottom_pad()))
 	_box.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 14)
@@ -199,6 +200,12 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 	var tag_r := Rect2(410, 92, 336, 80) if whole else Rect2(445, 5, 285, 95)
 	var btn_r := Rect2(758, 42, 224, 100) if whole else Rect2(758, 0, 224, 100)
 	var tick_r := Rect2(822, 46, 92, 92) if whole else Rect2(826, 6, 88, 88)
+	# Nothing to take and nothing taken yet (no COLLECT, no tick): the tag moves to the right end
+	# and the bar grows into the room, so the row has no empty right half (user, 2026-12-16)
+	var side := ready or paid
+	if not side:
+		tag_r.position.x = (975.0 if whole else 982.0) - tag_r.size.x
+		bar.size.x = tag_r.position.x - 24.0 - bar.position.x
 	if whole:
 		var plate := Art.tex("album_complete_plate")
 		if plate:
@@ -209,7 +216,7 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 		var head: Label = main._label(52, Color.WHITE)
 		head.text = "COMPLETE ALBUM"
 		head.position = Vector2(200, 34)
-		head.size = Vector2(560, 70)
+		head.size = Vector2((560.0 if side else 775.0), 70)
 		row.add_child(head)
 	var back_tex := Art.tex("album_tier_bar_back")
 	if back_tex == null:
@@ -290,12 +297,7 @@ func _num(text: String, fs: int, at: Vector2) -> Label:
 
 
 static func _thousands(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return s + out
+	return Num.fmt(n)
 
 
 func _collect_at(pos: Vector2) -> bool:
@@ -680,7 +682,7 @@ func _add_info(card: Control, e: Dictionary) -> void:
 			card.add_child(dot)
 		y += 56.0
 	var seen: Label = main._label(38, Color(PANEL_TEXT, 0.8), false)
-	seen.text = "SEEN %d" % int(main.album.seen.get(String(e["id"]), 0))
+	seen.text = "SEEN " + Num.fmt(int(main.album.seen.get(String(e["id"]), 0)))
 	seen.position = Vector2(20, 922)
 	seen.size = Vector2(CARD.x - 40, 46)
 	card.add_child(seen)
@@ -701,7 +703,14 @@ func _open_big(e: Dictionary) -> void:
 	_big.add_child(holder)
 	var card := make_card(e, true)
 	holder.add_child(card)
-	var k := minf(1.35, (get_viewport_rect().size.x - 60.0) / CARD.x)
+	# The card fills the room between the counter row and the bottom (centred there), as wide as the
+	# screen allows: on short phones it no longer runs up into the counters
+	var vp := get_viewport_rect().size
+	var top: float = 56.0 + main.top_pad() + 90.0 + 30.0
+	var bottom: float = vp.y - main.bottom_pad() - 40.0
+	var k := minf(minf(1.35, (vp.x - 60.0) / CARD.x), (bottom - top) / CARD.y)
+	holder.offset_top = (top + bottom) / 2.0 - vp.y / 2.0 - CARD.y / 2.0
+	holder.offset_bottom = holder.offset_top + CARD.y
 	holder.pivot_offset = CARD / 2.0
 	holder.scale = Vector2(0.05, k * 0.9)
 	_big.visible = true
