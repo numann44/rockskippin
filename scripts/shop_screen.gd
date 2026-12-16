@@ -384,8 +384,7 @@ func _process(delta: float) -> void:
 ## Out of free diamonds: the button's place shows the time until tomorrow's ("5h 12m")
 func _update_clock() -> void:
 	_clock = 20.0
-	var t := Time.get_time_dict_from_system()
-	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	var left := int(ceil(main._seconds_to_next_day()))
 	_free_clock.text = "%dh %02dm" % [left / 3600, (left % 3600) / 60]
 
 

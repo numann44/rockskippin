@@ -66,12 +66,13 @@ func grant(product_id: String, token: String, dia) -> bool:
 	return true
 
 
+## A count dated after today (the phone's date was moved) stays in force until that day has passed
 func ads_left(today: String) -> int:
-	return AD_PER_DAY - (ad_used if ad_date == today else 0)
+	return maxi(0, AD_PER_DAY - (ad_used if ad_date >= today else 0))
 
 
 func use_ad(today: String) -> void:
-	if ad_date != today:
+	if ad_date < today:
 		ad_date = today
 		ad_used = 0
 	ad_used += 1

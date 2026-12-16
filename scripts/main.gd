@@ -26,6 +26,7 @@ const ObstacleScript := preload("res://scripts/obstacle.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const SkillScript := preload("res://scripts/skill.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
+const DayGuardScript := preload("res://scripts/day_guard.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const BiomeFxScript := preload("res://scripts/biome_fx.gd")
 const Biomes := preload("res://scripts/biomes.gd")
@@ -421,6 +422,8 @@ var album_mark: Control
 var album_mark_style := "dot"
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
 var day_override := ""
+## The clock behind every daily reset: moving the phone's date never hands a day out twice
+var day_guard = DayGuardScript.new()
 ## Diamonds, the daily login and the x2 uses (scripts/diamonds.gd); counter next to the gold
 var dia = Diamonds.new()
 ## Store rating + feedback (scripts/rate.gd) and the RATE US card the menu's RATE button opens
@@ -3083,9 +3086,20 @@ func _build_missions() -> void:
 		_show_screen("menu"))
 
 
-## Today's date for the missions (local time; tests can set it with --day=)
+## Today for everything daily (login gift, free diamond ads, missions, ad caps): the local date of
+## the day guard's own clock, which moving the phone's date back and forth cannot replay
+## (scripts/day_guard.gd). Tests can set it with --day=.
 func _today() -> String:
-	return day_override if day_override != "" else MissionsScript.today()
+	return day_override if day_override != "" else day_guard.update_now()
+
+
+## Seconds until the next daily reset (phone clock), for the countdown labels
+func _seconds_to_next_day() -> float:
+	if day_override != "":
+		var t := Time.get_time_dict_from_system()
+		return 86400.0 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	day_guard.update_now()
+	return day_guard.seconds_to_next_day_now()
 
 
 ## What the missions may ask for: owned throwables and maps, mechanics the player has done once
@@ -4371,6 +4385,7 @@ func _load_save() -> void:
 	album.load_from(cf)
 	progress.load_from(cf)
 	missions.load_from(cf)
+	day_guard.load_from(cf)
 	dia.load_from(cf)
 	shop.load_from(cf)
 	ad_rules.load_from(cf)
@@ -4471,6 +4486,7 @@ func _save() -> void:
 		album.save_to(cf)
 		progress.save_to(cf)
 		missions.save_to(cf)
+		day_guard.save_to(cf)
 		dia.save_to(cf)
 		shop.save_to(cf)
 		ad_rules.save_to(cf)
