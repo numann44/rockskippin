@@ -4696,6 +4696,8 @@ func _notification(what: int) -> void:
 	# Quitting: let the profile go so nothing leaks at exit
 	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
+		# The store's static callbacks point at this node: drop them before it goes
+		Store.detach()
 		Art.prefetch([], "world")
 		Art.prefetch([], "album")
 

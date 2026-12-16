@@ -70,6 +70,12 @@ func refresh() -> void:
 		_billing.startConnection()
 
 
+## The game scene is going: forget answers owed to it (their callbacks point at its nodes)
+func detach() -> void:
+	_waiting.clear()
+	_restore_waiting.clear()
+
+
 func has_product(id: String) -> bool:
 	return _connected and _prices.has(id)
 

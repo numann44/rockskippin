@@ -46,6 +46,15 @@ static func start(tree: SceneTree, grant: Callable) -> void:
 		print("[store] STUB (no billing plugin in this build)")
 
 
+## Drops the callbacks into the game scene (called when it is freed). Static vars outlive
+## every node, and a static Callable bound to a freed node crashes the engine at exit.
+static func detach() -> void:
+	_grant = Callable()
+	changed = Callable()
+	if _backend:
+		_backend.detach()
+
+
 ## Back from the background: pick up purchases finished meanwhile (pending payments)
 static func on_resume() -> void:
 	if _backend:
