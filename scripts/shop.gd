@@ -2,7 +2,7 @@ extends RefCounted
 ## The shop's numbers and saved state: what it sells for real money (diamond packs and the
 ## lifetime NO ADS), the free diamonds for watching an ad (a few a day), and the gold bundles
 ## that diamonds buy. All the numbers live at the top. The purchases themselves go through
-## scripts/store.gd (a STUB until Google Play Billing / StoreKit are wired on the Mac).
+## scripts/store.gd (Google Play Billing on Android; a stub on desktop and in tests).
 
 const SECTION := "shop"
 
@@ -42,6 +42,28 @@ const GOLD_BUNDLES := [
 var no_ads := false
 var ad_date := ""
 var ad_used := 0
+## Store purchase tokens already delivered (newest last): a purchase the store reports again
+## (consume failed, app killed before it) is never paid twice
+var tokens: Array = []
+const TOKENS_KEPT := 100
+
+
+## Delivers a store purchase once per token; returns false only for an unknown product
+func grant(product_id: String, token: String, dia) -> bool:
+	if product_id == String(NO_ADS["id"]):
+		no_ads = true
+		return true
+	var p := pack(product_id)
+	if p.is_empty():
+		return false
+	if token != "" and tokens.has(token):
+		return true
+	dia.add(int(p["dia"]))
+	if token != "":
+		tokens.append(token)
+		while tokens.size() > TOKENS_KEPT:
+			tokens.pop_front()
+	return true
 
 
 func ads_left(today: String) -> int:
@@ -55,8 +77,7 @@ func use_ad(today: String) -> void:
 	ad_used += 1
 
 
-## Interstitials after game over are allowed only without NO ADS (ads.gd asks this once the real
-## interstitials are wired)
+## Interstitials after game over are allowed only without NO ADS
 func interstitials_allowed() -> bool:
 	return not no_ads
 
@@ -81,12 +102,14 @@ func save_to(cf: ConfigFile) -> void:
 	cf.set_value(SECTION, "no_ads", no_ads)
 	cf.set_value(SECTION, "ad_date", ad_date)
 	cf.set_value(SECTION, "ad_used", ad_used)
+	cf.set_value(SECTION, "tokens", tokens)
 
 
 func load_from(cf: ConfigFile) -> void:
 	no_ads = bool(cf.get_value(SECTION, "no_ads", false))
 	ad_date = String(cf.get_value(SECTION, "ad_date", ""))
 	ad_used = int(cf.get_value(SECTION, "ad_used", 0))
+	tokens = Array(cf.get_value(SECTION, "tokens", []))
 
 
 # ------------------------------------------------------------------ top-up (UNLOCK without enough gold)

@@ -6,6 +6,7 @@ extends Node2D
 
 const StoneScript := preload("res://scripts/stone.gd")
 const SAVE_PATH := "user://ghost.cfg"
+const SafeSave := preload("res://scripts/safe_save.gd")
 const SECTION := "best_run"
 ## Show the ghost when the best score is at most this many PERFECT skips away
 const SHOW_WITHIN := 3.0
@@ -45,7 +46,7 @@ func _ready() -> void:
 func load_run() -> String:
 	var cf := ConfigFile.new()
 	thr_id = ""
-	if cf.load(SAVE_PATH) == OK:
+	if SafeSave.read(SAVE_PATH, cf) == OK:
 		thr_id = str(cf.get_value(SECTION, _key(), ""))
 		# Before per-map records the one best run belonged to Morning Lake
 		if thr_id == "" and map_id == "lake_morning":
@@ -106,9 +107,9 @@ func finish(new_best: bool) -> void:
 	if not new_best or _run_thr == "":
 		return
 	var cf := ConfigFile.new()
-	cf.load(SAVE_PATH)
+	SafeSave.read(SAVE_PATH, cf)
 	cf.set_value(SECTION, _key(), _run_thr)
-	cf.save(SAVE_PATH)
+	SafeSave.write(SAVE_PATH, cf)
 
 
 ## The player beat the best score: the ghost bows out.

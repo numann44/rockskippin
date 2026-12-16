@@ -18,7 +18,7 @@ var tapped_skip := -1
 
 
 func _initialize() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	ring_layer = CanvasLayer.new()
 	ring_layer.layer = 100
 	root.add_child(ring_layer)
