@@ -74,7 +74,7 @@ func _process(_delta: float) -> bool:
 		else:
 			_save_card("%02d_%s_%s" % [i + 1, all[i]["id"], "locked" if locked else "owned"])
 	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+		for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 		return true
 	step += 1
 	return false

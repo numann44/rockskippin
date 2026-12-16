@@ -177,6 +177,7 @@ const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
 const SAVE_PATH := "user://save.cfg"
+const SafeSave := preload("res://scripts/safe_save.gd")
 const SFX_BUS := "SFX"
 
 ## Scoring: PERFECT is worth more than EARLY/LATE, and a PERFECT streak raises the multiplier.
@@ -4306,7 +4307,7 @@ func _prefetch_neighbors() -> void:
 
 func _load_save() -> void:
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) == OK:
+	if SafeSave.read(SAVE_PATH, cf) == OK:
 		# record/score is the overall best (the highest over all maps). Much older saves kept one
 		# record per theme: take the highest.
 		best_skips = _save_best(cf, "best")
@@ -4359,12 +4360,12 @@ func _load_save() -> void:
 		gold += TestGrant.GOLD
 		cf.set_value("progress", "test_grant", TestGrant.ID)
 		cf.set_value("gold", "coins", gold)
-		cf.save(SAVE_PATH)
+		SafeSave.write(SAVE_PATH, cf)
 	# A run cut off in the background (app closed or killed): pay its gold once, then drop it
 	if cf.has_section("run_bank"):
 		_pay_run_bank(cf)
 		cf.set_value("gold", "coins", gold)
-		cf.save(SAVE_PATH)
+		SafeSave.write(SAVE_PATH, cf)
 	shown_gold = gold
 	album.rng.randomize()
 	album.load_from(cf)
@@ -4435,7 +4436,7 @@ func _save() -> void:
 	if save_disabled:
 		return
 	var cf := ConfigFile.new()
-	cf.load(SAVE_PATH)
+	SafeSave.read(SAVE_PATH, cf)
 	for section in ["best", "combo", "score"]:
 		if cf.has_section(section):
 			cf.erase_section(section)
@@ -4477,7 +4478,7 @@ func _save() -> void:
 	latency.save_to(cf)
 	if cf.has_section("run_bank"):
 		cf.erase_section("run_bank")
-	cf.save(SAVE_PATH)
+	SafeSave.write(SAVE_PATH, cf)
 
 
 # ================================================================= input
@@ -4882,19 +4883,19 @@ func _bank_run_gold() -> void:
 		return
 	var earned := Gold.total(Gold.breakdown({"score": score, "new_best": false}))
 	var cf := ConfigFile.new()
-	cf.load(SAVE_PATH)
+	SafeSave.read(SAVE_PATH, cf)
 	cf.set_value("run_bank", "gold", earned)
-	cf.save(SAVE_PATH)
+	SafeSave.write(SAVE_PATH, cf)
 
 
 func _clear_run_bank() -> void:
 	if save_disabled:
 		return
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) != OK or not cf.has_section("run_bank"):
+	if SafeSave.read(SAVE_PATH, cf) != OK or not cf.has_section("run_bank"):
 		return
 	cf.erase_section("run_bank")
-	cf.save(SAVE_PATH)
+	SafeSave.write(SAVE_PATH, cf)
 
 
 ## Fresh start: a run cut off in the background pays the gold it had earned

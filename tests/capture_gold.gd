@@ -16,7 +16,7 @@ func _initialize() -> void:
 			out_dir = a.get_slice("=", 1)
 	new_best = "--new-best" in OS.get_cmdline_user_args()
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	main = load("res://scenes/main.tscn").instantiate()
 	main.set("screen", "menu")
 	root.add_child(main)

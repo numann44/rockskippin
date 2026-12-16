@@ -78,7 +78,7 @@ func _initialize() -> void:
 	_ok(s2.tokens.has("tok-a") and s2.no_ads, "tokens and NO ADS saved")
 
 	# --- the game
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	var sc := ConfigFile.new()
 	sc.set_value("progress", "first_game_done", true)
 	sc.set_value("record", "score", 2000)
@@ -227,7 +227,7 @@ func _process(_delta: float) -> bool:
 						step = 20)))
 			step = 15
 		20:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+			for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 			print("ads_store_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 			quit(1 if fails > 0 else 0)
 			return true

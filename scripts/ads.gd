@@ -25,14 +25,13 @@ const LIVE_UNITS := {
 	"Android": {
 		"revive": "ca-app-pub-8171881453195652/9552001354",
 		"double_gold": "ca-app-pub-8171881453195652/8458411534",
-		# No own unit yet: shares x2's rewarded unit until a fourth one is made in AdMob
-		"shop_diamond": "ca-app-pub-8171881453195652/8458411534",
+		"shop_diamond": "ca-app-pub-8171881453195652/6799491720",
 		"game_over": "ca-app-pub-8171881453195652/9579921511",
 	},
 	"iOS": {
 		"revive": "ca-app-pub-8171881453195652/8047347996",
 		"double_gold": "ca-app-pub-8171881453195652/8545720642",
-		"shop_diamond": "ca-app-pub-8171881453195652/8545720642",
+		"shop_diamond": "ca-app-pub-8171881453195652/7445524837",
 		"game_over": "ca-app-pub-8171881453195652/7286423952",
 	},
 }
