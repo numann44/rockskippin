@@ -4885,9 +4885,16 @@ func _throw() -> void:
 	Input.vibrate_handheld(15)
 
 
+## Arc height share (0..1) at hop progress u, peaking at u = peak (0.5 = the usual parabola)
+static func arc_shape(u: float, peak: float) -> float:
+	var p := clampf(peak, 0.2, 0.8)
+	var d := (u - p) / (p if u < p else 1.0 - p)
+	return maxf(0.0, 1.0 - d * d)
+
+
 func _hop_pos(u: float) -> Vector2:
 	var x := lerpf(hop_from.x, hop_to_x, u)
-	var y := lerpf(hop_from.y, WATER_Y, u) - 4.0 * hop_height * u * (1.0 - u)
+	var y := lerpf(hop_from.y, WATER_Y, u) - hop_height * arc_shape(u, float(mix.get("arc_peak", 0.5)))
 	return Vector2(x, y)
 
 
@@ -5244,7 +5251,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if rhythm_break != 0 and is_instance_valid(break_obstacle):
 		var arc := maxf(0.5, float(feel["arc"]))
 		if rhythm_break > 0:
-			hop_height = maxf(hop_height, (break_obstacle.clear_height() + LONG_CLEAR) / arc)
+			# (the obstacle stands mid-hop: an arc that peaks earlier is a little lower there)
+			var mid := arc_shape(0.5, float(mix.get("arc_peak", 0.5)))
+			hop_height = maxf(hop_height, (break_obstacle.clear_height() + LONG_CLEAR) / arc / mid)
 		else:
 			hop_height = minf(hop_height, (break_obstacle.gap_height() - QUICK_CLEAR) / arc)
 	cur_event = ""
