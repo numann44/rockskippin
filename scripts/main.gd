@@ -1798,8 +1798,9 @@ func _build_login() -> void:
 	# proportions; the word sits on the green face, clear of the coin
 	var has_cb := Art.tex("missions_button_collect") != null and not kit
 	if kit:
-		login_collect = kit_button("primary", "COLLECT", 460, 180, 76)
-		login_collect.position = Vector2((LOGIN_W - 460.0) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 40.0)
+		# Narrow enough to stay clear of the pebbles on the panel's bottom-right waterline
+		login_collect = kit_button("primary", "COLLECT", 400, 150, 66)
+		login_collect.position = Vector2((LOGIN_W - 400.0) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 20.0)
 	else:
 		login_collect = _wide_button("missions_button_collect", "" if has_cb else "COLLECT", Color("#58c4a8"), LOGIN_BTN.x, LOGIN_BTN.y)
 		login_collect.size = LOGIN_BTN
@@ -1873,15 +1874,16 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 	t.position = pos
 	t.size = sz
 	var r: Dictionary = Diamonds.LOGIN[i]
-	var day := _label(32, Color(TEXT_PANEL, 0.75), false)
+	# Everything stays inside the card's rim (about 24 px on every side at this size)
+	var day := _label(30, Color(TEXT_PANEL, 0.75), false)
 	day.text = "DAY %d" % (i + 1)
-	day.position = Vector2(0, 14)
-	day.size = Vector2(sz.x, 44)
+	day.position = Vector2(0, 26)
+	day.size = Vector2(sz.x, 36)
 	t.add_child(day)
 	var is_dia := r.has("dia")
-	var icon_px := 140.0 if big else 96.0
+	var icon_px := 140.0 if big else 84.0
 	var ic := _diamond_icon(icon_px) if is_dia else _coin_icon(icon_px)
-	var amt := _label(72 if big else 50, DIA_TEXT if is_dia else GOLD_TEXT, false)
+	var amt := _label(72 if big else 44, DIA_TEXT if is_dia else GOLD_TEXT, false)
 	amt.text = Num.plus(int(r.get("dia", r.get("gold", 0))))
 	var done := st == "done"
 	var tick_tex := Art.tex("missions_check") if done else null
@@ -1904,9 +1906,9 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 		g.add_child(amt)
 		t.add_child(g)
 	else:
-		ic.position = Vector2((sz.x - icon_px) / 2.0, 70.0)
-		amt.position = Vector2(0, sz.y - 84.0)
-		amt.size = Vector2(sz.x, 64)
+		ic.position = Vector2((sz.x - icon_px) / 2.0, 72.0)
+		amt.position = Vector2(24, sz.y - 104.0)
+		amt.size = Vector2(sz.x - 48.0, 56)
 		t.add_child(ic)
 		t.add_child(amt)
 	if done:
