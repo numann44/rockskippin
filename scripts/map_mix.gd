@@ -53,6 +53,9 @@ const DEFAULT := {
 	## Presentation only (timing and distance stay the same): flight duration, hop arc height
 	"flight_time": 2.6,
 	"arc": 1.0,
+	## Presentation only: where in the hop the arc peaks (0.5 = symmetric). Below 0.5 the stone springs
+	## up quickly and comes down over a longer, gentler fall (same hop time, same touchdown moment)
+	"arc_peak": 0.5,
 	## Presentation only: hop height on a PERFECT / an EARLY or LATE, during a tailwind / headwind
 	## [tail, head], the hop after a LONG glide travels this much further, wind and RUSH streak
 	## strength, the liquid squirt size during a RUSH
@@ -89,10 +92,11 @@ const PROFILES := {
 		"w": {"long": 2.0, "quick": 0.6, "pattern": 0.0},
 		"arc": 0.7, "after_long_speed": 1.35, "gold": "long", "tag": "LONG GLIDES",
 	},
-	## Bouncy: high springy arcs and the LONG-normal-QUICK pattern from the start
+	## Bouncy: springy arcs that pop up fast and float down gently (2026-12-17: lower than before,
+	## the old 1.5 x 1.8 PERFECT hop fell too fast to time); the LONG-normal-QUICK pattern from the start
 	"candy_land": {
 		"rotation": ["pattern", "quick", "pattern", "long", "pattern", "rush"], "fav": "pattern", "share_cap": 0.55,
-		"w": {"pattern": 2.5}, "pattern_level": 1, "arc": 1.5, "perfect_arc": 1.8, "near_arc": 0.7,
+		"w": {"pattern": 2.5}, "pattern_level": 1, "arc": 1.2, "perfect_arc": 1.5, "near_arc": 0.8, "arc_peak": 0.4,
 		"gold": "pattern", "tag": "BOUNCY",
 	},
 	## Thick chocolate: flat short hops and long, slow-looking flights
