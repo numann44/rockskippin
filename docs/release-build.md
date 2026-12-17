@@ -28,3 +28,11 @@ is on, so Google can reset a lost upload key, but that takes days.
 ## Every release
 Raise `version/code` and `version/name` in `export_presets.cfg` and `config/version` in
 `project.godot`. `scripts/test_grant.gd` must have `GOLD := 0` (the script checks it).
+
+## The opening
+Android 12+ always shows its own first screen: one colour and an icon, never a picture. It is kept to
+the sky colour of `art/ui/boot_splash.png`, without the icon (`tools/android_res/values/opening.xml`).
+`tools/android_src/OpeningCover.java` then shows the boot picture as a native view until the game loop
+runs and fades into the menu, so there is no black gap while the engine loads. The picture is made from
+`boot_splash.png` at build time. If its sky colour changes, change `opening_sky` too.
+`OUT_DIR=<folder> tools/build_play_aab.sh` builds a test copy without replacing `build/`.

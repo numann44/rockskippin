@@ -54,7 +54,12 @@ unzip -qo "$DL/godot/android_source.zip" -d android/build
 touch android/build/.gdignore
 printf '%s' "$VERSION" > android/.build_version
 chmod +x android/build/gradlew
-cp -R tools/android_res/drawable-* android/build/res/
+cp -R tools/android_res/drawable* tools/android_res/values android/build/res/
+
+# The opening: the boot picture as a native view, so it is there before the engine is
+mkdir -p android/build/res/drawable-nodpi
+cwebp -quiet -q 92 art/ui/boot_splash.png -o android/build/res/drawable-nodpi/opening.webp
+cp tools/android_src/OpeningCover.java android/build/src/main/java/com/godot/game/
 
 python3 - "$FEATURES" "$ADMOB_APP_ID" <<'PY'
 import glob, re, sys
@@ -70,6 +75,17 @@ rm = "".join('    <uses-permission android:name="android.permission.%s" tools:no
 i = s.index("<application")
 i = s.rindex("\n", 0, i) + 1
 open(targets[0], "w").write(s[:i] + rm + s[i:])
+
+# The opening (tools/android_src/OpeningCover.java, tools/android_res/values/opening.xml)
+def patch(path, old, new):
+    t = open(path).read()
+    assert t.count(old) == 1, (path, old, t.count(old))
+    open(path, "w").write(t.replace(old, new))
+patch("android/build/src/main/AndroidManifest.xml", "@style/GodotAppSplashTheme", "@style/OpeningTheme")
+app = "android/build/src/main/java/com/godot/game/GodotApp.java"
+patch(app, "\tprivate final Runnable updateWindowAppearance", "\tprivate final OpeningCover opening = new OpeningCover();\n\n\tprivate final Runnable updateWindowAppearance")
+patch(app, "\t\tsuper.onCreate(savedInstanceState);\n", "\t\tsuper.onCreate(savedInstanceState);\n\t\topening.show(this, splashScreen);\n")
+patch(app, "\t\tsuper.onGodotMainLoopStarted();\n", "\t\tsuper.onGodotMainLoopStarted();\n\t\topening.onGameStarted();\n")
 
 # Use the build tools and NDK already on this Mac instead of downloading others (the NDK only
 # strips libraries that Godot ships stripped)
@@ -121,8 +137,8 @@ EOF
 
 NAME=$(sed -n 's/^version\/name="\(.*\)"/\1/p' export_presets.cfg)
 CODE=$(sed -n 's/^version\/code=//p' export_presets.cfg)
-OUT="$REPO/build/rockskippin-$NAME-$CODE${FEATURES:+-live-ads}.aab"
-mkdir -p build
+OUT="${OUT_DIR:-$REPO/build}/rockskippin-$NAME-$CODE${FEATURES:+-live-ads}.aab"
+mkdir -p "$(dirname "$OUT")"
 rm -f "$OUT"
 HOME="$GHOME" GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}" \
 	"$GODOT" --headless --path "$REPO" --export-release Android "$OUT"
