@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/obj_golden_stone_m4_dive.png-3d6be0144c6e4b87
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=1.0
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

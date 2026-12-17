@@ -217,3 +217,24 @@ No `ambient` entry in scripts/biomes.gd uses this prop number for its map.
 - `biomes/swamp/amb_swamp_4.png`
 - `biomes/tropical_beach/amb_tropical_beach_2.png`
 - `biomes/tropical_beach/amb_tropical_beach_3.png`
+## Pre-kit art the screens no longer draw (15, moved 2026-12-17)
+
+The shop, daily missions, daily gift and RATE US screens build the UI kit (pack 44) version whenever
+`kit_panel` / `kit_button_*` (and for RATE US `rate_heart_scene`) are there, so these older pictures
+are only reached when the kit is missing. `ui_fly_badge` is only a fallback for `ui_fly_wings`.
+
+- `ui/diamonds/login_panel.png`
+- `ui/missions/missions_button_collect.png`
+- `ui/missions/missions_button_swap.png`
+- `ui/rate/rate_card.png`
+- `ui/rate/ui_button_rate_wide.png`
+- `ui/shop/shop_board.png`
+- `ui/shop/shop_button_ad.png`
+- `ui/shop/shop_button_dia.png`
+- `ui/shop/shop_button_price.png`
+- `ui/shop/shop_card_free.png`
+- `ui/shop/shop_card_gold.png`
+- `ui/shop/shop_card_no_ads.png`
+- `ui/shop/shop_card_no_ads_owned.png`
+- `ui/shop/shop_card_pack.png`
+- `ui/ui_fly_badge.png`

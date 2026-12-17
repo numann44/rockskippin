@@ -10,6 +10,18 @@ const Biomes := preload("res://scripts/biomes.gd")
 const BiomeFx := preload("res://scripts/biome_fx.gd")
 const Obstacles := preload("res://scripts/obstacles.gd")
 
+## Older art that a screen only uses when the named UI kit (pack 44) pictures are missing
+const KIT_SUPERSEDED := {
+	"shop_board": ["kit_panel"], "shop_card_pack": ["kit_panel"], "shop_card_gold": ["kit_panel"],
+	"shop_card_free": ["kit_panel"], "shop_card_no_ads": ["kit_panel"], "shop_card_no_ads_owned": ["kit_panel"],
+	"shop_button_price": ["kit_panel"], "shop_button_dia": ["kit_panel"], "shop_button_ad": ["kit_panel"],
+	"missions_button_swap": ["kit_button_primary", "kit_button_secondary"],
+	"missions_button_collect": ["kit_button_primary", "kit_panel"],
+	"login_panel": ["kit_panel", "rate_heart_scene"],
+	"rate_card": ["kit_panel", "rate_heart_scene"],
+	"ui_button_rate_wide": ["kit_panel", "rate_heart_scene"],
+}
+
 var fails := 0
 var code := ""
 
@@ -65,6 +77,14 @@ func _why_unused(id: String, maps: Array) -> String:
 	if id.begins_with("login_tile"):
 		# Daily gift tiles: the UI kit card is used whenever it is there
 		return "kit_card" if Art.has("kit_card") else ""
+	if KIT_SUPERSEDED.has(id):
+		# Pre-kit art: the screen builds the UI kit version whenever these kit pictures are there
+		for k in KIT_SUPERSEDED[id]:
+			if not Art.has(String(k)):
+				return ""
+		return "kit"
+	if id == "ui_fly_badge":
+		return "wings" if Art.has("ui_fly_wings") else ""
 	if id.begins_with("ui_fly_pip_"):
 		return "feather" if Art.has(id.replace("ui_fly_pip_", "ui_fly_feather_")) else ""
 	# Everything else: no script names it (comments aside) or builds it with a known suffix
