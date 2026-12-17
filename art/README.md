@@ -44,3 +44,14 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
 - `fonts/`: Lilita One by Juan Montoreano (SIL Open Font License 1.1, see `LilitaOne-OFL.txt`), the game's UI font
 
 To replace a picture, drop a new PNG with the same name; Godot re-imports it automatically.
+
+Size (2026-12-16): pictures no code draws live in `art_unused/` (not imported, not in the app; see its README).
+All pictures are stored lossless (WebP lossless at the strongest setting: `rendering/textures/webp_compression`
+in `project.godot`, method 6, factor 100), so the game shows exactly the same pixels. After pulling this change,
+delete the `.godot/imported/` folder once (or reimport all art) so the existing cache is rebuilt with the new
+setting; Godot does not reimport on its own when only that project setting changes.
+
+Exception (2026-12-17, pending the owner's OK of the comparison sheets): everything under `throwables/` (side views,
+spin strips, poses, mastery looks) is imported as WebP lossy at the highest quality (`compress/mode=1`,
+`compress/lossy_quality=1.0` in each `.import`). These pictures are only ever drawn at about half their stored size or
+smaller, where the difference measures above 46 dB PSNR. A new throwable picture must get the same two import lines.
