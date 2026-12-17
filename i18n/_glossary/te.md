@@ -3,8 +3,8 @@ Register: friendly "నువ్వు" imperatives, casual.
 
 PERFECT -> పర్ఫెక్ట్ (loanword commonly used; works as shout and counted noun)
 EARLY -> ముందే
-LATE -> ఆలస్యం
-FLY -> ఎగురు (gauge name and verb "fly!")
+LATE -> లేటు (colloquial, short; shortening pass)
+FLY -> ఎగరు (gauge name and verb "fly!"; spoken form, shorter than ఎగురు)
 RUSH -> జోరు ("momentum/rush"; RUSH CLEAR = జోరు గెలుపు / జోరు గెలిచావ్!, clear a RUSH = జోరు గెలువు)
 COMBO -> కాంబో
 LONG / QUICK -> పొడవు / త్వరగా (దూరం is kept for DISTANCE)

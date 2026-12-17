@@ -77,8 +77,8 @@ const LANGS := [
 ## Font file per group (after the game font). Order = the order they are tried when the current
 ## language's own group does not have a letter (the language list shows every script at once).
 const FONTS := {
-	"cyrillic": "res://art/fonts/Rubik-Black.ttf",
-	"greek": "res://art/fonts/MPLUSRounded1c-Black.ttf",
+	"cyrillic": "res://art/fonts/FiraSansCondensed-Black.ttf",
+	"greek": "res://art/fonts/FiraSansCondensed-Black.ttf",
 	"ja": "res://art/fonts/MPLUSRounded1c-Black.ttf",
 	"ko": "res://art/fonts/Jua-Regular.ttf",
 	"zh_CN": "res://art/fonts/NotoSansSC-Black.ttf",

@@ -1,11 +1,11 @@
 # Indonesian (id) glossary
 PERFECT -> SEMPURNA
-EARLY -> KEAWALAN (casual "too early"; pairs with TELAT)
+EARLY -> AWAL (pairs with TELAT)
 LATE -> TELAT (casual, short, what players say)
-FLY -> TERBANG
+FLY -> FLY (kept in English like RUSH; TERBANG is too wide for the gauge; creature names still use Terbang)
 RUSH -> RUSH (kept in English, common in Indonesian games; "ZONA RUSH", "RUSH LOLOS")
 COMBO -> KOMBO
-LONG -> PANJANG
+LONG -> JAUH (a far skip; LONG! = JAUH!)
 QUICK -> CEPAT
 skip (verb) -> pantulkan / memantul; skip (noun) -> pantulan
 throw -> lempar
@@ -18,8 +18,10 @@ mastery -> keahlian; MASTER (top level) -> MASTER
 album -> album
 rank -> peringkat
 run (one play) -> sekali main
-tap -> ketuk
+tap -> ketuk (TAP TO START / TAP TO THROW = KETUK & MULAI / KETUK & LEMPAR)
 mission / goal -> misi
 best score -> rekor
 creature -> hewan
 you -> kamu / -mu (casual, friendly)
+clear a RUSH -> lolos (missions: Lolos {n} RUSH); with {thr} in missions -> pakai {thr}; in one run -> (dalam) sekali main
+settings -> setelan; daily gift -> kado harian; no ads -> nol iklan

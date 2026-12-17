@@ -16,9 +16,13 @@ mastery -> maestria (top level: MESTRE)
 album -> álbum
 rank -> RANK (kept in English, common in BR games; "nível" is taken by level)
 best score -> recorde
-mission / goal -> missão (GOAL! shout -> CONSEGUIU!)
+mission / goal -> missão (GOAL! shout -> FEITO!)
 run -> partida
 creature -> criatura
 level -> nível
 unlock -> liberar (shorter than desbloquear)
 DAILY tab -> DIÁRIAS (missões diárias; "diário" = diary)
+RUSH CLEAR -> TURBO VENCIDO
+NEW BEST -> RECORDE! (shout and reward line; plain RECORDE is the best-score label)
+DAILY GIFT title -> MIMO DO DIA (notifications keep "presente")
+mission lines with a stone -> "{thr}: ..." where length needs it

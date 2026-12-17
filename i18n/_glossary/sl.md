@@ -18,7 +18,10 @@ level -> stopnja
 mastery -> mojstrstvo (MASTER = MOJSTER)
 album -> album
 rank -> rang
-mission / goal -> naloga (DAILY tab = NALOGE; done = OPRAVLJENO)
+mission / goal -> naloga (DAILY tab = NALOGE; done = REŠENO, ALL 3 DONE = VSE 3 REŠENE)
 creatures -> bitja (CRITTERS tag = ŽIVALCE)
 TAP -> TAPNI
 Placeholders: "{map}: ..." / "{thr}: ..." so names stay in nominative; counts use "{n}×".
+RUSH clear (missions) -> preživi TURBO ("Preživi {n}× TURBO"); RUSH CLEAR reward line = TURBO KONČAN, in-run RUSH CLEAR! = KONEC TURBA!
+shop -> TRŽNICA (SHOP tab; notifications say "na TRŽNICI")
+NEW BEST! -> REKORD!; FREE -> GRATIS; DAILY GIFT -> DARILO DNE; TIDE MASTER -> MOJSTER PLIME

@@ -23,5 +23,5 @@ run (one play) -> รอบ (ในรอบเดียว = in one run)
 creature -> สัตว์
 tap -> แตะ
 BOUNCE / BOUNCY -> เด้ง / เด้งดึ๋ง
-rarities -> ธรรมดา / หายาก / มหากาพย์ / ตำนาน
+rarities -> ธรรมดา / หายาก / เอพิค / ตำนาน
 units -> ม. (metres), {h}ชม. {m}น.

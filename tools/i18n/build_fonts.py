@@ -16,7 +16,7 @@ CACHE = "/tmp/rs_fonts"
 GF = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
 # out file: (google fonts path, weight or None)
 FONTS = {
-    "Rubik-Black.ttf": ("rubik/Rubik%5Bwght%5D.ttf", 800),
+    "FiraSansCondensed-Black.ttf": ("firasanscondensed/FiraSansCondensed-Black.ttf", None),
     "MPLUSRounded1c-Black.ttf": ("mplusrounded1c/MPLUSRounded1c-Black.ttf", None),
     "Jua-Regular.ttf": ("jua/Jua-Regular.ttf", None),
     "NotoSansSC-Black.ttf": ("notosanssc/NotoSansSC%5Bwght%5D.ttf", 900),

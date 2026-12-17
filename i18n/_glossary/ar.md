@@ -15,7 +15,7 @@ map/world -> عالم (pl. العوالم)
 mastery -> الإتقان; MASTER -> خبير
 album -> ألبوم
 rank -> رتبة
-mission/goal -> مهمة (pl. مهام)
+mission/goal -> مهمة (pl. مهام); GOAL! shout -> أُنجزت!
 run -> جولة
 creature -> كائن
 tap -> انقر

@@ -16,6 +16,6 @@ map/world -> maailm
 mastery -> OSAVUS (short; MASTER -> MEISTER)
 album -> ALBUM
 rank -> AUASTE
-daily missions / goal -> ülesanded (DAILY tab -> ÜLESANDED) / EESMÄRK
-tap -> puudutama (PUUDUTA)
+daily missions / goal -> ülesanded (DAILY tab -> PÄEVASED) / EESMÄRK (in-run shout GOAL! -> TEHTUD!)
+tap -> toksama (TOKSA; noun toks. Was puudutama, too wide for TAP!)
 creature -> elukas

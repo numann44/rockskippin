@@ -19,7 +19,8 @@ run (one play) -> 单局 / 一局
 creature -> 生物
 level -> 等级
 best (score) -> 最高 / 最高纪录; NEW BEST -> 新纪录
-mission / goal -> 任务 / 目标 (GOAL done -> 任务达成); RANK {r} -> 段位{r}
+mission / goal -> 任务 / 目标 (GOAL done -> 任务达成; in-run GOAL! -> 达成！); RANK {r} -> 段位{r}
 LEGENDARY / EPIC / RARE / COMMON -> 传说 / 史诗 / 稀有 / 普通
 tap -> 点击 (in-run shout: 点！)
 metres -> 米
+in-run NEW! (new creature discovered) -> 发现！

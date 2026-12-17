@@ -1,0 +1,12 @@
+{
+ "LEVEL {n}!": "SƏVİYYƏ is the only common word for 'level'; no shorter natural form",
+ "LEVEL {n}": "SƏVİYYƏ is the only common word for 'level'; no shorter natural form",
+ "TAP!": "TOXUN! is the glossary word for tap used in all hints; no shorter word with the same meaning",
+ "SEEN {n}": "GÖRÜLÜB is the shortest word for 'seen'; '{n} DƏFƏ' alone loses the meaning",
+ "GOAL": "TAPŞIRIQ is the glossary word for mission and has no shorter synonym",
+ "BOUNCE": "HOPPANMA is the glossary word (BOUNCY = HOPPANAN); about 1% over",
+ "NO ADS": "REKLAMSIZ is the one-word standard; REKLAM YOX is longer",
+ "TIDE MASTER": "QABARMA is the only word for tide; about 3% over",
+ "RUSH CLEAR!": "TURBO TAMAM! is 1% over; shorter options only say the RUSH ended, not that it was cleared",
+ "PERFECT!": "QÜSURSUZ! (the new, shorter PERFECT term; MÜKƏMMƏL! was 20% over) is 0.4% over"
+}

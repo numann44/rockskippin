@@ -16,8 +16,9 @@ mastery -> mestratge (top level: MESTRE)
 album -> àlbum
 rank -> rang
 best score -> rècord
-mission / goal -> missió (GOAL! shout -> ACONSEGUIT!)
+mission / goal -> missió (GOAL! shout -> FET!)
 run -> partida
 creature -> criatura
 level -> nivell
 DAILY tab -> DIÀRIES (missions diàries; "diari" = newspaper/diary)
+NEW BEST! shout -> RÈCORD!

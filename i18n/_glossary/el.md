@@ -3,7 +3,7 @@ PERFECT -> ΤΕΛΕΙΟ! (plural/counts: {n} ΤΕΛΕΙΑ, τα ΤΕΛΕΙΑ)
 EARLY -> ΝΩΡΙΣ
 LATE -> ΑΡΓΑ
 FLY -> ΠΤΗΣΗ (pl. ΠΤΗΣΕΙΣ)
-RUSH -> ΦΟΥΡΙΑ (pl. ΦΟΥΡΙΕΣ; "RUSH CLEAR" = ΠΕΡΑΣΕΣ ΤΗ ΦΟΥΡΙΑ / ΠΕΡΑΣΜΑ ΦΟΥΡΙΑΣ)
+RUSH -> ΦΟΥΡΙΑ (pl. ΦΟΥΡΙΕΣ; "RUSH CLEAR" = ΦΟΥΡΙΑ ΠΕΡΑΣΕ)
 COMBO -> ΚΟΜΠΟ
 LONG / QUICK -> ΜΑΚΡΥ / ΓΡΗΓΟΡΟ (agree with neuter "άλμα")
 skip (noun) -> άλμα (pl. άλματα); skip (verb) -> πετάω / κάνω άλματα

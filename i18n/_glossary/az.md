@@ -1,6 +1,6 @@
 # Azerbaijani (az) glossary
 
-PERFECT -> MÜKƏMMƏL (shout and count noun: "{n} MÜKƏMMƏL", "MÜKƏMMƏL sıçrayışlar")
+PERFECT -> QÜSURSUZ (shout and count noun: "QÜSURSUZ!", "{n} QÜSURSUZ", "QÜSURSUZLAR"; was MÜKƏMMƏL, too wide for the shout)
 EARLY -> ERKƏN
 LATE -> GEC
 FLY -> UÇUŞ (missions: "UÇUŞ et")
@@ -24,3 +24,8 @@ tap -> toxun (TAP! = TOXUN!)
 creature -> canlı
 splash -> ŞAPP!; bounce -> HOPPANMA / HOPPANAN
 day N -> "GÜN {n}" (ordinal suffix would depend on the number)
+NEW BEST! -> REKORD!; SPEED UP! -> TEZLƏŞDİ!; GOAL! (mission done mid-run) -> AFƏRİN!
+shop -> DÜKAN
+DAILY tab -> BU GÜN (as in "Bu gün {n} QÜSURSUZ")
+rate (store) -> XAL VER
+daily gift (screen title) -> GÜN BONUSU

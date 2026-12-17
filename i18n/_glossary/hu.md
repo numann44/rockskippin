@@ -2,7 +2,7 @@
 PERFECT -> TÖKÉLETES (plural/noun: a TÖKÉLETESEK; counts: {n} TÖKÉLETES - Hungarian keeps the noun singular after numbers)
 EARLY -> KORÁN
 LATE -> KÉSŐN
-FLY -> REPÜLÉS (gauge + mechanic; missions use "{n} REPÜLÉS" to avoid the -szor/-szer/-ször suffix on a number)
+FLY -> REPÜLÉS (gauge word shortened to REPÜL; map tag REPÜLŐS; missions use "{n} REPÜLÉS" to avoid the -szor/-szer/-ször suffix on a number)
 RUSH -> ROHAM (short, energetic; accusative ROHAMOT)
 COMBO -> KOMBÓ
 LONG / QUICK -> HOSSZÚ / GYORS
@@ -18,5 +18,5 @@ rank -> RANG
 run -> kör
 mission / goal -> küldetés / cél
 creature -> lény
-tap -> koppints
+tap -> koppints (in-run shout: KOPP!)
 Grammar notes: no suffix is ever attached to a placeholder; {thr}/{map} missions use a "{map}: ..." prefix; no article before {n} (a/az would depend on the number); ordinals as "{n}. NAP", "{n}. SZINT".

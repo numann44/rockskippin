@@ -3,7 +3,7 @@ PERFECT -> PERFECT (same word in Romanian; counts written "PERFECT: {n}" to avoi
 EARLY -> DEVREME
 LATE -> TÂRZIU
 FLY -> ZBOR (pl. ZBORURI)
-RUSH -> GOANĂ (pl. GOANE; "RUSH CLEAR" = GOANĂ REUȘITĂ)
+RUSH -> GOANĂ (pl. GOANE; "RUSH CLEAR" = GOANĂ BIFATĂ; in-run GOAL! = BIFAT!)
 COMBO -> COMBO (usual in Romanian games)
 LONG / QUICK -> LUNG / RAPID
 skip (noun) -> salt (pl. salturi); skip (verb) -> a sări / a arunca
@@ -19,4 +19,5 @@ run -> tură
 mission / goal -> misiune / obiectiv
 creature -> creatură
 tap -> atinge
+TAILWIND / HEADWIND -> DIN SPATE / DIN FAȚĂ
 Grammar notes: counts of nouns use "label: {n}" so numbers 20+ never need "de"; stone names carry the article (Clătita, Piatra Clasică) so "cu {thr}" reads correctly; maps use a "{map}: ..." prefix. Diacritics use comma-below ș ț.

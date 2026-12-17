@@ -1,5 +1,5 @@
 PERFECT -> PERFECTO (plural PERFECTOS when counted: "{n} PERFECTOS")
-EARLY -> TEMPRANO (understood everywhere; "pronto" means "soon" in Latin America)
+EARLY -> PRONTO (short; paired with TARDE it reads as early/late everywhere)
 LATE -> TARDE
 FLY -> VUELO (noun as the mechanic name; "Haz {n} VUELOS")
 RUSH -> TURBO (short, instantly clear for "fast section"; plural TURBOS)
@@ -16,8 +16,11 @@ mastery -> maestría (top level: MAESTRO)
 album -> álbum
 rank -> rango
 best score -> récord
-mission / goal -> misión (GOAL! shout -> ¡LOGRADO!)
+mission / goal -> misión (GOAL! shout -> ¡HECHO!)
 run -> partida
 creature -> criatura
 level -> nivel
 DAILY tab -> DIARIAS (misiones diarias; "diario" = diary)
+RUSH CLEAR -> TURBO VENCIDO (shout ¡TURBO VENCIDO!)
+NEW BEST -> ¡RÉCORD! (shout and reward line; plain RÉCORD is the best-score label)
+mission lines with a stone -> "{thr}: ..." where length needs it

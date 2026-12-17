@@ -25,3 +25,7 @@ creature -> жануар
 splash -> ШАЛП!
 buttons -> infinitive, as Kazakh apps do (ОЙНАУ, АЛУ, АШУ, АУЫСТЫРУ, БАҒАЛАУ)
 DAILY tab -> БҮГІН ("today": short; КҮНДЕЛІКТІ is too long for the dock)
+GOAL! / GOAL (mission done: in-run pop and game over line) -> МАҚСАТ! / МАҚСАТ (ТАПСЫРМА is too wide there)
+DONE (mission stamp) -> ДАЙЫН (as Kazakh apps say Done); ALL 3 DONE -> БӘРІ ДАЙЫН
+NEW BEST -> РЕКОРД (in-run РЕКОРД!); SPEED UP! -> ТЕЗДЕДІ!
+NO ADS -> 0 ЖАРНАМА (ЖАРНАМАСЫЗ does not fit the shop card)

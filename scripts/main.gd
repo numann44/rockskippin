@@ -2550,7 +2550,7 @@ func _build_menu() -> void:
 	card.add_child(stone_img)
 	stone_name = _label(44, TEXT_PANEL, false)
 	stone_name.text = String(thr["name"])
-	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 224, -10, 284))
+	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 212, -10, 272))
 	card.add_child(stone_name)
 	_build_mastery_row(card)
 	# Not bought yet: the throwable shows in full colour, so the player sees what they save for,
@@ -4625,8 +4625,8 @@ func _refresh_lock() -> void:
 	var dy := 0.0 if own else CARD_LOCKED_DY
 	stone_img.offset_top = 40.0 + dy
 	stone_img.offset_bottom = 192.0 + dy
-	stone_name.offset_top = 224.0 + dy
-	stone_name.offset_bottom = 284.0 + dy
+	stone_name.offset_top = 212.0 + dy
+	stone_name.offset_bottom = 272.0 + dy
 	_refresh_mastery_card()
 	card_lock.scale = Vector2.ONE
 	card_lock.modulate.a = 1.0

@@ -17,7 +17,9 @@ level -> úroveň
 mastery -> mistrovství (MASTER = MISTR)
 album -> album
 rank -> hodnost
-mission / goal -> úkol (DAILY tab = ÚKOLY; done = SPLNĚNO)
+mission / goal -> úkol (DAILY tab = ÚKOLY; done = SPLNĚNO); in-run GOAL! = CÍL!
 creatures -> tvorečci
 TAP -> ŤUKNI
 Placeholders: {map}/{thr} lines use "{map}: ..." / "{thr}: ..." so names stay in nominative; counts use "{n}×" to avoid plural forms.
+RUSH clear (missions) -> přežij TURBO ("Přežij {n}× TURBO"); in-run RUSH CLEAR! = KONEC TURBA!
+NEW BEST -> REKORD! (in-run and game-over line); FREE -> GRATIS

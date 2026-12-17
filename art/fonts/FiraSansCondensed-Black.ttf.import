@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://o268vt1twaxf"
-path="res://.godot/imported/Rubik-Black.ttf-c50e9b265e122ec28af0567fee5b5a12.fontdata"
+uid="uid://3n7d8yropfyo"
+path="res://.godot/imported/FiraSansCondensed-Black.ttf-46876cb31e04617b1ac6ce8c44b7bdaa.fontdata"
 
 [deps]
 
-source_file="res://art/fonts/Rubik-Black.ttf"
-dest_files=["res://.godot/imported/Rubik-Black.ttf-c50e9b265e122ec28af0567fee5b5a12.fontdata"]
+source_file="res://art/fonts/FiraSansCondensed-Black.ttf"
+dest_files=["res://.godot/imported/FiraSansCondensed-Black.ttf-46876cb31e04617b1ac6ce8c44b7bdaa.fontdata"]
 
 [params]
 

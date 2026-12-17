@@ -22,6 +22,8 @@
 - creatures -> dyr (CRITTERS tag: SMÅDYR)
 - missions -> oppdrag; goals -> mål; GOAL! -> MÅL!
 - BOUNCE / BOUNCY -> SPRETT / SPRETTEN
-- tap -> trykke (TRYKK)
+- tap -> trykke (TRYKK; "TRYKK FOR START", "TRYKK OG KAST")
+- settings -> OPPSETT
+- ads -> ads ("INGEN ADS")
 - lake -> vann ("Morgenvannet", fallback "Vannet") as Norwegians say for lakes
 - Names use Norwegian sentence case ("Blå havdrage"), not English title case.

@@ -1,7 +1,7 @@
 # Finnish (fi) glossary
-PERFECT -> TÄYSOSUMA (pl. TÄYSOSUMAT, after numbers TÄYSOSUMAA; "täydellinen" is too long for a shout)
+PERFECT -> KYMPPI ("a ten", bullseye; pl. KYMPIT, after numbers KYMPPIÄ, partitive pl. KYMPPEJÄ; shout KYMPPI!. Was TÄYSOSUMA, too wide)
 EARLY -> AIKAISIN
-LATE -> MYÖHÄÄN
+LATE -> MYÖHÄ (short colloquial form; MYÖHÄÄN was too wide)
 FLY -> LENTO (noun; counts: {n} LENTOA)
 RUSH -> KIRI (a sprint/spurt; short, sporty; RUSH CLEAR -> KIRI SELVÄ)
 COMBO -> KOMBO (usual in Finnish games)
@@ -13,9 +13,11 @@ stone -> kivi
 gold -> kulta
 diamonds -> timantit
 map/world -> maailma
+rarity -> TAVALLINEN / HARVA / HUIKEA / LEGENDAARINEN (common / rare / epic / legendary; short forms for the card)
+NEW BEST -> ENNÄTYS (best-score labels use PARAS)
 mastery -> MESTARUUS (MASTER -> MESTARI)
 album -> ALBUMI
 rank -> ARVO
 daily missions / goal -> tehtävät (DAILY tab -> TEHTÄVÄT) / TAVOITE
-tap -> napauttaa (NAPAUTA)
+tap -> painaa (PAINA; noun painallus. Was napauttaa, too wide for TAP!)
 creature -> otus

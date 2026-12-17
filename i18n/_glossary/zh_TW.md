@@ -21,7 +21,8 @@ run (one play) -> 一局
 creature -> 生物
 level -> 等級
 best (score) -> 最高 / 最高紀錄; NEW BEST -> 新紀錄
-mission / goal -> 任務 / 目標 (GOAL done -> 任務達成); RANK {r} -> 第{r}階
+mission / goal -> 任務 / 目標 (GOAL done -> 任務達成; in-run GOAL! -> 達成！); RANK {r} -> 第{r}階
 LEGENDARY / EPIC / RARE / COMMON -> 傳說 / 史詩 / 稀有 / 普通
 metres -> 公尺 (Taiwan usage)
 Taiwan vocabulary used: 設定, 首頁, 隱私權, 回復購買, 通知, 餅乾, 鬆餅, 瑪芬, 幽浮, 無尾熊, 長毛象, 奇異鳥, 紅鶴, 錢鰻, 螳螂蝦, 喔/囉
+in-run NEW! (new creature discovered) -> 發現！

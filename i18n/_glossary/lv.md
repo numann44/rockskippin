@@ -2,7 +2,7 @@
 PERFECT -> PERFEKTI (works as the shout "perfectly!" and as a plural noun: "{n} PERFEKTI")
 EARLY -> AGRI
 LATE -> VĒLU
-FLY -> LIDOJUMS (pl. LIDOJUMI)
+FLY -> LIDO on the gauge and as a label ("fly!"); noun LIDOJUMS (pl. LIDOJUMI) in sentences and missions
 RUSH -> SPRINTS (RUSH CLEAR -> SPRINTS VEIKTS)
 COMBO -> KOMBO (indeclinable)
 LONG / QUICK -> GARŠ / ĀTRS

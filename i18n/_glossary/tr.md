@@ -1,6 +1,6 @@
 # Turkish (tr) glossary
 
-PERFECT -> MÜKEMMEL (shout and count noun: "{n} MÜKEMMEL", "MÜKEMMEL sekmeler")
+PERFECT -> KUSURSUZ (shout and count noun: "KUSURSUZ!", "{n} KUSURSUZ", "KUSURSUZ sekme"; was MÜKEMMEL, too wide for the shout)
 EARLY -> ERKEN
 LATE -> GEÇ
 FLY -> UÇUŞ (noun on the gauge; missions use "UÇUŞ yap")
@@ -23,3 +23,7 @@ run -> tur
 tap -> dokun (TAP! = DOKUN!)
 creature -> canlı
 splash/sink -> CUMBUL! (the sound of something falling into water) / BATTI!
+wind tags -> ARKADAN (tailwind) / KARŞIDAN (headwind): one word next to the wind icon
+SPEED UP! -> HIZLANDI! (the game got faster); GOAL! (mission done mid-run) -> BAŞARI!
+shop -> DÜKKAN
+daily gift (screen title) -> GÜNLÜK ÖDÜL; phone notifications keep "hediye"

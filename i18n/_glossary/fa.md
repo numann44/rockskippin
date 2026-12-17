@@ -3,7 +3,7 @@ PERFECT -> بی‌نقص (shout: بی‌نقص!; counts: "{n} بی‌نقص"; a 
 EARLY -> زود
 LATE -> دیر
 FLY -> پرواز (gauge/mechanic); verb: پرواز کن
-RUSH -> شتاب (fast section); clear a RUSH -> از شتاب بگذر; RUSH CLEAR -> از شتاب گذشتی! / گذر از شتاب
+RUSH -> شتاب (fast section); clear a RUSH -> از شتاب بگذر; RUSH CLEAR -> شتاب گذشت! (shout) / گذر از شتاب (reward line)
 COMBO -> کمبو (as in most Persian games)
 LONG / QUICK -> بلند / سریع (a long jump is پرش بلند)
 skip (noun) -> پرش; skip (verb, make the stone skip) -> پراندن (بپران)
@@ -15,7 +15,7 @@ map/world -> دنیا (pl. دنیاها)
 mastery -> استادی; MASTER -> استاد
 album -> آلبوم
 rank -> رتبه
-mission/goal -> مأموریت
+mission/goal -> مأموریت; GOAL! / DONE shout -> تمام شد!
 run -> دور
 creature -> جانور
 tap -> ضربه بزن (shout: بزن!)

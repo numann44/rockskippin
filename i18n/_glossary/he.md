@@ -2,7 +2,7 @@
 PERFECT -> מושלם! (counts/plural: {n} מושלמות, i.e. perfect skips; קפיצה is feminine)
 EARLY -> מוקדם
 LATE -> מאוחר
-FLY -> תעופה ("תעופה {n} פעמים" in missions)
+FLY -> טיסה (pl. טיסות; missions "{n} טיסות")
 RUSH -> דהירה (pl. דהירות; "RUSH CLEAR" = דהירה הושלמה)
 COMBO -> קומבו
 LONG / QUICK -> ארוכה / מהירה (agree with "קפיצה")

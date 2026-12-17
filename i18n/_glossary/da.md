@@ -22,5 +22,7 @@
 - creatures -> dyr (CRITTERS tag: SMÅDYR)
 - missions -> missioner; goals -> mål; GOAL! -> MÅL!
 - BOUNCE / BOUNCY -> HOP / FJEDRENDE
-- tap -> trykke (TRYK)
+- tap -> trykke (TRYK; "TRYK FOR START", "TRYK OG KAST")
+- settings -> OPSÆTNING
+- ads -> ads ("INGEN ADS")
 - Names use Danish sentence case ("Blå havdrage"), not English title case.

@@ -15,7 +15,7 @@ map/world -> दुनिया (pl. दुनियाएँ)
 mastery -> महारत; MASTER -> मास्टर
 album -> एल्बम
 rank -> रैंक
-mission/goal -> मिशन
+mission/goal -> मिशन; GOAL! shout -> हो गया!
 run -> राउंड
 creature -> जीव
 tap -> टैप करो (shout: टैप!)

@@ -15,12 +15,12 @@ map/world -> دنیا (pl. دنیائیں)
 mastery -> مہارت; MASTER -> ماسٹر
 album -> البم
 rank -> رینک
-mission/goal -> مشن
+mission/goal -> مشن; GOAL! shout -> مکمل!
 run -> باری
 creature -> جاندار
 tap -> ٹیپ کریں (shout: ٹیپ!)
 best score -> بہترین; NEW BEST / record -> نیا ریکارڈ
 level (map level) -> لیول
 metres -> میٹر
-time units -> {h} گھنٹے {m} منٹ
+time units -> {h}:{m} گھنٹے (countdown); full words گھنٹے / منٹ elsewhere
 Imperatives use the polite-friendly آپ form (کریں), as usual in Urdu apps.

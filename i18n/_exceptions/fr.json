@@ -1,0 +1,18 @@
+{
+ "AT RISK": "EN DANGER is the natural neutral phrase; MENACÉ(E) would need a gender the gauge word doesn't give",
+ "TAILWIND": "VENT ARRIÈRE is the only French term for tailwind",
+ "PERFECTs fill it": "PARFAITS is the wide glossary term; already shortened from les PARFAITS la remplissent",
+ "DAILY": "MISSIONS is the glossary tab name; no shorter word keeps the term",
+ "RATE US": "NOTE-NOUS is the standard short form; no shorter natural wording",
+ "DAILY GIFT": "CADEAU DU JOUR is the natural short wording; CADEAU alone loses 'daily'",
+ "UNLOCK": "DÉBLOQUER is the only verb for unlock",
+ "NEW!": "INÉDIT ! is already much shorter than NOUVEAU !; the required space before ! adds width",
+ "GOAL": "MISSION is the glossary term; no shorter word",
+ "TOP UP": "COMPLÉTER (cover the missing gold); no shorter natural verb",
+ "Classic Stone": "Galet Classique; no shorter natural name",
+ "SKIPPER": "RICOCHETEUR is the natural rank word; no shorter equivalent",
+ "SPLASHER": "ÉCLABOUSSEUR is the natural rank word; no shorter equivalent",
+ "Snowboard Shrew": "Musaraigne Snowboardeuse; musaraigne is the animal's only common name and the snowboard part is needed",
+ "SHOP": "MAGASIN is already shorter than BOUTIQUE; no shorter French word for shop",
+ "Clear {n} RUSH at {map} today": "already shortened to '{map} : passe ...'; the TURBOS term and aujourd'hui are needed"
+}

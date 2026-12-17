@@ -22,5 +22,6 @@
 - creatures -> djur (CRITTERS tag: SMÅDJUR)
 - missions -> uppdrag; goals -> mål; GOAL! -> MÅL!
 - BOUNCE / BOUNCY -> STUDS / STUDSIG
-- tap -> trycka (TRYCK)
+- tap -> trycka (TRYCK; "TRYCK FÖR START", "TRYCK OCH KASTA")
+- settings -> ALTERNATIV
 - Names use Swedish sentence case ("Blå havsdrake"), not English title case.

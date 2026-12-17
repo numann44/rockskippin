@@ -15,7 +15,7 @@ map/world -> जग
 mastery -> कौशल्य; MASTER -> मास्टर
 album -> अल्बम
 rank -> रँक
-mission/goal -> मिशन
+mission/goal -> मिशन; GOAL! shout -> पूर्ण!
 run -> फेरी (pl. फेऱ्या)
 creature -> जीव
 tap -> टॅप करा (shout: टॅप!)

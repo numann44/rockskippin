@@ -22,3 +22,7 @@ creature -> creatura
 level -> livello
 DAILY tab -> OGGI (short; "giornaliere" too long)
 mission lines with a map -> "{map}: ..." (avoids article problems with "a/in" + map name)
+RUSH CLEAR -> TURBO VINTO
+GOAL reward line -> META (MISSIONE does not fit)
+NEW BEST -> RECORD! (shout and reward line; plain RECORD is the best-score label)
+mission lines with a stone -> "{thr}: ..." where length needs it

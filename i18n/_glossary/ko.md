@@ -24,3 +24,4 @@ mission / goal -> 미션 / 목표 (DAILY tab -> 미션; GOAL done -> 목표 달�
 LEGENDARY / EPIC / RARE / COMMON -> 전설 / 영웅 / 희귀 / 일반
 tap -> 탭
 {thr} lines use "{thr} 장착 후 ..." (no particle after the stone name, so it works for every name)
+TOP UP (cover missing gold with diamonds) -> 다이아 충전

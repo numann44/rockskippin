@@ -19,5 +19,5 @@ run -> игра
 mission / goal -> мисия / цел
 creature -> създание
 rarity -> feminine (refers to the album card): ЛЕГЕНДАРНА, ЕПИЧНА, РЯДКА, ОБИКНОВЕНА
-tap -> докосни
+tap -> докосни (in-run shout: ЦЪК!)
 Grammar notes: {thr}/{map} missions use a "{thr}: ..." prefix (avoids с/със before names); numbers followed by masculine nouns use the count form.
