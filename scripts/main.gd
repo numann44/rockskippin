@@ -5972,7 +5972,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		if launch:
 			_start_flight(gained)
 			return
-		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, "+%d" % gained, MULT_COLORS[mult - 1])
+		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, Num.plus(gained), MULT_COLORS[mult - 1])
 		if clutch:
 			_event("SAVED!", SAVED_COLOR, PRIO_CLUTCH)
 			_start_slowmo(0.5, 0.4)
@@ -5995,7 +5995,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_play_thr("skip", fx_rng.randf_range(0.95, 1.03))
 		music.on_slip()
 		Input.vibrate_handheld(18)
-		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
+		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, Num.plus(gained), Color.WHITE)
 		# Drag: a short hitch, the stone dips and the water grabs it
 		_start_slowmo(0.22 + 0.08 * near_streak, 0.55)
 		stone.rotation = 0.35
@@ -6122,7 +6122,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			rush_clears += 1
 			if String(mix["gold"]) == "rush":
 				map_gold_count += 1
-			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, "+%d" % bonus)
+			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, Num.plus(bonus))
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
 			_hide_rush_tag()
@@ -6368,7 +6368,7 @@ func _start_flight(gained: int) -> void:
 	stone.on_liftoff()
 	trail.width = 26.0
 	# One number for the whole takeoff: this skip's points plus the flight bonus to come
-	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % (gained + fly_bonus_left), GOLD, 100)
+	_grade("LIFTOFF!", ENERGY_COLOR, Num.plus(gained + fly_bonus_left), GOLD, 100)
 	_pop(mult_badge, 1.5)
 	_burst(ENERGY_COLOR)
 	_start_slowmo(0.8, 0.3)

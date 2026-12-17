@@ -322,8 +322,8 @@ func _run_screens() -> void:
 					{"label": "LEVEL 7 > 9", "count": 0, "gold": 450},
 					{"label": "MASTER", "count": 0, "gold": 250, "icons": ["stone_classic"]},
 					{"label": "NEW", "count": 3, "gold": 25, "icons": ["obs_manatee_nap", "obs_manatee_nap", "obs_manatee_nap"]},
-					{"label": "GOAL  x3", "count": 0, "gold": 0, "no_gold": true},
-					{"label": "MASTER  LEGENDARY", "count": 0, "gold": 0, "dia": 15},
+					{"label": Loc.t("GOAL") + "  x3", "count": 0, "gold": 0, "no_gold": true},
+					{"label": Loc.t("MASTER") + "  " + Loc.t("LEGENDARY"), "count": 0, "gold": 0, "dia": 15},
 				])
 			main.call("_finish_result")
 			if v == "full":

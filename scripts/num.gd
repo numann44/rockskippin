@@ -9,6 +9,8 @@ static func fmt(n: int) -> String:
 	return str(n)
 
 
-## A reward: 1500 -> "+1500"
+## A reward: 1500 -> "+1500". In a right-to-left language a label holding only a sign and digits
+## would take the language's direction and show "1500+", so it starts with an invisible
+## left-to-right mark.
 static func plus(n: int) -> String:
-	return "+" + fmt(n)
+	return ("\u200E" if Loc.is_rtl() else "") + "+" + fmt(n)
