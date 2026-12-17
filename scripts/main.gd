@@ -50,6 +50,7 @@ const LandmarksScript := preload("res://scripts/landmarks.gd")
 const ShopScript := preload("res://scripts/shop.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
 const Store := preload("res://scripts/store.gd")
+const Licenses := preload("res://scripts/licenses.gd")
 const AdRules := preload("res://scripts/ad_rules.gd")
 const Notify := preload("res://scripts/notify.gd")
 const RemindersScript := preload("res://scripts/reminders.gd")
@@ -646,6 +647,12 @@ var btn_help: Control
 ## shown only where the law requires it: EEA/UK)
 var btn_privacy: Control
 var btn_ad_choices: Control
+## SETTINGS footer: the version, and LICENSES (the open source notices window, scripts/licenses.gd)
+var btn_licenses: Control
+var licenses_root: Control
+var licenses_panel: Control
+var licenses_close: Control
+var licenses_scroll: ScrollContainer
 ## The privacy policy (GitHub Pages repo numann44/numann44.github.io; source copy legal/privacy-policy.html)
 const PRIVACY_URL := "https://numann44.github.io/privacy.html"
 var stone_prev: Control
@@ -1626,12 +1633,10 @@ func _build_hud() -> void:
 	# lines never moves the score or the buttons: the lines get a fixed area of their own and
 	# tighten to fit it (_fill_result_lines). Slots are in card pixels from the top; the buttons
 	# keep clear of the pebbles at the bottom.
-	var cap := _label(58, Color(TEXT_PANEL, 0.75), false)
-	cap.text = "SCORE"
-	_anchor(cap, Vector4(0, 0, 1, 0), Vector4(70, RESULT_CAP_Y.x, -70, RESULT_CAP_Y.y))
-	result_panel.add_child(cap)
+	# The big number alone is the score: no SCORE caption over it, so the word SCORE is used once,
+	# on the gold line it pays (the number takes the caption's slot too)
 	result_score = _label(190, TEXT_PANEL, false)
-	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_SCORE_Y.x, -40, RESULT_SCORE_Y.y))
+	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_CAP_Y.x, -40, RESULT_SCORE_Y.y))
 	result_panel.add_child(result_score)
 	result_lines = VBoxContainer.new()
 	result_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2594,7 +2599,92 @@ func _build_settings() -> void:
 	for b in [btn_privacy, btn_ad_choices]:
 		panel.add_child(b)
 	_layout_settings_row()
+	# Footer: the version, small and faded, then LICENSES; the whole line opens the notices
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 30)
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ver := _label(36, Color(TEXT_PANEL, 0.55), false)
+	ver.text = "v" + game_version()
+	foot.add_child(ver)
+	var lic := _label(36, TEXT_PANEL, false)
+	lic.text = "LICENSES"
+	foot.add_child(lic)
+	_anchor(foot, Vector4(0.5, 0, 0.5, 0), Vector4(-220, 846, 220, 900))
+	panel.add_child(foot)
+	btn_licenses = foot
 	settings_root.visible = false
+	_build_licenses()
+
+
+## The game's version (Project Settings > application/config/version; keep it equal to the export
+## preset's version/name)
+func game_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", ""))
+
+
+## The LICENSES window: the shared kit panel with a title plate and an X, the notices of
+## scripts/licenses.gd in a scrolling column. The text is built on the first open.
+func _build_licenses() -> void:
+	licenses_root = _full(Control.new())
+	menu_root.add_child(licenses_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.6)
+	licenses_root.add_child(dim)
+	var panel := kit_panel()
+	licenses_root.add_child(panel)
+	licenses_panel = panel
+	kit_title(panel, "LICENSES", 900.0)
+	licenses_close = _image(Art.tex("ui_button_close")) if Art.tex("ui_button_close") else _icon_button("", "close", true)
+	licenses_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(licenses_close, Vector4(1, 0, 1, 0), Vector4(-96, -66, 34, 64))
+	panel.add_child(licenses_close)
+	# Clear of the title plate at the top and of the panel's waterline and pebbles at the bottom
+	licenses_scroll = ScrollContainer.new()
+	licenses_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	licenses_scroll.scroll_deadzone = 12
+	_anchor(licenses_scroll, Vector4(0, 0, 1, 1), Vector4(70, 105, -60, -215))
+	panel.add_child(licenses_scroll)
+	licenses_root.visible = false
+
+
+func _fill_licenses() -> void:
+	if licenses_scroll.get_child_count() > 0:
+		return
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 14)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	licenses_scroll.add_child(col)
+	var head := _label(44, TEXT_PANEL, false)
+	head.text = "Rock Skippin  v" + game_version()
+	col.add_child(head)
+	for sec in Licenses.sections():
+		var h := _label(38, TEXT_PANEL, false)
+		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		h.text = String(sec[0])
+		col.add_child(h)
+		var b := _label(26, Color(TEXT_PANEL, 0.85), false)
+		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.text = String(sec[1]) + "\n"
+		col.add_child(b)
+
+
+## Opens the LICENSES window over the menu (the settings window waits behind it), or closes it
+## back to the settings
+func _open_licenses(on: bool) -> void:
+	_play("click")
+	if on:
+		_fill_licenses()
+		# Between the counter row and the bottom dock area, as tall as the phone allows
+		var top := top_pad() + 250.0
+		_anchor(licenses_panel, Vector4(0.5, 0, 0.5, 1), Vector4(-450, top, 450, -110))
+		licenses_scroll.scroll_vertical = 0
+	settings_root.visible = not on
+	licenses_root.visible = on
 
 
 ## PRIVACY alone in the middle, or PRIVACY and AD CHOICES side by side where Google's consent SDK
@@ -4721,6 +4811,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif screen == "maps":
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
+			elif screen == "menu" and licenses_root.visible:
+				if _hit(licenses_close, pos) or not _hit(licenses_panel, pos):
+					_open_licenses(false)
 			elif screen == "menu" and settings_root.visible:
 				if _hit(btn_music, pos):
 					_press(btn_music)
@@ -4745,6 +4838,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif btn_ad_choices.visible and _hit(btn_ad_choices, pos):
 					_press(btn_ad_choices)
 					Ads.show_privacy_options(func() -> void: _layout_settings_row())
+				elif _hit(btn_licenses, pos):
+					_open_licenses(true)
 				elif _hit(settings_close, pos) or not _hit(settings_panel, pos):
 					_open_settings(false)
 			elif screen == "menu":
@@ -4992,6 +5087,9 @@ func _on_back() -> void:
 		State.READY:
 			if howto_root.visible:
 				howto_root.visible = false
+				return
+			if licenses_root.visible:
+				_open_licenses(false)
 				return
 			if settings_root.visible:
 				settings_root.visible = false
@@ -7326,7 +7424,10 @@ func _fill_result_lines(lines: Array) -> void:
 		var name_l := _label(font, TEXT_PANEL, false)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if int(l["count"]) > 0 else "")
+		# A line with pictures (NEW creatures) shows no count: the pictures are the count, and an
+		# "x2" there would read like the x2 button under it
+		var counted: bool = int(l["count"]) > 0 and not l.has("icons")
+		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if counted else "")
 		if l.has("icons"):
 			# NEW creatures: the word, then a few of their pictures in a row
 			name_l.size_flags_horizontal = Control.SIZE_FILL
