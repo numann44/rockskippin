@@ -222,6 +222,12 @@ static func is_rtl() -> bool:
 
 
 ## The translation of one English key
+## Text made only of digits and signs ("14 / 34", "+25") shown in a right-to-left language would take
+## that direction and read "34 / 14": an invisible left-to-right mark in front keeps it as written
+static func ltr(s: String) -> String:
+	return ("\u200E" + s) if is_rtl() else s
+
+
 static func t(s: String) -> String:
 	if lang == "en" or s == "":
 		return s

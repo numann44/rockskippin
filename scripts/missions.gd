@@ -372,7 +372,7 @@ static func text(m: Dictionary) -> String:
 
 ## Progress as "have/target", e.g. "320/450"
 static func progress_text(m: Dictionary) -> String:
-	return "%s/%s" % [_num(mini(int(m["have"]), int(m["target"]))), _num(int(m["target"]))]
+	return Loc.ltr("%s/%s" % [_num(mini(int(m["have"]), int(m["target"]))), _num(int(m["target"]))])
 
 
 static func _num(n: int) -> String:

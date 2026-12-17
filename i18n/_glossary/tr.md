@@ -1,6 +1,6 @@
 # Turkish (tr) glossary
 
-PERFECT -> KUSURSUZ (shout and count noun: "KUSURSUZ!", "{n} KUSURSUZ", "KUSURSUZ sekme"; was MÜKEMMEL, too wide for the shout)
+PERFECT -> MÜKEMMEL (shout and count noun: "MÜKEMMEL!", "{n} MÜKEMMEL", "MÜKEMMEL sekme"; the shout is a listed width exception, the word players expect)
 EARLY -> ERKEN
 LATE -> GEÇ
 FLY -> UÇUŞ (noun on the gauge; missions use "UÇUŞ yap")

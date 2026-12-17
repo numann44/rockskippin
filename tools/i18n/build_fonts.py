@@ -70,6 +70,22 @@ static("baloo2/Baloo2%5Bwght%5D.ttf", 800).save(baloo)
 subprocess.check_call([sys.executable, os.path.join(ROOT, "tools", "build_skippin_font.py"), lil, baloo,
                        os.path.join(out_dir, "SkippinOne-Regular.ttf")])
 
+# Godot sizes a line by the tallest font in the whole fallback chain, so a fallback font with a
+# taller line box would move every label in every language (English too). Each script font gets
+# Skippin One's line box (Lilita One's: ascent 923, descent 220 per 1000 units), so every label
+# sits exactly where it does in English; letters taller than the box still draw in full.
+LINE_ASC, LINE_DESC = 923 / 1000.0, 220 / 1000.0
+
+
+def same_line_box(f):
+    upm = f["head"].unitsPerEm
+    asc, desc = round(LINE_ASC * upm), round(LINE_DESC * upm)
+    f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap = asc, -desc, 0
+    o = f["OS/2"]
+    o.sTypoAscender, o.sTypoDescender, o.sTypoLineGap = asc, -desc, 0
+    o.usWinAscent, o.usWinDescent = asc, desc
+
+
 for name, (path, weight) in FONTS.items():
     f = static(path, weight)
     opts = subset.Options()
@@ -82,6 +98,7 @@ for name, (path, weight) in FONTS.items():
     s = subset.Subsetter(opts)
     s.populate(text=text)
     s.subset(f)
+    same_line_box(f)
     dest = os.path.join(out_dir, name)
     f.save(dest)
     print("%-32s %8d bytes" % (name, os.path.getsize(dest)))

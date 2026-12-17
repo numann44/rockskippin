@@ -13,4 +13,4 @@ static func fmt(n: int) -> String:
 ## would take the language's direction and show "1500+", so it starts with an invisible
 ## left-to-right mark.
 static func plus(n: int) -> String:
-	return ("\u200E" if Loc.is_rtl() else "") + "+" + fmt(n)
+	return Loc.ltr("+" + fmt(n))

@@ -339,7 +339,7 @@ func _fill() -> void:
 	_title.text = String(t["name"])
 	var all := Album.of_map(map_id)
 	var done: int = main.album.found_count(map_id)
-	_count.text = "%d / %d" % [done, all.size()]
+	_count.text = Loc.ltr("%d / %d" % [done, all.size()])
 	if _stamp:
 		_stamp.visible = done >= all.size()
 	var maps := Themes.all()

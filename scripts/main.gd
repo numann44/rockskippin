@@ -1724,6 +1724,10 @@ func _build_hud() -> void:
 		var rl := _label(64, TEXT_DARK, false)
 		rl.text = "NEW BEST!"
 		rl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		# The art keeps its shape (about 460 wide in this 560 box) and its folded ends take the
+		# sides: the words stay on the flat middle, a longer translation shrinks to fit there
+		rl.offset_left = 115.0
+		rl.offset_right = -115.0
 		result_ribbon.add_child(rl)
 	else:
 		result_ribbon = _chip("NEW BEST!", GOLD, 64)
@@ -2550,7 +2554,7 @@ func _build_menu() -> void:
 	card.add_child(stone_img)
 	stone_name = _label(44, TEXT_PANEL, false)
 	stone_name.text = String(thr["name"])
-	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 212, -10, 272))
+	_anchor(stone_name, Vector4(0, 0, 1, 0), Vector4(10, 224, -10, 284))
 	card.add_child(stone_name)
 	_build_mastery_row(card)
 	# Not bought yet: the throwable shows in full colour, so the player sees what they save for,
@@ -4188,7 +4192,7 @@ func _refresh_maps() -> void:
 			fill.visible = frac > 0.0
 			# The bar art is shown at half size: its width is set in art pixels (round ends need 52)
 			fill.size.x = 2.0 * maxf(52.0, MAP_STAR_BAR.x * frac)
-			(card.get_meta("bar_count") as Label).text = "%s / %s" % [Num.fmt(done), Num.fmt(goal)]
+			(card.get_meta("bar_count") as Label).text = Loc.ltr("%s / %s" % [Num.fmt(done), Num.fmt(goal)])
 		# Without the level line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
@@ -4625,8 +4629,8 @@ func _refresh_lock() -> void:
 	var dy := 0.0 if own else CARD_LOCKED_DY
 	stone_img.offset_top = 40.0 + dy
 	stone_img.offset_bottom = 192.0 + dy
-	stone_name.offset_top = 212.0 + dy
-	stone_name.offset_bottom = 272.0 + dy
+	stone_name.offset_top = 224.0 + dy
+	stone_name.offset_bottom = 284.0 + dy
 	_refresh_mastery_card()
 	card_lock.scale = Vector2.ONE
 	card_lock.modulate.a = 1.0
