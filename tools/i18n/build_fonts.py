@@ -86,6 +86,104 @@ def same_line_box(f):
     o.usWinAscent, o.usWinDescent = asc, desc
 
 
+# Scripts that are taller than Latin (Arabic dots, Indic vowel signs and stacked letters) would sit
+# high in the English line box and run into whatever the English layout keeps just above or below a
+# line. Their letters are scaled and moved so that, measured on the game's own shaped text:
+#  - the weight of the ink sits at the same height as in the English text (CENTER, per 1000 units:
+#    Skippin One's ink centre on the English strings is about 300, on capitals about 350);
+#  - nearly all of it (5th to 95th percentile of each line's reach) stays inside LO..HI, the band
+#    Skippin One's own letters use (-215 to 900 incl. accented capitals) plus a little.
+# Marks and joins move with their letters. Scripts drawn like Latin (Cyrillic, Greek, Hebrew, CJK,
+# Thai) stay as they are.
+TALL = ("arabic", "devanagari", "bengali", "tamil", "telugu", "gujarati")
+CENTER, LO, HI = 330.0, -250.0, 980.0
+
+
+def font_langs():
+    """Font file name -> the languages that use it first."""
+    src = open(os.path.join(ROOT, "scripts/loc.gd"), encoding="utf-8").read()
+    groups = dict(re.findall(r'^\t"(\w+)": "res://art/fonts/([^"]+)"', src, re.M))
+    out = {}
+    for code, grp in re.findall(r'^\t\["(\w+)", "[^"]+", "(\w+)"\]', src, re.M):
+        if grp in TALL and grp in groups:
+            out.setdefault(groups[grp], []).append(code)
+    return out
+
+
+def shaped_stats(path, langs):
+    """(ink centre, 5th percentile low, 95th percentile high) per 1000 units over the game's text."""
+    import uharfbuzz as hb
+    from fontTools.pens.boundsPen import BoundsPen
+    from fontTools.pens.statisticsPen import StatisticsPen
+    font = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
+    tt = TTFont(path)
+    gs, order, upm = tt.getGlyphSet(), tt.getGlyphOrder(), tt["head"].unitsPerEm
+    cache = {}
+
+    def glyph(gid):
+        if gid not in cache:
+            st = StatisticsPen(glyphset=gs)
+            gs[order[gid]].draw(st)
+            b = BoundsPen(gs)
+            gs[order[gid]].draw(b)
+            cache[gid] = (abs(st.area), st.meanY, b.bounds)
+        return cache[gid]
+    area = moment = 0.0
+    lows, highs = [], []
+    for L in langs:
+        for v in json.load(open(os.path.join(ROOT, "i18n", L + ".json"), encoding="utf-8")).values():
+            for line in str(v).split("\n"):
+                if not line.strip():
+                    continue
+                buf = hb.Buffer()
+                buf.add_str(line)
+                buf.guess_segment_properties()
+                hb.shape(font, buf)
+                lo, hi = 1e9, -1e9
+                for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+                    a, my, b = glyph(info.codepoint)
+                    if info.codepoint == 0 or not b:
+                        continue
+                    area += a
+                    moment += a * (my + pos.y_offset)
+                    lo, hi = min(lo, b[1] + pos.y_offset), max(hi, b[3] + pos.y_offset)
+                if lo < 1e9:
+                    lows.append(lo)
+                    highs.append(hi)
+    lows.sort()
+    highs.sort()
+    k = 1000.0 / upm
+    return moment / area * k, lows[int(0.05 * (len(lows) - 1))] * k, highs[int(0.95 * (len(highs) - 1))] * k
+
+
+def fit_envelope(f, name, langs):
+    from fontTools.ttLib.scaleUpem import scale_upem
+    tmp = os.path.join(CACHE, "_shape_" + name)
+    f.save(tmp)
+    c, a, z = shaped_stats(tmp, langs)
+    k = min(1.0, (HI - CENTER) / max(1.0, z - c), (CENTER - LO) / max(1.0, c - a))
+    t = CENTER - k * c
+    upm = f["head"].unitsPerEm
+    if k < 0.999:
+        scale_upem(f, round(upm / k))
+    upm = f["head"].unitsPerEm
+    dy = round(t * upm / 1000.0)
+    if dy:
+        glyf = f["glyf"]
+        for g in glyf.keys():
+            gl = glyf[g]
+            if gl.numberOfContours > 0:
+                cs = gl.coordinates
+                for i in range(len(cs)):
+                    cs[i] = (cs[i][0], cs[i][1] + dy)
+                gl.recalcBounds(glyf)
+        for g in glyf.keys():
+            if glyf[g].isComposite():
+                glyf[g].recalcBounds(glyf)
+    print("  %-30s %s centre %d, reach %d..%d -> scale %.2f, move %+d" % (name, ",".join(langs), c, a, z, k, t))
+
+
+LANGS_OF = font_langs()
 for name, (path, weight) in FONTS.items():
     f = static(path, weight)
     opts = subset.Options()
@@ -98,6 +196,8 @@ for name, (path, weight) in FONTS.items():
     s = subset.Subsetter(opts)
     s.populate(text=text)
     s.subset(f)
+    if name in LANGS_OF:
+        fit_envelope(f, name, LANGS_OF[name])
     same_line_box(f)
     dest = os.path.join(out_dir, name)
     f.save(dest)

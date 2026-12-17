@@ -215,6 +215,8 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 			row.add_child(_tex(prize, Rect2(31, 40, 160, 160)))
 		var head: Label = main._label(52, Color.WHITE)
 		head.text = "COMPLETE ALBUM"
+		# The prize tag sits right under the words' baseline
+		head.set("ink_down", 0.04)
 		head.position = Vector2(200, 34)
 		head.size = Vector2((560.0 if side else 775.0), 70)
 		row.add_child(head)

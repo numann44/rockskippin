@@ -1159,6 +1159,33 @@ func _first_tex(names: Array) -> Texture2D:
 	return null
 
 
+## Two one-line labels written one over the other (a button's word over its price): in a script
+## that reaches higher or lower than English letters, both get a little smaller until their letters
+## no longer touch. English is never changed.
+func unstack(upper: Label, lower: Label, gap := 2.0) -> void:
+	if Loc.lang == "en":
+		return
+	var font: Font = load(Loc.GAME_FONT)
+	var a := upper.get_theme_font_size("font_size")
+	var b := lower.get_theme_font_size("font_size")
+	var a0 := a
+	for i in 8:
+		var ua := Loc.ink_span(tr(upper.text), a)
+		var lb := Loc.ink_span(tr(lower.text), b)
+		var base_u := upper.position.y + (upper.size.y - font.get_height(a)) / 2.0 + font.get_ascent(a)
+		var base_l := lower.position.y + (lower.size.y - font.get_height(b)) / 2.0 + font.get_ascent(b)
+		var ou := float(upper.get_theme_constant("outline_size")) / 2.0
+		var ol := float(lower.get_theme_constant("outline_size")) / 2.0
+		if base_u + ua.y + ou + gap <= base_l + lb.x - ol or a <= int(a0 * 0.8):
+			break
+		a -= 2
+		b -= 2
+	upper.add_theme_font_size_override("font_size", a)
+	lower.add_theme_font_size_override("font_size", b)
+	upper.set("no_height_fit", true)
+	lower.set("no_height_fit", true)
+
+
 func _label(font_size: int, color: Color, outline := true, outline_color := TEXT_DARK) -> Label:
 	var l := FitLabel.new()
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3212,6 +3239,7 @@ func _draw_mastery_row() -> void:
 	if lv >= Mastery.MAX:
 		var badge := Art.tex("ui_mastery_master_badge")
 		var r := Rect2(w / 2.0 - 120, 0, 240, 62)
+		c.set_meta("fit_block", r)
 		if badge:
 			var sz := Vector2(badge.get_width(), badge.get_height())
 			var k := minf(r.size.x / sz.x, r.size.y / sz.y)
@@ -3235,6 +3263,8 @@ func _draw_mastery_row() -> void:
 	var pip := 34.0
 	var gap := 14.0
 	var x0 := w / 2.0 - (5 * pip + 4 * gap) / 2.0
+	# What tests/screen_fit.gd treats as a picture: no text may run into the pips
+	c.set_meta("fit_block", Rect2(x0, 2, 5 * pip + 4 * gap, pip))
 	for i in Mastery.MAX:
 		var r := Rect2(x0 + i * (pip + gap), 2, pip, pip)
 		var on := i < lv
@@ -3668,6 +3698,8 @@ func _maybe_screen_hint(which: String) -> void:
 	_save()
 	var hint := _label(50, GOLD)
 	hint.text = String(SCREEN_HINTS[which])
+	hint.set("english", hint.text)
+	hint.set("slack", 1.3)
 	hint.anchor_left = head.anchor_left
 	hint.anchor_right = head.anchor_right
 	hint.anchor_top = head.anchor_top
@@ -4452,6 +4484,7 @@ func _build_howto() -> void:
 	for st in steps:
 		var l := _label(44, TEXT_PANEL, false)
 		l.text = String(st)
+		l.set("english", String(st))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_anchor(l, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 170))
 		panel.add_child(l)
@@ -7288,9 +7321,14 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 		grade_node.queue_free()
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", -14)
+	# English words sit on the baseline: a word that reaches lower (Ç, ¡, Й, 完) gets that much more
+	# room above its points and goes up by as much, so the points stay where the English ones are
+	var gap := _word_gap(text, font_size) if points != "" else 0
+	box.add_theme_constant_override("separation", -14 + gap)
 	var l := _label(font_size, color, true, rim)
 	l.text = text
+	l.set_meta("lift", gap)
+	_keep_line_height(l, font_size)
 	box.add_child(l)
 	if points != "":
 		var pl := _label(48, points_color)
@@ -7301,7 +7339,7 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	var screen := get_viewport().get_visible_rect().size
 	var sp := get_viewport().get_canvas_transform() * stone.position
 	box.size = Vector2(w, h)
-	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0))
+	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0) - gap)
 	# A QUICK creature still to be passed flies right through this band: lift the word above it so
 	# the creature (often a new album find) and its reaction stay visible
 	var ct := get_viewport().get_canvas_transform()
@@ -7343,10 +7381,14 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 		points = teach
 	var chip := VBoxContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_constant_override("separation", -12)
+	var gap := _word_gap(text, 60) if points != "" else 0
+	chip.set_meta("gap", gap)
+	chip.add_theme_constant_override("separation", -12 + gap)
 	if text != "":
 		var l := _label(60, color, true, rim)
 		l.text = text
+		l.set_meta("lift", gap)
+		_keep_line_height(l, 60)
 		chip.add_child(l)
 	if (teach != "" and points == teach) or text == "":
 		# A teaching line stays a little longer than a callout
@@ -7367,6 +7409,21 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 	tw.tween_interval(1.6 if chip.has_meta("teach") else 0.75)
 	tw.tween_property(chip, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(chip.queue_free)
+
+
+## A word over its points: when the word gets a little smaller to fit, its line keeps the height it
+## had, so the points stay where they are
+func _keep_line_height(l: Label, font_size: int) -> void:
+	if Loc.lang != "en":
+		l.custom_minimum_size.y = (load(Loc.GAME_FONT) as Font).get_height(font_size)
+
+
+## The extra room between an in-run word and its points outside English (see _grade): as much as
+## the word's ink reaches lower than English capitals do (Ç, ¡, Й, 完, Indic vowel signs)
+func _word_gap(text: String, font_size: int) -> int:
+	if Loc.lang == "en" or text == "":
+		return 0
+	return clampi(ceili(Loc.ink_below(tr(text), font_size) - 0.04 * font_size), 0, 32)
 
 
 func _clear_event() -> void:
@@ -7414,7 +7471,7 @@ func _place_cues() -> void:
 		var sz := event_chip.get_combined_minimum_size()
 		event_chip.size = sz
 		event_chip.pivot_offset = sz / 2.0
-		event_chip.position = Vector2(clampf(chip_pos.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), chip_pos.y)
+		event_chip.position = Vector2(clampf(chip_pos.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), chip_pos.y - int(event_chip.get_meta("gap", 0)))
 	for tag in [gust_root, rush_tag, fly_meter]:
 		if not tag.visible:
 			continue
@@ -7701,6 +7758,7 @@ func _fill_result_lines(lines: Array) -> void:
 		row.custom_minimum_size = Vector2(RESULT_LINES_W, line_h)
 		row.pivot_offset = Vector2(RESULT_LINES_W, line_h) / 2.0
 		var name_l := _label(font, TEXT_PANEL, false)
+		name_l.set("ink_room", line_h)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# A line with pictures (NEW creatures) shows no count: the pictures are the count, and an

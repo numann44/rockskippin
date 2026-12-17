@@ -205,6 +205,26 @@ func _step_rect(n: int) -> Rect2:
 
 
 ## Where a tap picks step n (in _stops coordinates): the step and the look standing on it
+## The free stretch of a line (y0..y1) around x, between the steps and looks other than step n
+func _free_span(n: int, y0: float, y1: float, x: float) -> Vector2:
+	var lo := EDGE_MARGIN
+	var hi := _stops.size.x - EDGE_MARGIN
+	for m in range(0, Mastery.MAX + 1):
+		if m == n:
+			continue
+		var p: Vector2 = _at(m)
+		var ls := LOOK_MASTER if m >= Mastery.MAX else LOOK
+		var sw := MASTER_W if m >= Mastery.MAX else STEP_W
+		# The step's stone (its oval, as drawn without art) and the look standing on it
+		for r in [Rect2(p.x - sw / 2.0, p.y - sw * 0.14, sw, sw * 0.34), Rect2(p.x - ls / 2.0, p.y - ls * 0.82, ls, ls)]:
+			if r.position.y < y1 and r.end.y > y0:
+				if r.end.x <= x:
+					lo = maxf(lo, r.end.x + 6.0)
+				elif r.position.x >= x:
+					hi = minf(hi, r.position.x - 6.0)
+	return Vector2(lo, hi)
+
+
 func _step_hit(n: int) -> Rect2:
 	var w := (MASTER_W if n >= Mastery.MAX else STEP_W) + 20.0
 	var p: Vector2 = _at(n)
@@ -230,7 +250,11 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 				# Same scale as a step's art, a bit bigger round the MASTER stone
 				var sc := (STEP_W / 420.0) * (1.75 if master else 1.0)
 				var rs := Vector2(ring.get_width(), ring.get_height()) * sc
-				_stops.add_child(_tex_rect(ring, Rect2(p + Vector2(0, 14) - RING_FACE * sc, rs)))
+				var rr := _tex_rect(ring, Rect2(p + Vector2(0, 14) - RING_FACE * sc, rs))
+				# The level caption is written over the ring's lower edge on purpose (layout checks
+				# leave the pair alone)
+				rr.set_meta("fit_ignore", true)
+				_stops.add_child(rr)
 			else:
 				_stops.add_child(_oval(Rect2(p.x - 135, p.y - 30, 270, 90), Color("#ffd166"), 14.0))
 		var art_id := "ui_mastery_master_step" if master else ("ui_mastery_step" if reached else "ui_mastery_step_locked")
@@ -258,18 +282,32 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		cap.text = "MASTER" if master else ("BASE" if n == 0 else str(n))
 		cap.position = Vector2(p.x - 160, below)
 		cap.size = Vector2(320, 54)
+		cap.set("ink_room", 54.0)
+		if n == 0:
+			# BASE: a longer word stays clear of the first hop arc leaving this step
+			var dir := (_at(1) - p).normalized()
+			var arc_x := p.x + dir.x * (_oval_reach(Vector2(STEP_W * 0.5, STEP_W * 0.2), dir) + 8.0)
+			if dir.x > 0.0:
+				cap.set("max_w", 2.0 * (arc_x - p.x) - 12.0)
 		_stops.add_child(cap)
 		if not reached and lock_marks:
 			# A small padlock just right of the level number, clear of the look
 			var ld := 46.0 if master else 40.0
 			var lk: Control = main.call("_lock_icon", ld)
-			lk.position = Vector2(p.x + (92.0 if master else (66.0 if n == 0 else 24.0)), below + 54 / 2.0 - ld / 2.0 - 2.0)
+			# The padlock keeps the English gap to the word, whatever its length
+			var cf: Font = cap.get_theme_font("font")
+			var cfs := cap.get_theme_font_size("font_size")
+			var grow := (cf.get_string_size(cap.atr(cap.text), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x - cf.get_string_size(cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x) / 2.0
+			lk.position = Vector2(p.x + (92.0 if master else (66.0 if n == 0 else 24.0)) + grow, below + 54 / 2.0 - ld / 2.0 - 2.0)
 			lk.rotation = 0.12
 			_stops.add_child(lk)
 		if n == 0 or reached:
 			continue
 		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
 		need.text = Loc.f("{n} PERFECT", {"n": Num.fmt(int(Mastery.LEVELS[n - 1]))}) + " "
+		need.set("english", "%s PERFECT " % Num.fmt(int(Mastery.LEVELS[n - 1])))
+		# The hop arcs pass close over the line and the MASTER word sits close above the last one
+		need.set("ink_room", 40.0)
 		var coin: Control = main._coin_icon(36)
 		coin.custom_minimum_size = Vector2(36, 36)
 		var gl: Label = main._label(32, Color("#ffd166"))
@@ -282,6 +320,26 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 			# One line centred under the step: "1,000 PERFECT (coin) +50"
 			row.size = Vector2(440, 44)
 			row.position = Vector2(maxf(p.x - 220.0, EDGE_MARGIN), below + 50)
+			if Loc.lang != "en":
+				# A longer wording than the English (up to 15% wider) takes the room the other steps
+				# leave free on this line: the row stays centred where the English one is when it
+				# can, else slides just enough to clear them. On the right half the next step's look
+				# is close on the right: there the gold ends where the English one does.
+				var f: Font = need.get_theme_font("font")
+				var need_w := f.get_string_size(String(need.get("english")), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+				var tr_w := f.get_string_size(need.atr(need.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+				var extras := 6.0 + 36.0 + 6.0 + f.get_string_size(gl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+				var en_w := need_w + extras
+				var mid := row.position.x + 220.0
+				var free := _free_span(n, row.position.y, row.position.y + 44.0, mid)
+				var w := minf(minf(tr_w, need_w * 1.15) + extras, free.y - free.x)
+				need.set("slack", clampf((w - extras) / need_w, 1.0, 1.15))
+				w = minf(tr_w, need_w * float(need.get("slack"))) + extras
+				var c := mid
+				if p.x > _stops.size.x / 2.0:
+					c = mid + en_w / 2.0 - w / 2.0
+				c = clampf(c, free.x + w / 2.0, maxf(free.x + w / 2.0, free.y - w / 2.0))
+				row.position.x = c - 220.0
 			row.add_child(need)
 			row.add_child(coin)
 			row.add_child(gl)

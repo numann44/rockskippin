@@ -262,6 +262,7 @@ func _fill_card(i: int) -> void:
 	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.set("max_lines", 2)
 	txt.text = Missions.text(m)
 	# Centred in the space above the bar (no caption line any more)
 	txt.position = Vector2(250, 34)
@@ -363,6 +364,7 @@ func _fill_card(i: int) -> void:
 		sw.add_child(c2)
 		pl.position.x = 26
 	sw.add_child(pl)
+	main.unstack(sl, pl)
 	_swaps[i] = sw
 
 
@@ -403,6 +405,7 @@ func _fill_long() -> void:
 	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.set("max_lines", 2)
 	txt.text = Missions.long_text(m)
 	txt.position = Vector2(250, 34)
 	txt.size = Vector2(500, 160)

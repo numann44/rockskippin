@@ -14,6 +14,9 @@ extends SceneTree
 ## they are checked (headless runs frames far faster than real time otherwise).
 ## Then: python3 tools/fit_sheet.py <out> <sheets> for one review sheet per screen.
 ## Narrow it with --sizes=16x9,21x9 and --screens=menu,daily. Never keeps the save it writes.
+## Languages: --lang=tr runs the game in that language. --dump=<file.json> writes every visible
+## label of every screen (its place, its words' real ink box from the glyphs, font size, line
+## count) so tools/i18n/compare_layout.py can hold each language against the English run.
 
 const SIZES := [
 	{"id": "16x9", "h": 1920, "top": 0, "bot": 0},
@@ -38,6 +41,8 @@ var main: Node
 var faults := []
 var shots := 0
 var size_now: Dictionary
+var dump_path := ""
+var dump := {}
 
 
 func _initialize() -> void:
@@ -48,6 +53,8 @@ func _initialize() -> void:
 			check = true
 		elif a.begins_with("--sizes="):
 			only_sizes = a.get_slice("=", 1).split(",")
+		elif a.begins_with("--dump="):
+			dump_path = a.get_slice("=", 1)
 		elif a.begins_with("--screens="):
 			only_screens = a.get_slice("=", 1).split(",")
 	if out_dir == "" and not check:
@@ -107,6 +114,30 @@ func _make_main(screen: String) -> void:
 	root.add_child(main)
 	current_scene = main
 	await _wait(30)
+	_seed_all()
+
+
+## Same random numbers in every run, so a language's run plays exactly like the English one and
+## the two can be compared label by label (each RandomNumberGenerator starts from a random seed)
+func _seed_all() -> void:
+	seed(7)
+	var seen := {}
+	var todo: Array = [main]
+	for n in main.find_children("*", "", true, false):
+		todo.append(n)
+	while not todo.is_empty():
+		var o: Object = todo.pop_back()
+		if o == null or seen.has(o.get_instance_id()):
+			continue
+		seen[o.get_instance_id()] = true
+		for pr in o.get_property_list():
+			if pr["type"] != TYPE_OBJECT or not (int(pr["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE):
+				continue
+			var v = o.get(pr["name"])
+			if v is RandomNumberGenerator:
+				(v as RandomNumberGenerator).seed = 7
+			elif v is RefCounted and v.get_script() != null:
+				todo.append(v)
 
 
 func _run() -> void:
@@ -125,6 +156,10 @@ func _run() -> void:
 	if main:
 		main.queue_free()
 	_clear_save()
+	if dump_path != "":
+		var f := FileAccess.open(dump_path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(dump))
+		f.close()
 	if check:
 		for f in faults:
 			print("FAULT ", f)
@@ -263,7 +298,7 @@ func _case() -> void:
 		main.get("missions_root").closed.emit()
 		main.call("_show_screen", "menu")
 		await _wait(20)
-	if _want("run") or _want("pause") or _want("continue") or _want("gameover"):
+	if _want("run") or _want("words") or _want("pause") or _want("continue") or _want("gameover"):
 		await _run_screens()
 
 
@@ -277,12 +312,30 @@ func _close_popups() -> void:
 
 
 func _run_screens() -> void:
+	_seed_all()
 	main.call("_show_screen", "play")
 	main.set("autoplay", true)
 	main.call("_throw")
 	await _wait(150)
 	if _want("run"):
 		await _snap("run")
+	if _want("words"):
+		# Every in-run word, one at a time where the game shows it, once it has popped to full size
+		var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://i18n/_source.json"))
+		var i := 0
+		for k in src:
+			if not String(src[k]).begins_with("In-run word"):
+				continue
+			var w := String(k).replace("{n}", "7")
+			if w in ["PERFECT!", "EARLY", "LATE", "NICE LANDING!", "LIFTOFF!"]:
+				main.call("_grade", w, Color.WHITE, "+15")
+			else:
+				main.call("_clear_event")
+				main.call("_event", w, Color.WHITE, 99)
+			await _wait(14)
+			await _snap("word_%02d" % i)
+			i += 1
+		main.call("_clear_event")
 	if _want("pause"):
 		main.call("_set_paused", true)
 		await _wait(20)
@@ -340,6 +393,211 @@ func _snap(name: String) -> void:
 		root.get_texture().get_image().save_jpg("%s/%s/%s.jpg" % [out_dir, size_now["id"], name], 0.88)
 	if check:
 		_check(name)
+	if dump_path != "":
+		dump["%s %s" % [size_now["id"], name]] = _dump_screen()
+
+
+## Every visible label (and picture) with a path that is the same in every language
+func _dump_screen() -> Array:
+	var out := []
+	for t in _texts():
+		var n: Control = t["node"]
+		var d := {"path": _ipath(n), "kind": t["kind"], "rect": _ra(t["rect"]),
+			"box": _ra(Rect2(n.get_global_transform_with_canvas().origin, n.size * n.get_global_transform_with_canvas().get_scale()))}
+		if n is Label:
+			var l := n as Label
+			d["text"] = l.text
+			d["shown"] = l.text if l.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED else l.atr(l.text)
+			d["fs"] = l.get_theme_font_size("font_size")
+			d["base"] = (l as FitLabel).base_size if l is FitLabel and (l as FitLabel).base_size > 0 else d["fs"]
+			d["lines"] = l.get_line_count()
+			d["max_lines"] = int(l.get("max_lines")) if l is FitLabel else 0
+			d["in_box"] = l.get_parent() is Container
+			d["lift"] = int(l.get_meta("lift", 0))
+			if l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING and l.autowrap_mode == TextServer.AUTOWRAP_OFF:
+				var f := l.get_theme_font("font")
+				d["trimmed"] = f.get_multiline_string_size(d["shown"], HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x > l.size.x + 1.0
+			var face := _face_of(l)
+			if face:
+				var fx := face.get_global_transform_with_canvas()
+				d["face"] = _ra(Rect2(fx.origin, face.size * fx.get_scale()))
+			d["ink"] = _ra(_glyph_ink(l))
+		elif n is TextureRect:
+			var pr := _picture_ink(n as TextureRect)
+			if pr.size.x > 0:
+				d["ink"] = _ra(pr.intersection(t["rect"]))
+				var grid := _picture_grid(n as TextureRect)
+				if not grid.is_empty():
+					d["grid"] = grid
+					d["gink"] = _ra(pr)
+		out.append(d)
+	return out
+
+
+var _used := {}
+
+
+## The button, plate or card a label is written on (the nearest one up its parents), if any
+func _face_of(l: Label) -> Control:
+	var n := l.get_parent()
+	while n and n != root:
+		if n is BaseButton or n is Panel or n is PanelContainer or n is NinePatchRect or (n is TextureRect and (n as TextureRect).texture):
+			return n as Control
+		n = n.get_parent()
+	return null
+
+
+var _grids := {}
+const GRID := 24
+
+
+## Which cells of a picture's drawn area (GRID x GRID over the area _picture_ink maps the used
+## rect to) hold any non-transparent pixel: rows of "0"/"1"
+func _picture_grid(tr: TextureRect) -> Array:
+	var tex := tr.texture
+	if tex == null or tex.resource_path == "" or tr.flip_h or tr.flip_v:
+		return []
+	var path := tex.resource_path
+	if not _grids.has(path):
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		var rows := []
+		if img != null and not img.is_empty():
+			var u := img.get_used_rect()
+			for gy in GRID:
+				var row := ""
+				for gx in GRID:
+					var x0 := u.position.x + gx * u.size.x / GRID
+					var x1 := u.position.x + (gx + 1) * u.size.x / GRID
+					var y0 := u.position.y + gy * u.size.y / GRID
+					var y1 := u.position.y + (gy + 1) * u.size.y / GRID
+					var hit := false
+					var step := maxi(1, (x1 - x0) / 6)
+					var stepy := maxi(1, (y1 - y0) / 6)
+					for yy in range(y0, maxi(y1, y0 + 1), stepy):
+						for xx in range(x0, maxi(x1, x0 + 1), step):
+							if img.get_pixel(mini(xx, img.get_width() - 1), mini(yy, img.get_height() - 1)).a > 0.25:
+								hit = true
+								break
+						if hit:
+							break
+					row += "1" if hit else "0"
+				rows.append(row)
+		_grids[path] = rows
+	return _grids[path]
+
+
+## Where a picture really draws (its non-transparent pixels), in screen units
+func _picture_ink(tr: TextureRect) -> Rect2:
+	var tex := tr.texture
+	if tex == null or tex.resource_path == "" or tr.flip_h or tr.flip_v:
+		return Rect2()
+	var path := tex.resource_path
+	if not _used.has(path):
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if img == null or img.is_empty():
+			_used[path] = Rect2()
+		else:
+			var u := img.get_used_rect()
+			var sz := Vector2(img.get_size())
+			_used[path] = Rect2(Vector2(u.position) / sz, Vector2(u.size) / sz)
+	var frac: Rect2 = _used[path]
+	if frac.size.x <= 0:
+		return Rect2()
+	var xf := tr.get_global_transform_with_canvas()
+	var box := tr.size
+	var ts := tex.get_size()
+	var area := Rect2(Vector2.ZERO, box)
+	match tr.stretch_mode:
+		TextureRect.STRETCH_KEEP:
+			area = Rect2(Vector2.ZERO, ts)
+		TextureRect.STRETCH_KEEP_CENTERED:
+			area = Rect2((box - ts) / 2.0, ts)
+		TextureRect.STRETCH_KEEP_ASPECT, TextureRect.STRETCH_KEEP_ASPECT_CENTERED:
+			var k := minf(box.x / ts.x, box.y / ts.y)
+			var s2 := ts * k
+			area = Rect2((box - s2) / 2.0 if tr.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED else Vector2.ZERO, s2)
+		TextureRect.STRETCH_KEEP_ASPECT_COVERED:
+			var k2 := maxf(box.x / ts.x, box.y / ts.y)
+			var s3 := ts * k2
+			area = Rect2((box - s3) / 2.0, s3)
+		TextureRect.STRETCH_TILE:
+			return Rect2()
+	var local := Rect2(area.position + frac.position * area.size, frac.size * area.size)
+	return Rect2(xf * local.position, local.size * xf.get_scale())
+
+
+func _ipath(n: Node) -> String:
+	var parts := []
+	while n and n != root:
+		parts.push_front(str(n.get_index()))
+		n = n.get_parent()
+	return "/".join(parts)
+
+
+func _ra(r: Rect2) -> Array:
+	return [snappedf(r.position.x, 0.1), snappedf(r.position.y, 0.1), snappedf(r.size.x, 0.1), snappedf(r.size.y, 0.1)]
+
+
+## The box the label's letters really cover, from the glyph images (accents, descenders and marks
+## included), in screen units. Wrapped labels: the plain line boxes (_ink).
+func _glyph_ink(l: Label) -> Rect2:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var ts := TextServerManager.get_primary_interface()
+	var shown := l.atr(l.text) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else l.text
+	# The shaped lines as the label breaks them (a wrapping label: by its width)
+	var rids := []
+	var keep := []
+	if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		var para := TextParagraph.new()
+		para.width = l.size.x
+		para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		para.add_string(shown, font, fs)
+		keep.append(para)
+		for i in para.get_line_count():
+			rids.append(para.get_line_rid(i))
+	else:
+		for line in shown.split("\n"):
+			var tl := TextLine.new()
+			tl.add_string(line, font, fs)
+			keep.append(tl)
+			rids.append(tl.get_rid())
+	var lines := rids
+	var lh := font.get_height(fs) + l.get_theme_constant("line_spacing")
+	var total := float(lines.size()) * font.get_height(fs) + float(lines.size() - 1) * l.get_theme_constant("line_spacing")
+	var top := 0.0
+	match l.vertical_alignment:
+		VERTICAL_ALIGNMENT_CENTER:
+			top = (l.size.y - total) / 2.0
+		VERTICAL_ALIGNMENT_BOTTOM:
+			top = l.size.y - total
+	var ink := Rect2()
+	var have := false
+	for i in lines.size():
+		var rid: RID = lines[i]
+		var w := ts.shaped_text_get_size(rid).x
+		var x0 := 0.0
+		match l.horizontal_alignment:
+			HORIZONTAL_ALIGNMENT_CENTER:
+				x0 = (l.size.x - w) / 2.0
+			HORIZONTAL_ALIGNMENT_RIGHT:
+				x0 = l.size.x - w
+		var base_y := top + i * lh + font.get_ascent(fs)
+		var pen := x0
+		for g in ts.shaped_text_get_glyphs(rid):
+			var frid: RID = g["font_rid"]
+			if frid.is_valid() and int(g["index"]) != 0:
+				var off: Vector2 = ts.font_get_glyph_offset(frid, Vector2i(fs, 0), int(g["index"]))
+				var sz: Vector2 = ts.font_get_glyph_size(frid, Vector2i(fs, 0), int(g["index"]))
+				if sz.x > 0 and sz.y > 0:
+					var r := Rect2(Vector2(pen, base_y) + (g["offset"] as Vector2) + off, sz)
+					ink = r if not have else ink.merge(r)
+					have = true
+			pen += float(g["advance"]) * int(g.get("repeat", 1))
+	if not have:
+		return _ink(l)
+	var o := float(l.get_theme_constant("outline_size")) / 2.0
+	return l.get_global_transform_with_canvas() * ink.grow(o)
 
 
 # ----------------------------------------------------------------- layout rules
@@ -389,6 +647,9 @@ func _collect(n: Node, layer: int, clip, out: Array) -> void:
 			var r2 := gr if clip == null else gr.intersection(clip)
 			if r2.size.x > 1 and r2.size.y > 1:
 				out.append({"kind": "icon", "node": c, "rect": r2, "text": "%s (%s)" % [c.name, (c as TextureRect).texture.resource_path.get_file() if (c as TextureRect).texture else "?"], "layer": layer, "order": out.size()})
+		if c.has_meta("fit_block") and a > 0.3:
+			var br: Rect2 = c.get_global_transform_with_canvas() * (c.get_meta("fit_block") as Rect2)
+			out.append({"kind": "icon", "node": c, "rect": br if clip == null else br.intersection(clip), "text": "%s (drawn)" % c.name, "layer": layer, "order": out.size()})
 		if a > 0.9 and (n is NinePatchRect or n is Panel or n is PanelContainer) or (n is ColorRect and (n as ColorRect).color.a * a > 0.35):
 			out.append({"kind": "cover", "node": n, "rect": gr, "layer": layer, "order": out.size()})
 		if c.clip_contents:

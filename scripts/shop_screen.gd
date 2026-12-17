@@ -285,6 +285,11 @@ func _no_ads_face(card: Control) -> void:
 	var nl: Label = main._label(84, PANEL_TEXT, false)
 	nl.text = "NO ADS"
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if Loc.lang != "en":
+		# A longer wording takes two lines on the card rather than shrinking to a small one
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.set("max_lines", 2)
+		nl.set("fit_height", 150.0)
 	nl.position = Vector2(225, 40)
 	nl.size = Vector2(380, 150)
 	card.add_child(nl)
@@ -657,6 +662,8 @@ func _ad_button(sz: Vector2) -> Control:
 		row.add_child(tv)
 		var fl: Label = main._label(int(sz.y * 0.56), Color.WHITE)
 		fl.text = "FREE"
+		# A longer word gets smaller rather than run off the button past the TV
+		fl.set("max_w", sz.x - sz.y * 0.72 - 8.0 - 28.0)
 		row.add_child(fl)
 		return kb
 	if Art.tex("shop_button_ad"):

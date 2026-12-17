@@ -240,3 +240,31 @@ static func f(s: String, args: Dictionary) -> String:
 	for k in args:
 		out = out.replace("{%s}" % k, str(args[k]))
 	return out
+
+
+## How far the ink of `s` (as shown in the game font chain) reaches below the baseline, in pixels
+static func ink_below(s: String, fs: int) -> float:
+	return maxf(0.0, ink_span(s, fs).y)
+
+
+## The ink of `s` in the game font chain, up and down from the baseline: x = top (negative is above
+## the baseline), y = bottom
+static func ink_span(s: String, fs: int) -> Vector2:
+	var font := load(GAME_FONT) as Font
+	if font == null or s == "":
+		return Vector2.ZERO
+	var ts := TextServerManager.get_primary_interface()
+	var tl := TextLine.new()
+	tl.add_string(s, font, fs)
+	var top := INF
+	var low := -INF
+	for g in ts.shaped_text_get_glyphs(tl.get_rid()):
+		var frid: RID = g["font_rid"]
+		if frid.is_valid() and int(g["index"]) != 0:
+			var off: Vector2 = ts.font_get_glyph_offset(frid, Vector2i(fs, 0), int(g["index"]))
+			var sz: Vector2 = ts.font_get_glyph_size(frid, Vector2i(fs, 0), int(g["index"]))
+			if sz.y > 0:
+				var y0 := (g["offset"] as Vector2).y + off.y
+				top = minf(top, y0)
+				low = maxf(low, y0 + sz.y)
+	return Vector2(top, low) if top < INF else Vector2.ZERO
