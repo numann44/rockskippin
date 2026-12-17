@@ -19,10 +19,11 @@ no push service, no data collected). Approved by the user 2026-12-17.
    GitHub release (or AssetLib / its GMP menu), enable it in Project Settings > Plugins, and for
    iOS also in the iOS export preset's plugin list. Same addon version for both platforms.
 2. Android uses the gradle build (already needed for AdMob / billing).
-3. Status bar icon: the white silhouette `ic_stat_skip` (Android drawable, see art prompt
-   `rockskippin-prompts/notify-icon-pack-49/`) generated into
-   `android/build/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_stat_skip.png`
-   (24/36/48/72/96 px). Without it Android drops every notification ("no valid small icon").
+3. Status bar icon: the white silhouette `ic_stat_skip` (art pack 49, source in
+   `tools/android_res/source/`) is ready in `tools/android_res/drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/`
+   (24/36/48/72/96 px, white on transparent). After installing the Android build template, copy
+   those folders into `android/build/res/`. Without it Android drops every notification ("no valid
+   small icon").
 4. Remove the two permissions the plugin adds that the game does not need (Google Play restricts
    them; a few minutes of drift is fine for a reminder). In `android/build/AndroidManifest.xml`,
    inside `<manifest>` (with `xmlns:tools="http://schemas.android.com/tools"`):
