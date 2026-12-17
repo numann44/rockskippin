@@ -15,6 +15,7 @@ extends Control
 
 signal closed
 
+const Num := preload("res://scripts/num.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Store := preload("res://scripts/store.gd")
 const Ads := preload("res://scripts/ads.gd")
@@ -295,7 +296,7 @@ func _build_free(tile: Control) -> void:
 		d.position = Vector2(40, 34)
 		tile.add_child(d)
 	var plus: Label = main._label(64, PANEL_TEXT, false)
-	plus.text = "+%d" % Shop.AD_DIA
+	plus.text = Num.plus(Shop.AD_DIA)
 	plus.position = FREE_PLUS - Vector2(60, 45)
 	plus.size = Vector2(120, 90)
 	tile.add_child(plus)
@@ -742,9 +743,4 @@ func _shake(c: Control) -> void:
 
 
 static func _num(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return s + out
+	return Num.fmt(n)
