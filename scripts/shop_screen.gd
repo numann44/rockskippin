@@ -419,7 +419,7 @@ func _buy_no_ads() -> void:
 		if not ok or not main.shop.no_ads:
 			refresh()
 			return
-		main._play("perfect", 1.2, -4.0)
+		main._play("purchase", 1.0, -4.0)
 		refresh()
 		main._pop(_no_ads_owned, 1.06))
 
@@ -736,6 +736,7 @@ func _coin_pile(tier: int, r: Rect2) -> Control:
 
 
 func _shake(c: Control) -> void:
+	main._play("error", 1.0, -4.0)
 	var x := c.position.x
 	var tw := create_tween()
 	for k in [14.0, -12.0, 8.0, -4.0, 0.0]:
