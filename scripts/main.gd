@@ -5063,8 +5063,9 @@ func _notification(what: int) -> void:
 			# Home button, app switcher, a call...: a run in progress waits on the pause screen
 			_pause_if_running()
 			if what == NOTIFICATION_APPLICATION_PAUSED:
-				_bank_run_gold()
+				# Reminders save the whole game, which drops run_bank: bank after them
 				_plan_reminders()
+				_bank_run_gold()
 		NOTIFICATION_APPLICATION_RESUMED:
 			# Back in the same process: the run goes on and pays at its game over as usual
 			_clear_run_bank()
