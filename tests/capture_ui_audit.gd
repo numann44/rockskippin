@@ -145,6 +145,6 @@ func _process(_delta: float) -> bool:
 		1260:
 			_snap("15_game_over")
 		1280:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+			for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 			return true
 	return false

@@ -18,7 +18,7 @@ var fails := 0
 
 
 func _initialize() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	main = load("res://scenes/main.tscn").instantiate()
 	main.set("screen", "play")
 	root.add_child(main)

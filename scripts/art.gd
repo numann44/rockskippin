@@ -83,6 +83,8 @@ const TILES := {
 	"ui_button_music_off": ["kit_tile_off", "icon_music_off"],
 	"ui_button_sound_on": ["kit_tile", "icon_sound"],
 	"ui_button_sound_off": ["kit_tile_off", "icon_sound_off"],
+	"ui_button_notify_on": ["kit_tile", "icon_notify"],
+	"ui_button_notify_off": ["kit_tile_off", "icon_notify_off"],
 	"ui_button_back": ["kit_tile", "icon_back"],
 	"ui_button_next": ["kit_tile", "icon_arrow"],
 	"ui_button_home": ["kit_tile", "icon_home"],

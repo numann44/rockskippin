@@ -47,7 +47,7 @@ func _initialize() -> void:
 	_ok(e.count == d.count and e.login_step == d.login_step and e.x2_used == 10 and e.started, "save and load")
 
 	# --- the game
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	var sc := ConfigFile.new()
 	sc.set_value("progress", "first_game_done", true)
 	sc.set_value("record", "score", 2000)
@@ -153,7 +153,7 @@ func _process(_delta: float) -> bool:
 				_ok(not main.get("dia").can_claim_login("2999-01-01") and (main.get("dia").count > c0 or int(main.get("gold")) > g0), "COLLECT pays after a snooze")
 				step = 9
 		9:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+			for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 			print("diamonds_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 			quit(1 if fails > 0 else 0)
 			return true

@@ -9,7 +9,9 @@ extends Control
 ##   GOLD     3 bundles bought with diamonds (a second tap confirms: BUY?)
 ##   RESTORE  small text button (iOS requires it for NO ADS)
 ## Opens from the SHOP button on the menu and from a tap on the diamond + gold counter.
-## Purchases go through store.gd and the ad through ads.gd: both STUBS that succeed at once.
+## Purchases go through store.gd (Google Play Billing; a stub on desktop) and the free diamond's
+## ad through ads.gd. A pack or NO ADS the store cannot sell right now (offline, not reached yet)
+## and the FREE button without a loaded ad are dimmed and do nothing.
 
 signal closed
 
@@ -344,7 +346,19 @@ func refresh() -> void:
 		_free_dots[k].queue_redraw()
 	_free_btn.visible = left > 0
 	_free_clock.visible = left <= 0
+	_free_btn.modulate = Color.WHITE if Ads.rewarded_ready("shop_diamond") else Color(1, 1, 1, 0.45)
 	_update_clock()
+	# Store prices (the player's own currency once the store answered) and what can be bought
+	var sell := [Shop.NO_ADS]
+	sell.append_array(Shop.PACKS)
+	for p in sell:
+		var b: Control = _buttons[p["id"]]
+		var l: Label = b.get_meta("label", null)
+		if l and l.text != Store.price_text(p):
+			l.text = Store.price_text(p)
+			_fit(l, float(b.get_meta("fit_w", 200.0)))
+		if not _busy:
+			b.modulate = Color.WHITE if Store.can_buy(String(p["id"])) else Color(1, 1, 1, 0.45)
 	for g in Shop.GOLD_BUNDLES:
 		var b: Control = _buttons[g["id"]]
 		var l: Label = b.get_meta("label")
@@ -370,43 +384,49 @@ func _process(delta: float) -> void:
 ## Out of free diamonds: the button's place shows the time until tomorrow's ("5h 12m")
 func _update_clock() -> void:
 	_clock = 20.0
-	var t := Time.get_time_dict_from_system()
-	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	var left := int(ceil(main._seconds_to_next_day()))
 	_free_clock.text = "%dh %02dm" % [left / 3600, (left % 3600) / 60]
 
 
 # ================================================================= actions
 
+## The diamonds themselves are given (and saved) by main._store_grant when the store confirms;
+## here only the flight to the counter
 func _buy_pack(p: Dictionary, b: Control) -> void:
+	if not Store.can_buy(String(p["id"])):
+		_shake(b)
+		return
 	_busy = true
 	b.modulate = Color(1, 1, 1, 0.6)
 	Store.buy(get_tree(), String(p["id"]), func(ok: bool) -> void:
 		_busy = false
 		b.modulate = Color.WHITE
-		if not ok:
-			return
-		main.dia.add(int(p["dia"]))
-		main._save()
-		main._fly_diamonds(int(p["dia"]), b.get_global_rect().get_center())
+		if ok:
+			main._fly_diamonds(int(p["dia"]), b.get_global_rect().get_center())
 		refresh())
 
 
 func _buy_no_ads() -> void:
+	if not Store.can_buy(String(Shop.NO_ADS["id"])):
+		_shake(_no_ads_btn)
+		return
 	_busy = true
 	_no_ads_btn.modulate = Color(1, 1, 1, 0.6)
 	Store.buy(get_tree(), String(Shop.NO_ADS["id"]), func(ok: bool) -> void:
 		_busy = false
 		_no_ads_btn.modulate = Color.WHITE
-		if not ok:
+		if not ok or not main.shop.no_ads:
+			refresh()
 			return
-		main.shop.no_ads = true
-		main._save()
 		main._play("perfect", 1.2, -4.0)
 		refresh()
 		main._pop(_no_ads_owned, 1.06))
 
 
 func _watch_ad() -> void:
+	if not Ads.rewarded_ready("shop_diamond"):
+		_shake(_free_btn)
+		return
 	_busy = true
 	Ads.show_rewarded(get_tree(), "shop_diamond", func(ok: bool) -> void:
 		_busy = false
@@ -445,7 +465,8 @@ func _do_restore() -> void:
 	_busy = true
 	Store.restore(get_tree(), func(ids: Array) -> void:
 		_busy = false
-		if ids.has(Shop.NO_ADS["id"]):
+		# Owned purchases were already delivered through main._store_grant; this only makes sure
+		if ids.has(Shop.NO_ADS["id"]) and not main.shop.no_ads:
 			main.shop.no_ads = true
 			main._save()
 		refresh())
@@ -592,6 +613,8 @@ func _price_button(text: String, sz: Vector2, art_id: String, color: Color) -> C
 	l.text = text
 	b.add_child(l)
 	_fit(l, sz.x - 40.0)
+	b.set_meta("label", l)
+	b.set_meta("fit_w", sz.x - 40.0)
 	return b
 
 
