@@ -51,6 +51,8 @@ const ShopScript := preload("res://scripts/shop.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
 const Store := preload("res://scripts/store.gd")
 const AdRules := preload("res://scripts/ad_rules.gd")
+const Notify := preload("res://scripts/notify.gd")
+const RemindersScript := preload("res://scripts/reminders.gd")
 const TopupCard := preload("res://scripts/topup_card.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
@@ -437,6 +439,8 @@ var rate_root: Control
 var shop_root: Control
 var btn_shop: Control
 var shop = ShopScript.new()
+## Reminder notifications: what and when (scripts/reminders.gd), sent through scripts/notify.gd
+var reminders = RemindersScript.new()
 ## When the game over interstitial may show (scripts/ad_rules.gd); saved
 var ad_rules = AdRules.new()
 ## True while the game over card waits for its interstitial to close
@@ -634,6 +638,8 @@ var tap_label: Label
 var hint_label: Label
 var btn_play: Control
 var btn_music: Control
+## SETTINGS: the REMINDERS switch (notifications)
+var btn_notify: Control
 var btn_sound: Control
 var btn_help: Control
 ## SETTINGS bottom row: PRIVACY (the policy page) and AD CHOICES (Google's consent form again,
@@ -1218,6 +1224,19 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 			if on:
 				c.draw_arc(o + Vector2(6, 0) * u, 18 * u, -0.9, 0.9, 12, ink, w * 1.1, true)
 				c.draw_arc(o + Vector2(6, 0) * u, 32 * u, -0.9, 0.9, 16, ink, w * 1.1, true)
+		"notify":
+			# A bell, crossed out when off (placeholder until ui_button_notify_on/off arrive)
+			var bell := PackedVector2Array()
+			for k in 13:
+				var a := PI + PI * k / 12.0
+				bell.append(o + Vector2(cos(a) * 24, -6 + sin(a) * 28) * u)
+			bell.append_array(PackedVector2Array([o + Vector2(24, 20) * u, o + Vector2(34, 28) * u,
+				o + Vector2(-34, 28) * u, o + Vector2(-24, 20) * u]))
+			c.draw_colored_polygon(bell, ink)
+			c.draw_polyline(bell + PackedVector2Array([bell[0]]), TEXT_DARK, w * 0.8, true)
+			c.draw_circle(o + Vector2(0, 36) * u, 8 * u, ink)
+			if not on:
+				c.draw_line(o + Vector2(-38, -38) * u, o + Vector2(38, 38) * u, TEXT_DARK, w * 1.4, true)
 		"music":
 			var stem_x := [-14.0, 22.0]
 			c.draw_line(o + Vector2(stem_x[0], 20) * u, o + Vector2(stem_x[0], -28) * u, ink, w * 1.2)
@@ -1950,11 +1969,14 @@ func _claim_login() -> void:
 	else:
 		_fly_diamonds(int(r["dia"]), from)
 	_play("perfect", 1.5, -4.0)
+	reminders.gift_claims += 1
 	_save()
 	_fill_login()
 	login_collect.visible = false
 	login_close.visible = false
-	get_tree().create_timer(1.1).timeout.connect(_close_login)
+	get_tree().create_timer(1.1).timeout.connect(func() -> void:
+		_close_login()
+		_maybe_ask_reminders())
 
 
 ## X: closes without claiming; the gift stays for today and comes back after the next run
@@ -2548,18 +2570,23 @@ func _build_settings() -> void:
 	panel.add_child(settings_close)
 	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
 	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
+	btn_notify = _icon_button(_audio_art("notify", _notify_shown_on()), "notify", _notify_shown_on())
 	btn_help = _icon_button("ui_button_help", "help", true)
 	btn_rate = _icon_button("ui_button_rate", "rate", true)
-	var items := [[btn_music, "MUSIC"], [btn_sound, "SOUND"], [btn_help, "HOW TO PLAY"], [btn_rate, "RATE US"]]
-	for i in items.size():
-		var b: Control = items[i][0]
-		var cx := -190.0 if i % 2 == 0 else 190.0
-		var cy := 150.0 + 300.0 * float(i / 2)
+	# Three switches on the top row (music, sound, reminders), how to play and RATE US under them
+	var items := [[btn_music, "MUSIC", -240.0, 0], [btn_sound, "SOUND", 0.0, 0], [btn_notify, "REMINDERS", 240.0, 0],
+		[btn_help, "HOW TO PLAY", -190.0, 1], [btn_rate, "RATE US", 190.0, 1]]
+	for it in items:
+		var b: Control = it[0]
+		var cx: float = it[2]
+		var cy := 150.0 + 300.0 * float(it[3])
 		_anchor(b, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 75, cy, cx + 75, cy + 150))
 		panel.add_child(b)
-		var l := _label(38, TEXT_PANEL, false)
-		l.text = String(items[i][1])
-		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 180, cy + 158, cx + 180, cy + 210))
+		# The top row's words are a little smaller so REMINDERS keeps clear of the panel's rim
+		var half := 118.0 if int(it[3]) == 0 else 180.0
+		var l := _label(34 if int(it[3]) == 0 else 38, TEXT_PANEL, false)
+		l.text = String(it[1])
+		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - half, cy + 158, cx + half, cy + 210))
 		panel.add_child(l)
 	# Bottom row: the shared kit's teal button (pack 44), words in the game font
 	btn_privacy = kit_button("secondary", "PRIVACY", 340, 120, 50)
@@ -2588,6 +2615,7 @@ func _open_settings(on: bool) -> void:
 	_play("click")
 	if on:
 		_layout_settings_row()
+		_refresh_notify_button()
 	settings_root.visible = on
 
 
@@ -3025,6 +3053,119 @@ func _start_services() -> void:
 		if is_instance_valid(shop_root) and shop_root.visible:
 			shop_root.refresh()
 	Store.start(get_tree(), _store_grant)
+	Notify.start()
+	_reminders_opened()
+
+
+# ----------------------------------------------------------------- reminders (notifications)
+## Planning lives in scripts/reminders.gd, sending in scripts/notify.gd. Here: the game's side.
+
+## The game opened (launch, back from the background): whatever was planned is cancelled (the
+## player is here), the lines already shown are remembered, and the hour is noted
+func _reminders_opened() -> void:
+	if demo or autoplay:
+		return
+	Notify.cancel(reminders.settle(Time.get_unix_time_from_system()))
+	reminders.note_open(int(Time.get_time_dict_from_system()["hour"]))
+	_save()
+
+
+## Going to the background or closing: plans the next days' lines (nothing without the switch on
+## and the phone's permission)
+func _plan_reminders() -> void:
+	if demo or autoplay:
+		return
+	Notify.cancel(reminders.settle(Time.get_unix_time_from_system()))
+	if reminders.enabled and Notify.has_permission():
+		var now := Time.get_unix_time_from_system()
+		for n in reminders.plan(_reminder_facts()):
+			Notify.schedule(int(n["id"]), int(round(float(n["at"]) - now)), String(n["title"]), String(n["body"]))
+	_save()
+
+
+## What is true now, for the lines (scripts/reminders.gd plan)
+func _reminder_facts() -> Dictionary:
+	day_guard.update_now()
+	var gift: Dictionary = dia.login_today()
+	var last: Dictionary = Themes.all()[map_selected]
+	if not is_map_owned(last):
+		last = Themes.all()[0]
+	return {
+		"now": Time.get_unix_time_from_system(),
+		"bias": DayGuardScript.system_bias(),
+		"to_next": _seconds_to_next_day(),
+		"gift_day": int(gift["day"]),
+		"gift_dia": int(gift.get("dia", 0)),
+		"unlock": _affordable_unlock(),
+		"best": overall_best,
+		"best_text": _thousands(overall_best),
+		"last_map": String(last["name"]),
+		"diamonds": ShopScript.AD_PER_DAY > 0,
+	}
+
+
+## The cheapest locked map (or else stone) the gold already pays for, by name ("" if none)
+func _affordable_unlock() -> String:
+	for list in [Themes.all(), Throwables.all()]:
+		var pick := {}
+		for t in list:
+			var price := int(t.get("price", 0))
+			if price <= 0 or t.has("dia") or price > gold:
+				continue
+			var mine: bool = owned_maps.has(String(t["id"])) if list == Themes.all() else owned.has(String(t["id"]))
+			if not mine and (pick.is_empty() or price < int(pick["price"])):
+				pick = t
+		if not pick.is_empty():
+			return String(pick["name"])
+	return ""
+
+
+## After the second daily gift: the phone's permission question, once
+func _maybe_ask_reminders() -> void:
+	if demo or autoplay or not reminders.should_ask():
+		return
+	reminders.asked = true
+	_save()
+	Notify.ask_permission(func(_granted: bool) -> void:
+		_refresh_notify_button())
+
+
+## SETTINGS switch: off <-> on. Turning it on asks the phone the first time; after a "no" the
+## phone's own settings page for the game opens (the game never asks twice)
+func _toggle_reminders() -> void:
+	_play("click")
+	if reminders.enabled and (Notify.has_permission() or not reminders.asked):
+		reminders.enabled = false
+	elif not Notify.has_permission():
+		reminders.enabled = true
+		if reminders.asked:
+			Notify.open_settings()
+		else:
+			reminders.asked = true
+			Notify.ask_permission(func(_granted: bool) -> void:
+				_refresh_notify_button())
+	else:
+		reminders.enabled = true
+	_save()
+	_refresh_notify_button()
+
+
+## The switch shows ON only when reminders can really come (switch on and permission given, or
+## not asked yet: then the question comes with the second gift)
+func _notify_shown_on() -> bool:
+	return reminders.enabled and (Notify.has_permission() or not reminders.asked)
+
+
+func _refresh_notify_button() -> void:
+	if btn_notify == null:
+		return
+	var on := _notify_shown_on()
+	var tex := Art.tex(_audio_art("notify", on))
+	if btn_notify is TextureRect and tex:
+		(btn_notify as TextureRect).texture = tex
+	else:
+		btn_notify.set_meta("on", on)
+		btn_notify.queue_redraw()
 
 
 ## Every store purchase is delivered here, once per purchase token (scripts/shop.gd grant): the
@@ -4420,6 +4561,7 @@ func _load_save() -> void:
 	shop.load_from(cf)
 	ad_rules.load_from(cf)
 	rate.load_from(cf)
+	reminders.load_from(cf)
 	# Diamonds to start with (players from before diamonds get them once too)
 	if not (demo or autoplay):
 		dia.ensure_start()
@@ -4518,6 +4660,7 @@ func _save() -> void:
 		missions.save_to(cf)
 		day_guard.save_to(cf)
 		dia.save_to(cf)
+		reminders.save_to(cf)
 		shop.save_to(cf)
 		ad_rules.save_to(cf)
 		rate.save_to(cf)
@@ -4585,6 +4728,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(btn_sound, pos):
 					_toggle_audio("sound")
 					_press(btn_sound)
+				elif _hit(btn_notify, pos):
+					_press(btn_notify)
+					_toggle_reminders()
 				elif _hit(btn_help, pos):
 					_press(btn_help)
 					settings_root.visible = false
@@ -4684,6 +4830,7 @@ func _notification(what: int) -> void:
 			_pause_if_running()
 			if what == NOTIFICATION_APPLICATION_PAUSED:
 				_bank_run_gold()
+				_plan_reminders()
 		NOTIFICATION_APPLICATION_RESUMED:
 			# Back in the same process: the run goes on and pays at its game over as usual
 			_clear_run_bank()
@@ -4691,6 +4838,9 @@ func _notification(what: int) -> void:
 				net_time.check_if_old()
 			Ads.on_resume()
 			Store.on_resume()
+			_reminders_opened()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_plan_reminders()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_on_back()
 	# Quitting: let the profile go so nothing leaks at exit
@@ -4698,6 +4848,7 @@ func _notification(what: int) -> void:
 		adaptive = null
 		# The store's static callbacks point at this node: drop them before it goes
 		Store.detach()
+		Notify.detach()
 		Art.prefetch([], "world")
 		Art.prefetch([], "album")
 
@@ -4853,6 +5004,7 @@ func _on_back() -> void:
 				return
 			match screen:
 				"menu", "title":
+					_plan_reminders()
 					get_tree().quit()
 				"maps":
 					_close_maps()
