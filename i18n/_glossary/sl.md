@@ -8,6 +8,7 @@ COMBO -> KOMBO
 LONG / QUICK -> DOLG! / HITER! (agrees with "odboj"); reward lines DOLGI / HITRI
 skip (noun) -> odboj (one bounce on the water; unambiguous)
 skip (verb) -> metati / vreči (throw)
+BOUNCE / BOUNCY (bounce mechanic, map tag) -> ODSKOK / ODSKOKI (kept distinct from "odboj" = skip)
 run -> met ("v enem metu")
 stone -> kamen
 gold -> zlato

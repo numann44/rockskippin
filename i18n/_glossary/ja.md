@@ -19,6 +19,6 @@ run (one play) -> 1プレイ
 creature -> いきもの
 level -> レベル
 best (score) -> ベスト (NEW BEST -> ベスト更新)
-mission / goal -> ミッション (done -> 達成)
+mission / goal -> ミッション (done -> 達成; GOAL reward line -> ミッション達成)
 LEGENDARY / EPIC / RARE / COMMON -> レジェンド / エピック / レア / ノーマル (gacha-style rarity words)
 tap -> タップ

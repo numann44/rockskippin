@@ -21,3 +21,4 @@ run -> partida
 creature -> criatura
 level -> nível
 unlock -> liberar (shorter than desbloquear)
+DAILY tab -> DIÁRIAS (missões diárias; "diário" = diary)

@@ -165,7 +165,7 @@
  "FLY {n} times in one run": "บิน {n} ครั้งในรอบเดียว",
  "Clear {n} RUSH in one run": "ซิ่งผ่าน {n} ครั้งในรอบเดียว",
  "{n} skips in one run": "กระดอน {n} ครั้งในรอบเดียว",
- "Stay at x5 for {n} skips": "อยู่ที่ x5 นาน {n} ครั้ง",
+ "Stay at x5 for {n} skips": "รักษา x5 ไว้ {n} ครั้ง",
  "First {n} skips all PERFECT": "{n} ครั้งแรกเพอร์เฟกต์หมด",
  "Reach {n} m with {thr}": "ไปให้ถึง {n} ม. ด้วย {thr}",
  "Score {n} with {thr}": "ทำ {n} คะแนนด้วย {thr}",

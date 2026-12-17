@@ -19,8 +19,8 @@ run (one play) -> 한 판
 creature -> 생물
 daily gift -> 출석 선물 (Korean login-reward convention), DAY {n} -> {n}일차
 level -> 레벨
-best (score) -> 최고 기록 / 최고
-mission / goal -> 미션 / 목표
+best (score) -> 최고 기록 / 최고; NEW BEST -> 신기록
+mission / goal -> 미션 / 목표 (DAILY tab -> 미션; GOAL done -> 목표 달성)
 LEGENDARY / EPIC / RARE / COMMON -> 전설 / 영웅 / 희귀 / 일반
 tap -> 탭
-{thr} lines use "(으)로" because the particle depends on the stone name
+{thr} lines use "{thr} 장착 후 ..." (no particle after the stone name, so it works for every name)

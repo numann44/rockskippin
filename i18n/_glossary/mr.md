@@ -1,7 +1,7 @@
 # Marathi (mr) glossary - everyday Marathi; English game words in Devanagari where Marathi players use them
 PERFECT -> परफेक्ट (shout: परफेक्ट!; counts: "{n} परफेक्ट")
 EARLY -> लवकर
-LATE -> उशीर
+LATE -> उशिरा (adverb, like लवकर)
 FLY -> भरारी (soaring flight; gauge/mechanic); missions: भरारी घ्या
 RUSH -> टर्बो (fast double-points section); clear a RUSH -> टर्बो पार करा; RUSH CLEAR -> टर्बो पार!
 COMBO -> कॉम्बो

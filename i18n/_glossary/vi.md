@@ -22,5 +22,5 @@ run (one play) -> lượt
 creature -> sinh vật
 level -> cấp
 best (score) -> kỷ lục
-mission / goal -> nhiệm vụ / mục tiêu
+mission / goal -> nhiệm vụ / mục tiêu (GOAL done -> ĐẠT MỤC TIÊU)
 LEGENDARY / EPIC / RARE / COMMON -> HUYỀN THOẠI / SỬ THI / HIẾM / THƯỜNG

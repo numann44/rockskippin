@@ -20,3 +20,4 @@ mission / goal -> missió (GOAL! shout -> ACONSEGUIT!)
 run -> partida
 creature -> criatura
 level -> nivell
+DAILY tab -> DIÀRIES (missions diàries; "diari" = newspaper/diary)
