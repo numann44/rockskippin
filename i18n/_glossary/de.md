@@ -1,0 +1,24 @@
+# German (de) glossary
+
+- PERFECT -> PERFEKT (as a count: "{n} PERFEKT"; plural skips: "PERFEKT-Hüpfer")
+- EARLY -> ZU FRÜH (bare "FRÜH" reads oddly as feedback)
+- LATE -> ZU SPÄT
+- FLY -> FLUG (mechanic/gauge noun; missions count "FLÜGE")
+- RUSH -> TURBO (short, every German kid knows it; "TURBO x2", "TURBO-ZONE")
+- COMBO -> COMBO (usual in German games)
+- LONG / QUICK -> LANG! / SCHNELL!
+- skip (noun) -> Hüpfer; skip (verb) -> hüpfen (the stone "hüpft" over the water; cute, all regions understand it)
+- stone -> Stein
+- gold -> Gold
+- diamonds -> Diamanten
+- map / world -> Welt (tab: WELTEN)
+- level (map level) -> LEVEL (what German kids say in games)
+- mastery -> MEISTERSCHAFT; MASTER -> MEISTER (established game term)
+- album -> ALBUM
+- rank -> RANG
+- best (score) -> REKORD
+- run -> Runde
+- creatures -> Tiere (CRITTERS tag: TIERCHEN)
+- missions -> Aufgaben; goals -> Ziele; GOAL! -> ZIEL!
+- BOUNCE / BOUNCY -> SPRUNG / FEDERND
+- tap -> tippen (TIPPE / TIPPEN)

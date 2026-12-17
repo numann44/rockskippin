@@ -16,6 +16,7 @@ extends RefCounted
 ## is the game font; other scripts come from fallback fonts in art/fonts, cut down to the letters
 ## the game uses (tools/subset_fonts.py). The current language's font is tried first.
 
+const SafeSave := preload("res://scripts/safe_save.gd")
 const SAVE_PATH := "user://save.cfg"
 const GAME_FONT := "res://art/fonts/SkippinOne-Regular.ttf"
 

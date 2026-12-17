@@ -1,0 +1,27 @@
+# Norwegian Bokmål (nb) glossary
+
+- PERFECT -> PERFEKT (inflected PERFEKTE where grammar needs it: "PERFEKTE smutt")
+- EARLY -> TIDLIG
+- LATE -> SENT
+- FLY -> FLY (the Norwegian verb "å fly"; works as gauge word and imperative: "FLY {n} ganger i dag")
+- RUSH -> TURBO ("TURBO x2", "TURBOSONE")
+- COMBO -> COMBO (usual in Norwegian games)
+- LONG / QUICK -> LANG! / KJAPP!
+- skip (noun) -> smutt (pl. smutt, def. smuttene); skip (verb) -> kaste smutt (the real Norwegian expression for stone skipping)
+- throw -> kaste / kast
+- stone -> stein
+- gold -> gull
+- diamonds -> diamanter
+- map / world -> verden (tab: VERDENER)
+- level (map level) -> NIVÅ
+- mastery -> MESTRING; MASTER -> MESTER
+- album -> ALBUM
+- rank -> RANG
+- best (score) -> REKORD
+- run -> runde
+- creatures -> dyr (CRITTERS tag: SMÅDYR)
+- missions -> oppdrag; goals -> mål; GOAL! -> MÅL!
+- BOUNCE / BOUNCY -> SPRETT / SPRETTEN
+- tap -> trykke (TRYKK)
+- lake -> vann ("Morgenvannet", fallback "Vannet") as Norwegians say for lakes
+- Names use Norwegian sentence case ("Blå havdrage"), not English title case.
