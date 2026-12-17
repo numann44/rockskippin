@@ -363,7 +363,7 @@ func _fill() -> void:
 			if main.album.is_found(String(e["id"])):
 				found += 1
 		var head: Label = main._label(42, Album.COLOR[tier])
-		head.text = "%s  %d/%d" % [TIER_NAMES[tier], found, entries.size()]
+		head.text = "%s  %d/%d" % [Loc.t(TIER_NAMES[tier]), found, entries.size()]
 		head.custom_minimum_size = Vector2(0, 70)
 		_list.add_child(head)
 		_list.add_child(_tier_reward_row(map_id, tier))
@@ -682,7 +682,7 @@ func _add_info(card: Control, e: Dictionary) -> void:
 			card.add_child(dot)
 		y += 56.0
 	var seen: Label = main._label(38, Color(PANEL_TEXT, 0.8), false)
-	seen.text = "SEEN " + Num.fmt(int(main.album.seen.get(String(e["id"]), 0)))
+	seen.text = Loc.f("SEEN {n}", {"n": Num.fmt(int(main.album.seen.get(String(e["id"]), 0)))})
 	seen.position = Vector2(20, 922)
 	seen.size = Vector2(CARD.x - 40, 46)
 	card.add_child(seen)

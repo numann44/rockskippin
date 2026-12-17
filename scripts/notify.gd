@@ -39,8 +39,8 @@ static func start() -> void:
 		# Android only (iOS has no channels)
 		if _plugin.has_method("create_notification_channel"):
 			_plugin.create_notification_channel({
-				"channel_id": CHANNEL, "channel_name": "Reminders",
-				"channel_description": "Daily gift and mission reminders",
+				"channel_id": CHANNEL, "channel_name": Loc.t("Reminders"),
+				"channel_description": Loc.t("Daily gift and mission reminders"),
 				"channel_importance": 3, "badge_enabled": false})
 	else:
 		print("[notify] STUB (no notification plugin in this build)")

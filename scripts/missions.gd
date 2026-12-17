@@ -358,14 +358,15 @@ static func text(m: Dictionary) -> String:
 	var t := template(m)
 	var s := String(t.get("text", "?"))
 	var n := int(m["target"])
+	# "1 RUSH", "FLY 1 times" read better in the singular (their own translation keys)
+	if n == 1:
+		s = s.replace("FLY {n} times", "FLY once").replace("Clear {n} RUSH", "Clear a RUSH")
+	s = Loc.t(s)
 	s = s.replace("{n}", _num(n))
 	if String(m["thr"]) != "":
-		s = s.replace("{thr}", _thr_name(String(m["thr"])))
+		s = s.replace("{thr}", Loc.t(_thr_name(String(m["thr"]))))
 	if String(m["map"]) != "":
-		s = s.replace("{map}", _map_name(String(m["map"])))
-	# "1 RUSH", "FLY 1 times" read better in the singular
-	if n == 1:
-		s = s.replace("FLY 1 times", "FLY once").replace("Clear 1 RUSH", "Clear a RUSH")
+		s = s.replace("{map}", Loc.t(_map_name(String(m["map"]))))
 	return s
 
 
@@ -605,7 +606,7 @@ static func long_template(m: Dictionary) -> Dictionary:
 
 
 static func long_text(m: Dictionary) -> String:
-	return String(long_template(m).get("text", "?")).replace("{n}", _num(int(m["target"])))
+	return Loc.t(String(long_template(m).get("text", "?"))).replace("{n}", _num(int(m["target"])))
 
 
 func can_collect_long() -> bool:

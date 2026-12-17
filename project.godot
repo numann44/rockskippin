@@ -39,7 +39,7 @@ window/size/window_height_override=960
 
 [gui]
 
-theme/custom_font="res://art/fonts/LilitaOne-Regular.ttf"
+theme/custom_font="res://art/fonts/SkippinOne-Regular.ttf"
 
 [input_devices]
 

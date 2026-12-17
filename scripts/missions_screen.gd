@@ -188,7 +188,7 @@ func refresh() -> void:
 		_rank_dots[i].set_meta("on", i < ms.rank_step())
 		_rank_dots[i].queue_redraw()
 	var left: int = Missions.MISSIONS_PER_RANK - ms.rank_step()
-	_rank_hint.text = "%d more to RANK %d" % [left, ms.rank() + 1]
+	_rank_hint.text = Loc.f("{n} more to RANK {r}", {"n": left, "r": ms.rank() + 1})
 	var num: Label = _rank_badge.get_meta("num")
 	num.text = str(ms.rank())
 	# Three digits get smaller so the number stays inside the disc
@@ -205,7 +205,7 @@ func refresh() -> void:
 	_refresh_l.offset_top = clock_y
 	_refresh_l.offset_bottom = clock_y + 55.0
 	_bonus.visible = Missions.ALL_DONE_BONUS > 0
-	_bonus.text = "ALL 3 DONE  " + Num.plus(Missions.ALL_DONE_BONUS)
+	_bonus.text = Loc.t("ALL 3 DONE") + "  " + Num.plus(Missions.ALL_DONE_BONUS)
 	_bonus.add_theme_color_override("font_color", GOLD if ms.all_done() else Color.WHITE)
 	_bonus_collect.visible = ms.can_collect_bonus()
 	# With its button showing, the line moves left so the two sit side by side
@@ -225,7 +225,7 @@ func _process(delta: float) -> void:
 func _update_clock() -> void:
 	_clock = 20.0
 	var left := int(ceil(main._seconds_to_next_day()))
-	_refresh_l.text = "NEW GOALS IN %dh %02dm" % [left / 3600, (left % 3600) / 60]
+	_refresh_l.text = Loc.f("NEW GOALS IN {time}", {"time": Loc.f("{h}h {m}m", {"h": left / 3600, "m": "%02d" % ((left % 3600) / 60)})})
 
 
 func _fill_card(i: int) -> void:

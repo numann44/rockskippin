@@ -386,7 +386,7 @@ func _process(delta: float) -> void:
 func _update_clock() -> void:
 	_clock = 20.0
 	var left := int(ceil(main._seconds_to_next_day()))
-	_free_clock.text = "%dh %02dm" % [left / 3600, (left % 3600) / 60]
+	_free_clock.text = Loc.f("{h}h {m}m", {"h": left / 3600, "m": "%02d" % ((left % 3600) / 60)})
 
 
 # ================================================================= actions

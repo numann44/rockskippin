@@ -167,9 +167,9 @@ func refresh() -> void:
 	_big.texture = main.drawn_tex(Art.tex(Mastery.art_id(tid, main.progress.look_level(tid) if own else lv)))
 	var frac := 1.0 if lv >= Mastery.MAX else Mastery.frac(per)
 	if lv >= Mastery.MAX:
-		_bar_text.text = Num.fmt(per) + " PERFECT"
+		_bar_text.text = Loc.f("{n} PERFECT", {"n": Num.fmt(per)})
 	else:
-		_bar_text.text = "%s / %s PERFECT" % [Num.fmt(per), Num.fmt(Mastery.next_at(lv))]
+		_bar_text.text = Loc.f("{n} / {all} PERFECT", {"n": Num.fmt(per), "all": Num.fmt(Mastery.next_at(lv))})
 	_fill_trail(frac if own else 0.0)
 	_fill_stops(tid, lv, own)
 
@@ -269,7 +269,7 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		if n == 0 or reached:
 			continue
 		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
-		need.text = Num.fmt(int(Mastery.LEVELS[n - 1])) + " PERFECT "
+		need.text = Loc.f("{n} PERFECT", {"n": Num.fmt(int(Mastery.LEVELS[n - 1]))}) + " "
 		var coin: Control = main._coin_icon(36)
 		coin.custom_minimum_size = Vector2(36, 36)
 		var gl: Label = main._label(32, Color("#ffd166"))
