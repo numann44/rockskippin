@@ -3,7 +3,7 @@
 Local notifications only: the phone plans and shows them, nothing leaves the device (no server,
 no push service, no data collected). Approved by the user 2026-12-17.
 
-- What and when: `scripts/reminders.gd` (rules at the top of the file, 9 themes / 33 lines).
+- What and when: `scripts/reminders.gd` (rules at the top of the file, 9 themes / 35 lines).
 - Sending: `scripts/notify.gd`, a facade over the Notification Scheduler plugin with a stub for
   desktop, tests and the cloud test APKs (they show nothing).
 - Game side (`scripts/main.gd`, section "reminders"): plan on background / close
