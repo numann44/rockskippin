@@ -1861,6 +1861,8 @@ func _fill_login() -> void:
 
 
 func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Control:
+	if Art.has("gift_tile"):
+		return _gift_tile(i, st, pos, sz, big)
 	var art := ("login_tile_big" if big else "login_tile") + ("" if st == "next" else "_" + st)
 	var t: Control
 	if Art.has("kit_card"):
@@ -1915,6 +1917,53 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 		amt.modulate.a = 0.45
 		if tick_tex == null:
 			ic.modulate.a = 0.45
+	elif st == "today":
+		t.pivot_offset = sz / 2.0
+		t.set_meta("today", true)
+	return t
+
+
+## Day tile from pack 48 (art drawn at twice the tile size): "DAY n" at the top, the reward in the
+## middle, the amount on the darker strip along the bottom (the lower 50 px of the inside).
+## Day 7 shows the diamond pile. Collected days show the green tick and a faded amount.
+func _gift_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Control:
+	var t := Control.new()
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.position = pos
+	t.size = sz
+	var face := kit_nine(("gift_tile_big" if big else "gift_tile") + ("" if st == "next" else "_" + st), Vector4(60, 60, 60, 140))
+	face.size = sz * 2.0
+	face.scale = Vector2(0.5, 0.5)
+	t.add_child(face)
+	var done := st == "done"
+	var r: Dictionary = Diamonds.LOGIN[i]
+	var is_dia := r.has("dia")
+	var day := _label(30, Color(TEXT_PANEL, 0.75), false)
+	day.text = "DAY %d" % (i + 1)
+	day.position = Vector2(0, 22)
+	day.size = Vector2(sz.x, 36)
+	t.add_child(day)
+	var ic: Control
+	var tick_tex := Art.tex("missions_check") if done else null
+	if tick_tex:
+		ic = _image(tick_tex)
+		ic.size = Vector2(84, 84)
+	elif big and is_dia and Art.has("gift_day7_pile"):
+		ic = _image(Art.tex("gift_day7_pile"))
+		ic.size = Vector2(144, 112)
+	else:
+		ic = _diamond_icon(84.0) if is_dia else _coin_icon(84.0)
+		ic.size = Vector2(84, 84)
+	# Centred between the day label and the amount strip
+	ic.position = Vector2((sz.x - ic.size.x) / 2.0, 128.0 - ic.size.y / 2.0)
+	t.add_child(ic)
+	var amt := _label(40 if not big else 44, DIA_TEXT if is_dia else GOLD_TEXT, false)
+	amt.text = Num.plus(int(r.get("dia", r.get("gold", 0))))
+	amt.position = Vector2(20, 195)
+	amt.size = Vector2(sz.x - 40.0, 50)
+	t.add_child(amt)
+	if done:
+		amt.modulate.a = 0.5
 	elif st == "today":
 		t.pivot_offset = sz / 2.0
 		t.set_meta("today", true)
