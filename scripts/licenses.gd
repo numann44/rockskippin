@@ -115,6 +115,7 @@ const OTHERS := [
 	["Noto Sans SC font (AdMob plugin)", "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'", "SIL Open Font License 1.1", "ofl"],
 	["Godot AdMob plugin", "Copyright (c) 2020-present Poing Studios", "MIT License", "mit"],
 	["Godot Google Play Billing plugin", "Copyright (c) 2020 Godot Engine contributors", "MIT License", "mit"],
+	["Notification Scheduler plugin", "Copyright (c) Godot Mobile Plugins", "MIT License", "mit"],
 ]
 
 const GOOGLE := "Google Mobile Ads SDK, User Messaging Platform and Google Play Billing Library: Copyright Google LLC, used under Google's terms of service."
