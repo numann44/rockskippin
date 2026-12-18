@@ -26,6 +26,7 @@ extends Node2D
 
 const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
+const ArtRects := preload("res://scripts/art_rects.gd")
 const StoneFx := preload("res://scripts/stone_fx.gd")
 const PoseTilts := preload("res://scripts/pose_tilts.gd")
 const UnderwaterShader := preload("res://shaders/underwater.gdshader")
@@ -1074,11 +1075,17 @@ func _used_size(tex: Texture2D) -> Vector2:
 	if t == null:
 		return Vector2.ONE
 	if not _used_sizes.has(t):
-		var img := t.get_image()
-		if img and img.is_compressed():
-			img.decompress()
-		var used := Vector2(img.get_used_rect().size) if img else Vector2.ONE
-		_used_sizes[t] = used.max(Vector2.ONE)
+		# From the table made ahead (tools/gen_art_rects.gd): a read-back from the GPU stalls a phone
+		var key := t.resource_path.get_file().get_basename()
+		if ArtRects.RECT.has(key):
+			var r: Array = ArtRects.RECT[key]
+			_used_sizes[t] = Vector2(r[2], r[3]).max(Vector2.ONE)
+		else:
+			var img := t.get_image()
+			if img and img.is_compressed():
+				img.decompress()
+			var used := Vector2(img.get_used_rect().size) if img else Vector2.ONE
+			_used_sizes[t] = used.max(Vector2.ONE)
 	return _used_sizes[t]
 
 

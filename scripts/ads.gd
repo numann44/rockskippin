@@ -58,7 +58,7 @@ static var last_full_screen_at := 0.0
 
 ## Starts ads once, at launch: the consent form where the law needs one, then the SDK and the
 ## first loads. Safe to call again (does nothing).
-static func start(tree: SceneTree) -> void:
+static func start(tree: SceneTree, busy := Callable()) -> void:
 	if _started:
 		return
 	_started = true
@@ -66,6 +66,7 @@ static func start(tree: SceneTree) -> void:
 		stub_offline = true
 	if AdmobBackend.available():
 		_backend = AdmobBackend.new(tree, _units())
+		_backend.busy = busy
 		_backend.start()
 	else:
 		print("[ads] STUB (no AdMob plugin in this build)")

@@ -17,6 +17,16 @@ static var _pending: Dictionary = {}
 static var _held: Dictionary = {}
 ## Group name -> {path: true} that the group wants kept
 static var _groups: Dictionary = {}
+## Single pictures asked for with request() (obstacles), loading on a thread: path -> true
+static var _asked: Dictionary = {}
+## Background loads only with a real renderer. Headless runs (tests) use the dummy renderer, whose
+## texture list is not thread safe: a texture made on a loading thread while the main thread made
+## another crashed about one headless test run in 300. Phones (OpenGL / Vulkan) are thread safe.
+static var _threads := DisplayServer.get_name() != "headless"
+## Probes (tests/startup_probe.gd) set trace: every image loaded on the main thread is logged
+## as [id, ms] in trace_log
+static var trace := false
+static var trace_log: Array = []
 
 
 static func _scan(path: String) -> void:
@@ -138,6 +148,11 @@ static func _plain(id: String) -> Texture2D:
 		return null
 	if _held.has(path):
 		return _held[path]
+	if _asked.has(path):
+		_asked.erase(path)
+		var a := ResourceLoader.load_threaded_get(path) as Texture2D
+		if a:
+			return a
 	if _pending.has(path):
 		# Already loading on a thread: wait for that load instead of starting another
 		_pending.erase(path)
@@ -145,6 +160,11 @@ static func _plain(id: String) -> Texture2D:
 		if r:
 			_held[path] = r
 			return r
+	if trace:
+		var t0 := Time.get_ticks_usec()
+		var t := load(path) as Texture2D
+		trace_log.append([id, (Time.get_ticks_usec() - t0) / 1000.0])
+		return t
 	return load(path) as Texture2D
 
 
@@ -152,6 +172,8 @@ static func _plain(id: String) -> Texture2D:
 ## missing ones on a background thread and lets go of the group's earlier ones that are not in
 ## the list (unless another group still wants them). prefetch([], group) releases a group.
 static func prefetch(ids: Array, group := "world") -> void:
+	if not _threads:
+		return
 	var keep := {}
 	for id in ids:
 		var path := _path(String(id))
@@ -184,3 +206,30 @@ static func prefetch(ids: Array, group := "world") -> void:
 			_held[path] = ResourceLoader.load(path)
 		elif ResourceLoader.load_threaded_request(path) == OK:
 			_pending[path] = true
+
+
+## True when pictures load on background threads (not in headless test runs)
+static func threaded() -> bool:
+	return _threads
+
+
+## Starts loading one picture on a background thread (nothing is kept: take() hands it over).
+## Used for pictures needed a moment later, like an obstacle made one skip before it shows.
+static func request(id: String) -> void:
+	var path := _path(id)
+	if not _threads or path == "" or _held.has(path) or _pending.has(path) or _asked.has(path):
+		return
+	if ResourceLoader.has_cached(path):
+		return
+	if ResourceLoader.load_threaded_request(path) == OK:
+		_asked[path] = true
+
+
+## The picture asked for with request(): null while it is still loading, unless wait (then it is
+## finished on the spot). Pictures never requested load on the spot.
+static func take(id: String, wait := false) -> Texture2D:
+	var path := _path(id)
+	if path != "" and _asked.has(path) and not wait \
+			and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return null
+	return tex(id)

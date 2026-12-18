@@ -9,6 +9,18 @@ extends RefCounted
 
 const RETRY_FIRST := 15.0
 const RETRY_MAX := 300.0
+## Smooth start on weak phones (2026-12-18): loading an ad builds a web view and keeps the CPU busy
+## for a moment. So the SDK starts a little after launch, ads load one at a time with a pause in
+## between, and only the CONTINUE ad may load while a run is being played (the others wait for the
+## menu or the game over card).
+const START_DELAY := 1.5
+const LOAD_GAP := 2.0
+const BUSY_WAIT := 3.0
+## True while a run is being played (set by scripts/ads.gd from main)
+var busy := Callable()
+## Placements waiting for their turn to load, in order
+var _queue: Array[String] = []
+var _pump_waiting := false
 
 var _tree: SceneTree
 var _units: Dictionary
@@ -33,7 +45,7 @@ func _init(tree: SceneTree, units: Dictionary) -> void:
 
 
 func start() -> void:
-	_update_consent()
+	_tree.create_timer(START_DELAY, true, false, true).timeout.connect(_update_consent)
 
 
 func on_resume() -> void:
@@ -117,8 +129,56 @@ func _load_all() -> void:
 	_load_interstitial()
 
 
+## Puts a rewarded placement in line to load (one load runs at a time, see LOAD_GAP)
 func _load_rewarded(placement: String) -> void:
 	if not _can_request or _rewarded.has(placement) or _loading.has(placement):
+		return
+	_enqueue(placement)
+
+
+func _load_interstitial() -> void:
+	if not _can_request or _interstitial != null or _loading.has("game_over"):
+		return
+	_enqueue("game_over")
+
+
+func _enqueue(placement: String) -> void:
+	if not placement in _queue:
+		_queue.append(placement)
+	_pump()
+
+
+## Starts the next load in line when nothing is loading; CONTINUE's ad goes first and is the only
+## one allowed while a run is being played
+func _pump() -> void:
+	if _pump_waiting or not _loading.is_empty() or _queue.is_empty() or _showing:
+		return
+	var next: String = "revive" if "revive" in _queue else _queue[0]
+	if next != "revive" and busy.is_valid() and busy.call():
+		_wait_then_pump(BUSY_WAIT)
+		return
+	_queue.erase(next)
+	if next == "game_over":
+		_start_interstitial()
+	else:
+		_start_rewarded(next)
+
+
+func _wait_then_pump(wait: float) -> void:
+	_pump_waiting = true
+	_tree.create_timer(wait, true, false, true).timeout.connect(func() -> void:
+		_pump_waiting = false
+		_pump())
+
+
+## A load ended (loaded or failed): the next one starts after a pause
+func _load_ended() -> void:
+	_wait_then_pump(LOAD_GAP)
+
+
+func _start_rewarded(placement: String) -> void:
+	if not _can_request or _rewarded.has(placement) or _loading.has(placement):
+		_pump()
 		return
 	_loading[placement] = true
 	var cb := RewardedAdLoadCallback.new()
@@ -126,15 +186,18 @@ func _load_rewarded(placement: String) -> void:
 		_loading.erase(placement)
 		_retry.erase(placement)
 		_rewarded[placement] = ad
+		_load_ended()
 	cb.on_ad_failed_to_load = func(err: LoadAdError) -> void:
 		_loading.erase(placement)
 		print("[ads] rewarded %s failed to load: %s" % [placement, err.message if err else "?"])
 		_retry_later(placement, func() -> void: _load_rewarded(placement))
+		_load_ended()
 	RewardedAdLoader.new().load(String(_units[placement]), AdRequest.new(), cb)
 
 
-func _load_interstitial() -> void:
+func _start_interstitial() -> void:
 	if not _can_request or _interstitial != null or _loading.has("game_over"):
+		_pump()
 		return
 	_loading["game_over"] = true
 	var cb := InterstitialAdLoadCallback.new()
@@ -142,10 +205,12 @@ func _load_interstitial() -> void:
 		_loading.erase("game_over")
 		_retry.erase("game_over")
 		_interstitial = ad
+		_load_ended()
 	cb.on_ad_failed_to_load = func(err: LoadAdError) -> void:
 		_loading.erase("game_over")
 		print("[ads] interstitial failed to load: ", err.message if err else "?")
 		_retry_later("game_over", _load_interstitial)
+		_load_ended()
 	InterstitialAdLoader.new().load(String(_units["game_over"]), AdRequest.new(), cb)
 
 
