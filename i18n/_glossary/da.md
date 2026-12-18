@@ -1,0 +1,28 @@
+# Danish (da) glossary
+
+- PERFECT -> PERFEKT (inflected PERFEKTE where grammar needs it: "PERFEKTE smut")
+- EARLY -> TIDLIGT (short shout; "FOR TIDLIGT" would double the length)
+- LATE -> SENT
+- FLY -> FLYV (gauge word and mechanic; imperative in missions: "FLYV {n} gange i dag")
+- RUSH -> TURBO ("TURBO x2", "TURBOZONE")
+- COMBO -> COMBO (usual in Danish games)
+- LONG / QUICK -> LANG! / HURTIG!
+- skip (noun) -> smut (pl. smut, def. smuttene); skip (verb) -> slå smut (the real Danish expression for stone skipping)
+- throw -> kaste / kast
+- stone -> sten
+- gold -> guld
+- diamonds -> diamanter
+- map / world -> verden (tab: VERDENER)
+- level (map level) -> NIVEAU
+- mastery -> MESTRING; MASTER -> MESTER ("mesterskab" would mean championship)
+- album -> ALBUM
+- rank -> RANG
+- best (score) -> REKORD
+- run -> runde
+- creatures -> dyr (CRITTERS tag: SMÅDYR)
+- missions -> missioner; goals -> mål; GOAL! -> MÅL!
+- BOUNCE / BOUNCY -> HOP / FJEDRENDE
+- tap -> trykke (TRYK; "TRYK FOR START", "TRYK OG KAST")
+- settings -> OPSÆTNING
+- ads -> ads ("INGEN ADS")
+- Names use Danish sentence case ("Blå havdrage"), not English title case.

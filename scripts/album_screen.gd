@@ -215,6 +215,9 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 			row.add_child(_tex(prize, Rect2(31, 40, 160, 160)))
 		var head: Label = main._label(52, Color.WHITE)
 		head.text = "COMPLETE ALBUM"
+		# The prize tag sits right under the words' baseline
+		head.set("ink_down", 0.04)
+		head.set("lift_room", 10.0)
 		head.position = Vector2(200, 34)
 		head.size = Vector2((560.0 if side else 775.0), 70)
 		row.add_child(head)
@@ -339,7 +342,7 @@ func _fill() -> void:
 	_title.text = String(t["name"])
 	var all := Album.of_map(map_id)
 	var done: int = main.album.found_count(map_id)
-	_count.text = "%d / %d" % [done, all.size()]
+	_count.text = Loc.ltr("%d / %d" % [done, all.size()])
 	if _stamp:
 		_stamp.visible = done >= all.size()
 	var maps := Themes.all()
@@ -363,7 +366,7 @@ func _fill() -> void:
 			if main.album.is_found(String(e["id"])):
 				found += 1
 		var head: Label = main._label(42, Album.COLOR[tier])
-		head.text = "%s  %d/%d" % [TIER_NAMES[tier], found, entries.size()]
+		head.text = "%s  %d/%d" % [Loc.t(TIER_NAMES[tier]), found, entries.size()]
 		head.custom_minimum_size = Vector2(0, 70)
 		_list.add_child(head)
 		_list.add_child(_tier_reward_row(map_id, tier))
@@ -443,6 +446,21 @@ func _mark_new(holder: Control) -> void:
 	holder.add_child(ring)
 	var tag_r := Rect2(Vector2(sz.x - 86, -17), Vector2(98, 42))
 	var tag_tex := Art.tex("album_new_tag")
+	var blank := Art.tex("album_new_tag_blank") if Loc.lang != "en" else null
+	if blank:
+		# Other languages: the tag without its word (art pack 51), the word written in the game font
+		var bt := _tex_rect(blank, tag_r)
+		bt.set_meta("new_mark", true)
+		holder.add_child(bt)
+		var wl: Label = main._label(28, Color.WHITE, true, INK)
+		wl.text = "NEW"
+		wl.add_theme_constant_override("outline_size", 7)
+		# English shows the word baked in the picture: this label has no English twin
+		wl.set_meta("i18n_extra", true)
+		wl.position = Vector2(9, 1)
+		wl.size = tag_r.size - Vector2(18, 4)
+		bt.add_child(wl)
+		return
 	if tag_tex:
 		var t := _tex_rect(tag_tex, tag_r)
 		t.set_meta("new_mark", true)
@@ -682,7 +700,7 @@ func _add_info(card: Control, e: Dictionary) -> void:
 			card.add_child(dot)
 		y += 56.0
 	var seen: Label = main._label(38, Color(PANEL_TEXT, 0.8), false)
-	seen.text = "SEEN " + Num.fmt(int(main.album.seen.get(String(e["id"]), 0)))
+	seen.text = Loc.f("SEEN {n}", {"n": Num.fmt(int(main.album.seen.get(String(e["id"]), 0)))})
 	seen.position = Vector2(20, 922)
 	seen.size = Vector2(CARD.x - 40, 46)
 	card.add_child(seen)

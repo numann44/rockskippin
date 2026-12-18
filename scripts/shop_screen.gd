@@ -285,8 +285,16 @@ func _no_ads_face(card: Control) -> void:
 	var nl: Label = main._label(84, PANEL_TEXT, false)
 	nl.text = "NO ADS"
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if Loc.lang != "en":
+		# A longer wording takes two lines on the card rather than shrinking to a small one
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.set("max_lines", 2)
+		nl.set("fit_height", 150.0)
 	nl.position = Vector2(225, 40)
 	nl.size = Vector2(380, 150)
+	if Loc.lang != "en":
+		# The price button sits over the card's right end: a longer word must stop before it
+		nl.size.x = NO_ADS_BTN.position.x - NO_ADS_CARD.position.x - nl.position.x - 14.0
 	card.add_child(nl)
 
 
@@ -386,7 +394,7 @@ func _process(delta: float) -> void:
 func _update_clock() -> void:
 	_clock = 20.0
 	var left := int(ceil(main._seconds_to_next_day()))
-	_free_clock.text = "%dh %02dm" % [left / 3600, (left % 3600) / 60]
+	_free_clock.text = Loc.f("{h}h {m}m", {"h": left / 3600, "m": "%02d" % ((left % 3600) / 60)})
 
 
 # ================================================================= actions
@@ -651,12 +659,22 @@ func _ad_button(sz: Vector2) -> Control:
 		row.position = Vector2(0, -sz.y * 0.06)
 		row.size = sz
 		kb.add_child(row)
-		var tv: TextureRect = main._image(Art.tex("icon_ad"))
-		tv.custom_minimum_size = Vector2(sz.y * 0.72, sz.y * 0.72)
-		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(tv)
 		var fl: Label = main._label(int(sz.y * 0.56), Color.WHITE)
 		fl.text = "FREE"
+		# A word much longer than FREE gets a smaller TV beside it, then gets smaller itself rather
+		# than run off the button
+		var tv_k := 0.72
+		var word_w := fl.get_theme_font("font").get_string_size(fl.atr(fl.text), HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz.y * 0.56)).x
+		var pad := 28.0
+		if Loc.lang != "en" and word_w > sz.x - sz.y * tv_k - 36.0:
+			tv_k = 0.46
+			pad = 30.0
+			row.add_theme_constant_override("separation", 4)
+		var tv: TextureRect = main._image(Art.tex("icon_ad"))
+		tv.custom_minimum_size = Vector2(sz.y * tv_k, sz.y * tv_k)
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tv)
+		fl.set("max_w", sz.x - sz.y * tv_k - float(row.get_theme_constant("separation")) - pad)
 		row.add_child(fl)
 		return kb
 	if Art.tex("shop_button_ad"):

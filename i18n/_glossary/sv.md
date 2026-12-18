@@ -1,0 +1,27 @@
+# Swedish (sv) glossary
+
+- PERFECT -> PERFEKT (inflected PERFEKTA where grammar needs it: "PERFEKTA hopp")
+- EARLY -> TIDIGT (short shout; "FÖR TIDIGT" would double the length)
+- LATE -> SENT
+- FLY -> FLYG (noun "flight" and imperative "fly!" at once; missions: "FLYG {n} gånger idag")
+- RUSH -> TURBO ("TURBO x2", "TURBOZON")
+- COMBO -> COMBO (usual in Swedish games)
+- LONG / QUICK -> LÅNG! / SNABB!
+- skip (noun) -> hopp; skip (verb) -> hoppa (the stone "hoppar" on the water); the activity of stone skipping in flavour text: "kasta macka" (the Swedish idiom)
+- throw -> kasta / kast
+- stone -> sten
+- gold -> guld
+- diamonds -> diamanter
+- map / world -> värld (tab: VÄRLDAR)
+- level (map level) -> NIVÅ
+- mastery -> MÄSTARNIVÅ ("mästerskap" would read as "championship"); MASTER -> MÄSTARE
+- album -> ALBUM
+- rank -> RANG
+- best (score) -> REKORD
+- run -> runda
+- creatures -> djur (CRITTERS tag: SMÅDJUR)
+- missions -> uppdrag; goals -> mål; GOAL! -> MÅL!
+- BOUNCE / BOUNCY -> STUDS / STUDSIG
+- tap -> trycka (TRYCK; "TRYCK FÖR START", "TRYCK OCH KASTA")
+- settings -> ALTERNATIV
+- Names use Swedish sentence case ("Blå havsdrake"), not English title case.

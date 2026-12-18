@@ -1,0 +1,22 @@
+{
+ "NICE LANDING!": "¡BUEN ATERRIZAJE! is the set phrase; dropping BUEN loses 'nice', no shorter synonym for aterrizaje",
+ "LAST CHANCE!": "¡ÚLTIMO INTENTO! is the natural shout; ¡ÚLTIMA OPORTUNIDAD! is longer, shorter options change the meaning",
+ "SUNK!": "¡A PIQUE! (sank) is the shortest natural form; ¡HUNDIDA! is wider and ¡ ! add width",
+ "SAVED!": "¡A SALVO! is already the shortest natural form; the ¡ ! pair adds width",
+ "RUSH CLEAR!": "¡TURBO VENCIDO! keeps the RUSH term and 'cleared'; shorter verbs (hecho/ok) read wrong",
+ "RUSH CLEAR": "TURBO VENCIDO, same as the in-run shout; no shorter natural 'cleared'",
+ "FLY": "VUELO is the glossary term for FLY; no shorter Spanish noun",
+ "PERFECTs fill it": "PERFECTOS is the wide glossary term; the rest is already two short words",
+ "RATE US": "VALÓRANOS is the standard store wording; no shorter natural verb",
+ "PRIVACY": "PRIVACIDAD is the only word for privacy",
+ "DAILY GIFT": "REGALO DIARIO is the shortest natural wording; REGALO alone loses 'daily'",
+ "NEW!": "¡NUEVA! (feminine for criatura) is the only word; the ¡ ! pair adds width",
+ "SWAP": "CAMBIAR is the natural button verb; no shorter synonym",
+ "BUY?": "¿PAGAR? is already shorter than ¿COMPRAR?; the ¿ ? pair adds width",
+ "RATE": "VALORAR is the standard store wording; VOTAR changes the meaning",
+ "Heart Stone": "Piedra Corazón; no shorter natural name keeps both stone and heart",
+ "Crystal Shard": "Trozo de Cristal is already shorter than Esquirla de Cristal; both words needed",
+ "SPLASHER": "CHAPOTEADOR is the natural playful rank word; shorter options (salpicón = a dish) read wrong",
+ "{n} PERFECT in one run with {thr}": "already shortened to '{thr}: ...'; PERFECTOS and 'en una partida' are needed for the meaning",
+ "SHY": "TÍMIDO is the shortest word for shy (TIMIDEZ is wider)"
+}

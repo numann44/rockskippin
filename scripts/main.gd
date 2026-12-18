@@ -670,6 +670,13 @@ var licenses_root: Control
 var licenses_panel: Control
 var licenses_close: Control
 var licenses_scroll: ScrollContainer
+## SETTINGS > LANGUAGE: the button (shows the language in its own name) and the list window
+var btn_lang: Control
+var lang_root: Control
+var lang_panel: Control
+var lang_close: Control
+var lang_scroll: ScrollContainer
+var _lang_press := Vector2.INF
 ## The privacy policy (GitHub Pages repo numann44/numann44.github.io; source copy legal/privacy-policy.html)
 const PRIVACY_URL := "https://numann44.github.io/privacy.html"
 var stone_prev: Control
@@ -783,6 +790,8 @@ func _ready() -> void:
 	thr = things[throwable_index]
 	_start_net_time()
 	_load_save()
+	# The language (phone's, or the player's pick) and its fonts, before any text is built
+	Loc.setup()
 	# TAP TO START is only for a brand-new player: every later launch opens on the menu
 	if screen == "title" and first_game_done and not _has_arg("--screen="):
 		screen = "menu"
@@ -821,6 +830,11 @@ func _ready() -> void:
 		howto_root.visible = true
 	_prefetch_neighbors()
 	_start_services()
+	# Back from a language change: the menu with SETTINGS open, as the player left it
+	if Loc.reopen_settings:
+		Loc.reopen_settings = false
+		if screen == "menu":
+			settings_root.visible = true
 
 
 # ================================================================= setup
@@ -1145,8 +1159,35 @@ func _first_tex(names: Array) -> Texture2D:
 	return null
 
 
+## Two one-line labels written one over the other (a button's word over its price): in a script
+## that reaches higher or lower than English letters, both get a little smaller until their letters
+## no longer touch. English is never changed.
+func unstack(upper: Label, lower: Label, gap := 2.0) -> void:
+	if Loc.lang == "en":
+		return
+	var font: Font = load(Loc.GAME_FONT)
+	var a := upper.get_theme_font_size("font_size")
+	var b := lower.get_theme_font_size("font_size")
+	var a0 := a
+	for i in 8:
+		var ua := Loc.ink_span(tr(upper.text), a)
+		var lb := Loc.ink_span(tr(lower.text), b)
+		var base_u := upper.position.y + (upper.size.y - font.get_height(a)) / 2.0 + font.get_ascent(a)
+		var base_l := lower.position.y + (lower.size.y - font.get_height(b)) / 2.0 + font.get_ascent(b)
+		var ou := float(upper.get_theme_constant("outline_size")) / 2.0
+		var ol := float(lower.get_theme_constant("outline_size")) / 2.0
+		if base_u + ua.y + ou + gap <= base_l + lb.x - ol or a <= int(a0 * 0.8):
+			break
+		a -= 2
+		b -= 2
+	upper.add_theme_font_size_override("font_size", a)
+	lower.add_theme_font_size_override("font_size", b)
+	upper.set("no_height_fit", true)
+	lower.set("no_height_fit", true)
+
+
 func _label(font_size: int, color: Color, outline := true, outline_color := TEXT_DARK) -> Label:
-	var l := Label.new()
+	var l := FitLabel.new()
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1541,6 +1582,8 @@ func _build_hud() -> void:
 		mult_badge_img = _image(Art.tex("ui_badge_x1"))
 		mult_badge.add_child(mult_badge_img)
 	mult_label = _label(48, TEXT_DARK, false)
+	# A longer word keeps a margin to the pill's round ends
+	mult_label.set("max_w", 300.0 - 2.0 * 26.0)
 	mult_badge.add_child(mult_label)
 
 	mult_bar = PanelContainer.new()
@@ -1566,7 +1609,7 @@ func _build_hud() -> void:
 	# FLY gauge: wings, the word and one dot per PERFECT, at its own fixed spot above the stone
 	fly_meter = WindTagScript.new()
 	fly_meter.total = ENERGY_FULL - ENERGY_SHOW
-	fly_meter.font = load("res://art/fonts/LilitaOne-Regular.ttf")
+	fly_meter.font = load(Loc.GAME_FONT)
 	fly_meter.tint = ENERGY_COLOR
 	fly_meter.word = "FLY"
 	fly_meter.bg = Art.tex("ui_fly_gauge")
@@ -1579,7 +1622,7 @@ func _build_hud() -> void:
 
 	# Wind gust tag: lives in the water under the stone (positioned every frame in _update_hud)
 	gust_root = WindTagScript.new()
-	gust_root.font = load("res://art/fonts/LilitaOne-Regular.ttf")
+	gust_root.font = load(Loc.GAME_FONT)
 	gust_root.total = GUST_HOPS
 	gust_root.icon = Art.tex("ui_wind_gust")
 	gust_root.icon_tint = true
@@ -1710,6 +1753,10 @@ func _build_hud() -> void:
 		var rl := _label(64, TEXT_DARK, false)
 		rl.text = "NEW BEST!"
 		rl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		# The art keeps its shape (about 460 wide in this 560 box) and its folded ends take the
+		# sides: the words stay on the flat middle, a longer translation shrinks to fit there
+		rl.offset_left = 115.0
+		rl.offset_right = -115.0
 		result_ribbon.add_child(rl)
 	else:
 		result_ribbon = _chip("NEW BEST!", GOLD, 64)
@@ -1926,7 +1973,7 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 	var r: Dictionary = Diamonds.LOGIN[i]
 	# Everything stays inside the card's rim (about 24 px on every side at this size)
 	var day := _label(30, Color(TEXT_PANEL, 0.75), false)
-	day.text = "DAY %d" % (i + 1)
+	day.text = Loc.f("DAY {n}", {"n": i + 1})
 	day.position = Vector2(0, 26)
 	day.size = Vector2(sz.x, 36)
 	t.add_child(day)
@@ -1987,7 +2034,7 @@ func _gift_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Con
 	var r: Dictionary = Diamonds.LOGIN[i]
 	var is_dia := r.has("dia")
 	var day := _label(30, Color(TEXT_PANEL, 0.75), false)
-	day.text = "DAY %d" % (i + 1)
+	day.text = Loc.f("DAY {n}", {"n": i + 1})
 	day.position = Vector2(0, 22)
 	day.size = Vector2(sz.x, 36)
 	t.add_child(day)
@@ -2263,11 +2310,18 @@ func _build_continue() -> void:
 	arow.offset_bottom = -12
 	cont_ad_btn.add_child(arow)
 	var ad_icon: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _ad_icon_placeholder(88.0)
-	ad_icon.custom_minimum_size = Vector2(88, 88)
-	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	arow.add_child(ad_icon)
 	var al := _label(72, Color.WHITE)
 	al.text = "FREE"
+	# A word much longer than FREE gets a smaller TV beside it, and keeps a margin to the
+	# button's ends (it gets smaller itself rather than run to them): beside the big TV it could
+	# not stay at 80% of its size (380 - 88 - 14 - 32 = 246 px of room at most)
+	var tv := 88.0
+	if Loc.lang != "en" and al.get_theme_font("font").get_string_size(al.atr(al.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x > 307.0:
+		tv = 64.0
+	ad_icon.custom_minimum_size = Vector2(tv, tv)
+	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arow.add_child(ad_icon)
+	al.set("max_w", 380.0 - tv - 14.0 - 2.0 * 16.0)
 	arow.add_child(al)
 	row.add_child(cont_ad_btn)
 	cont_root.visible = false
@@ -2645,7 +2699,7 @@ func _build_settings() -> void:
 	settings_root.add_child(dim)
 	var panel := kit_panel()
 	# Tall enough that the bottom row stays clear of the pebbles on the panel's waterline
-	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -505, 420, 585))
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -505 - SETTINGS_LANG_H / 2.0, 420, 585 + SETTINGS_LANG_H / 2.0))
 	settings_root.add_child(panel)
 	settings_panel = panel
 	kit_title(panel, "SETTINGS", 840.0)
@@ -2662,6 +2716,7 @@ func _build_settings() -> void:
 	# Three switches on the top row (music, sound, reminders), how to play and RATE US under them
 	var items := [[btn_music, "MUSIC", -240.0, 0], [btn_sound, "SOUND", 0.0, 0], [btn_notify, "REMINDERS", 240.0, 0],
 		[btn_help, "HOW TO PLAY", -190.0, 1], [btn_rate, "RATE US", 190.0, 1]]
+	var rows: Array = [[], []]
 	for it in items:
 		var b: Control = it[0]
 		var cx: float = it[2]
@@ -2672,10 +2727,27 @@ func _build_settings() -> void:
 		var half := 118.0 if int(it[3]) == 0 else 180.0
 		var l := _label(34 if int(it[3]) == 0 else 38, TEXT_PANEL, false)
 		l.text = String(it[1])
+		# A longer word stays clear of the panel's rim as English does
+		l.set("max_w", 200.0 if int(it[3]) == 0 else 300.0)
 		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - half, cy + 158, cx + half, cy + 210))
 		panel.add_child(l)
+		rows[int(it[3])].append(l)
+	# The names of a row read as a set: one size for the row
+	for r in rows:
+		for l in r:
+			l.set("peers", r)
+	# LANGUAGE: its word, then a wide button with the current language in its own name
+	var lang_l := _label(34, TEXT_PANEL, false)
+	lang_l.text = "LANGUAGE"
+	_anchor(lang_l, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 700, 300, 750))
+	panel.add_child(lang_l)
+	btn_lang = kit_button("secondary", Loc.name_of(Loc.lang), 520, 116, 50)
+	btn_lang.position = Vector2(420 - 260, 756)
+	panel.add_child(btn_lang)
 	# Bottom row: the shared kit's teal button (pack 44), words in the game font
 	btn_privacy = kit_button("secondary", "PRIVACY", 340, 120, 50)
+	# A longer word keeps a margin to the button's ends
+	(btn_privacy.get_meta("label") as Label).set("max_w", 340.0 - 2.0 * 36.0)
 	btn_ad_choices = kit_button("secondary", "AD CHOICES", 340, 120, 50)
 	for b in [btn_privacy, btn_ad_choices]:
 		panel.add_child(b)
@@ -2691,11 +2763,92 @@ func _build_settings() -> void:
 	var lic := _label(36, TEXT_PANEL, false)
 	lic.text = "LICENSES"
 	foot.add_child(lic)
-	_anchor(foot, Vector4(0.5, 0, 0.5, 0), Vector4(-220, 846, 220, 900))
+	_anchor(foot, Vector4(0.5, 0, 0.5, 0), Vector4(-220, 846 + SETTINGS_LANG_H, 220, 900 + SETTINGS_LANG_H))
 	panel.add_child(foot)
 	btn_licenses = foot
 	settings_root.visible = false
 	_build_licenses()
+	_build_lang()
+
+
+## Height the LANGUAGE row adds to the settings window (its word and button, above PRIVACY)
+const SETTINGS_LANG_H := 190.0
+
+
+## The LANGUAGE window: the kit panel with a title plate and an X, every language in its own name
+## in a scrolling column, the current one in the primary colour. Picking one saves it and reloads the
+## game scene, so every screen is built again in that language and its fonts.
+func _build_lang() -> void:
+	lang_root = _full(Control.new())
+	menu_root.add_child(lang_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.6)
+	lang_root.add_child(dim)
+	var panel := kit_panel()
+	lang_root.add_child(panel)
+	lang_panel = panel
+	kit_title(panel, "LANGUAGE", 900.0)
+	lang_close = _image(Art.tex("ui_button_close")) if Art.tex("ui_button_close") else _icon_button("", "close", true)
+	lang_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(lang_close, Vector4(1, 0, 1, 0), Vector4(-96, -66, 34, 64))
+	panel.add_child(lang_close)
+	lang_scroll = ScrollContainer.new()
+	lang_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lang_scroll.scroll_deadzone = 12
+	_anchor(lang_scroll, Vector4(0, 0, 1, 1), Vector4(70, 105, -60, -215))
+	panel.add_child(lang_scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 16)
+	col.mouse_filter = Control.MOUSE_FILTER_PASS
+	lang_scroll.add_child(col)
+	for entry in Loc.LANGS:
+		var code := String(entry[0])
+		var row := kit_button("primary" if code == Loc.lang else "secondary", String(entry[1]), 640, 110, 50)
+		row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		# The names are already in their own language: never translate them
+		(row.get_meta("label") as Label).auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		row.gui_input.connect(func(ev: InputEvent) -> void: _lang_row_input(ev, code, row))
+		col.add_child(row)
+	lang_root.visible = false
+
+
+## A row is picked on release, only if the finger did not move (a drag scrolls the list)
+func _lang_row_input(ev: InputEvent, code: String, row: Control) -> void:
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := ev as InputEventMouseButton
+		if mb.pressed:
+			_lang_press = mb.global_position
+		elif _lang_press != Vector2.INF and mb.global_position.distance_to(_lang_press) < 24.0:
+			_lang_press = Vector2.INF
+			_press(row)
+			_pick_lang(code)
+
+
+func _open_lang(on: bool) -> void:
+	_play("click")
+	if on:
+		var top := top_pad() + 250.0
+		_anchor(lang_panel, Vector4(0.5, 0, 0.5, 1), Vector4(-450, top, 450, -110))
+		# Start with the current language in view
+		await get_tree().process_frame
+		var i := maxi(0, Loc.index_of(Loc.lang))
+		lang_scroll.scroll_vertical = maxi(0, int(i * 126.0 - 200.0))
+	settings_root.visible = not on
+	lang_root.visible = on
+
+
+## Saves the pick and builds the game again in that language, back on the menu with SETTINGS open
+func _pick_lang(code: String) -> void:
+	if code == Loc.lang:
+		_open_lang(false)
+		return
+	_save()
+	Loc.save_pick(code)
+	Loc.apply(code)
+	Loc.reopen_settings = true
+	get_tree().call_deferred("reload_current_scene")
 
 
 ## The game's version (Project Settings > application/config/version; keep it equal to the export
@@ -2773,7 +2926,7 @@ func _open_licenses(on: bool) -> void:
 func _layout_settings_row() -> void:
 	var two := Ads.privacy_options_required()
 	btn_ad_choices.visible = two
-	var y := 712.0
+	var y := 712.0 + SETTINGS_LANG_H
 	var w := 340.0
 	if two:
 		btn_privacy.position = Vector2(420 - 20 - w, y)
@@ -2929,7 +3082,7 @@ func kit_plate(text: String, w := 640.0, h := 150.0) -> Control:
 	var fs := int(h * 0.56)
 	var l := _label(fs, Color.WHITE)
 	var f: Font = l.get_theme_font("font")
-	while fs > 30 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w - 110.0:
+	while fs > 30 and f.get_string_size(Loc.t(text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w - 110.0:
 		fs -= 2
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_constant_override("outline_size", maxi(8, fs / 6))
@@ -3100,12 +3253,32 @@ func _draw_mastery_row() -> void:
 	# Textures drawn here must outlive this call (a texture freed right after its draw call renders
 	# white), so the row keeps them
 	if not c.has_meta("keep"):
-		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_pip_full", "ui_mastery_pip_empty",
+		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_master_badge_blank", "ui_mastery_pip_full", "ui_mastery_pip_empty",
 			"ui_mastery_bar_frame", "ui_mastery_bar_fill"].map(func(n: String) -> Texture2D: return Art.tex(n)))
 	if lv >= Mastery.MAX:
 		var badge := Art.tex("ui_mastery_master_badge")
+		var blank := Art.tex("ui_mastery_master_badge_blank") if Loc.lang != "en" else null
 		var r := Rect2(w / 2.0 - 120, 0, 240, 62)
-		if badge:
+		c.set_meta("fit_block", r)
+		if blank:
+			# Other languages: the ribbon without its word (art pack 51), the word in the game font
+			# between the leaves (x 120..392, y 40..124 of the 512x160 picture)
+			var bsz := Vector2(blank.get_width(), blank.get_height())
+			var bk := minf(r.size.x / bsz.x, r.size.y / bsz.y)
+			var br := Rect2(r.get_center() - bsz * bk / 2.0, bsz * bk)
+			c.draw_texture_rect(blank, br, false)
+			var gf := load(Loc.GAME_FONT) as Font
+			var word := Loc.t("MASTER")
+			var room := Rect2(br.position + Vector2(120, 40) * bk, Vector2(272, 84) * bk)
+			var bfs := 30
+			while bfs > 14 and gf.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x > room.size.x:
+				bfs -= 1
+			var bw := gf.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x
+			var span := Loc.ink_span(word, bfs)
+			var base := Vector2(room.get_center().x - bw / 2.0, room.get_center().y - (span.x + span.y) / 2.0)
+			c.draw_string_outline(gf, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs, 7, TEXT_DARK)
+			c.draw_string(gf, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs, Color.WHITE)
+		elif badge:
 			var sz := Vector2(badge.get_width(), badge.get_height())
 			var k := minf(r.size.x / sz.x, r.size.y / sz.y)
 			c.draw_texture_rect(badge, Rect2(r.get_center() - sz * k / 2.0, sz * k), false)
@@ -3118,15 +3291,18 @@ func _draw_mastery_row() -> void:
 			c.draw_style_box(sb, r)
 			var f: Font = ThemeDB.fallback_font if mastery_row.get_theme_default_font() == null else mastery_row.get_theme_default_font()
 			var fs := 38
-			var tw := f.get_string_size("MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			c.draw_string_outline(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, TEXT_DARK)
-			c.draw_string(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+			var mw := Loc.t("MASTER")
+			var tw := f.get_string_size(mw, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			c.draw_string_outline(f, Vector2(w / 2.0 - tw / 2.0, 45), mw, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, TEXT_DARK)
+			c.draw_string(f, Vector2(w / 2.0 - tw / 2.0, 45), mw, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 		return
 	var full := Art.tex("ui_mastery_pip_full")
 	var empty := Art.tex("ui_mastery_pip_empty")
 	var pip := 34.0
 	var gap := 14.0
 	var x0 := w / 2.0 - (5 * pip + 4 * gap) / 2.0
+	# What tests/screen_fit.gd treats as a picture: no text may run into the pips
+	c.set_meta("fit_block", Rect2(x0, 2, 5 * pip + 4 * gap, pip))
 	for i in Mastery.MAX:
 		var r := Rect2(x0 + i * (pip + gap), 2, pip, pip)
 		var on := i < lv
@@ -3560,6 +3736,8 @@ func _maybe_screen_hint(which: String) -> void:
 	_save()
 	var hint := _label(50, GOLD)
 	hint.text = String(SCREEN_HINTS[which])
+	hint.set("english", hint.text)
+	hint.set("slack", 1.3)
 	hint.anchor_left = head.anchor_left
 	hint.anchor_right = head.anchor_right
 	hint.anchor_top = head.anchor_top
@@ -3659,7 +3837,7 @@ func _mission_lines(lines: Array) -> Array:
 			goal_n += 1
 	if goal_n == 0:
 		return []
-	return [{"label": "GOAL" + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
+	return [{"label": Loc.t("GOAL") + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
 
 
 ## COLLECT on a finished mission (i >= 0), the all-3 bonus (i = -1) or the DIAMOND mission (i = -2,
@@ -3785,6 +3963,9 @@ func _buy_button() -> Array:
 	b.add_child(row)
 	var word := _label(62, Color.WHITE)
 	word.text = "UNLOCK"
+	# A longer word may use most of the button's side margins, not all of them
+	word.set("english", "UNLOCK")
+	word.set("slack", 1.35)
 	row.add_child(word)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(10, 0)
@@ -4084,7 +4265,7 @@ func _refresh_maps() -> void:
 			fill.visible = frac > 0.0
 			# The bar art is shown at half size: its width is set in art pixels (round ends need 52)
 			fill.size.x = 2.0 * maxf(52.0, MAP_STAR_BAR.x * frac)
-			(card.get_meta("bar_count") as Label).text = "%s / %s" % [Num.fmt(done), Num.fmt(goal)]
+			(card.get_meta("bar_count") as Label).text = Loc.ltr("%s / %s" % [Num.fmt(done), Num.fmt(goal)])
 		# Without the level line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
@@ -4341,13 +4522,22 @@ func _build_howto() -> void:
 		"PERFECTs build COMBO and FLY.\nFour misses in a row and it sinks!",
 	]
 	var y := 130.0
+	var lines: Array = []
 	for st in steps:
 		var l := _label(44, TEXT_PANEL, false)
 		l.text = String(st)
+		# A translation may take a third line (the box has room for it) rather than get small;
+		# fuller lines than the English keep clear of the rim
+		l.set("max_lines", 3)
+		l.set("pad_x", 30.0)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_anchor(l, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 170))
 		panel.add_child(l)
+		lines.append(l)
 		y += 190.0
+	# The three lines read as one text: one size for all
+	for l in lines:
+		l.set("peers", lines)
 	howto_root.visible = false
 
 
@@ -4507,7 +4697,7 @@ func _refresh_ghost() -> void:
 
 
 func _refresh_menu_best() -> void:
-	menu_best.text = "BEST  " + Num.fmt(best_score) if best_score > 0 else "NO RECORD YET"
+	menu_best.text = Loc.f("BEST  {n}", {"n": Num.fmt(best_score)}) if best_score > 0 else "NO RECORD YET"
 
 
 ## Shows the card and the big button for the throwable on the card: owned = PLAY, else UNLOCK and
@@ -4680,13 +4870,13 @@ func _refresh_menu_marks() -> void:
 func _fit_label(l: Label, w: float, base: int) -> void:
 	var font := l.get_theme_font("font")
 	var fs := base
-	while fs > 30 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+	while fs > 30 and font.get_string_size(Loc.t(l.text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
 		fs -= 2
 	l.add_theme_font_size_override("font_size", fs)
 
 
 func _refresh_theme_text() -> void:
-	theme_caption.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
+	theme_caption.text = Loc.f("WORLD {n} / {all}", {"n": theme_index + 1, "all": Themes.all().size()})
 	theme_label.text = String(theme_cfg["name"])
 	_fit_label(theme_label, 600.0, 56)
 
@@ -4953,6 +5143,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif screen == "menu" and licenses_root.visible:
 				if _hit(licenses_close, pos) or not _hit(licenses_panel, pos):
 					_open_licenses(false)
+			elif screen == "menu" and lang_root.visible:
+				# Rows take their own taps (on release); here only the X and outside the window
+				if _hit(lang_close, pos) or not _hit(lang_panel, pos):
+					_open_lang(false)
 			elif screen == "menu" and settings_root.visible:
 				if _hit(btn_music, pos):
 					_press(btn_music)
@@ -4979,6 +5173,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					Ads.show_privacy_options(func() -> void: _layout_settings_row())
 				elif _hit(btn_licenses, pos):
 					_open_licenses(true)
+				elif _hit(btn_lang, pos):
+					_press(btn_lang)
+					_open_lang(true)
 				elif _hit(settings_close, pos) or not _hit(settings_panel, pos):
 					_open_settings(false)
 			elif screen == "menu":
@@ -5230,6 +5427,9 @@ func _on_back() -> void:
 				return
 			if licenses_root.visible:
 				_open_licenses(false)
+				return
+			if lang_root.visible:
+				_open_lang(false)
 				return
 			if settings_root.visible:
 				settings_root.visible = false
@@ -5858,7 +6058,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		if launch:
 			_start_flight(gained)
 			return
-		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, "+%d" % gained, MULT_COLORS[mult - 1])
+		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, Num.plus(gained), MULT_COLORS[mult - 1])
 		if clutch:
 			_event("SAVED!", SAVED_COLOR, PRIO_CLUTCH)
 			_start_slowmo(0.5, 0.4)
@@ -5881,7 +6081,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_play_thr("skip", fx_rng.randf_range(0.95, 1.03))
 		music.on_slip()
 		Input.vibrate_handheld(18)
-		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
+		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, Num.plus(gained), Color.WHITE)
 		# Drag: a short hitch, the stone dips and the water grabs it
 		_start_slowmo(0.22 + 0.08 * near_streak, 0.55)
 		stone.rotation = 0.35
@@ -5916,7 +6116,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# The run passes the map's level for the first time: one free word, like PERFECT (once per run)
 	var new_level: int = progress.on_skips(skips)
 	if new_level > 0:
-		_event("LEVEL %d!" % new_level, GOLD, PRIO_BEST)
+		_event(Loc.f("LEVEL {n}!", {"n": new_level}), GOLD, PRIO_BEST)
 		_play("perfect", 1.8, -4.0)
 	_mission_tick()
 
@@ -6008,7 +6208,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			rush_clears += 1
 			if String(mix["gold"]) == "rush":
 				map_gold_count += 1
-			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, "+%d" % bonus)
+			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, Num.plus(bonus))
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
 			_hide_rush_tag()
@@ -6254,7 +6454,7 @@ func _start_flight(gained: int) -> void:
 	stone.on_liftoff()
 	trail.width = 26.0
 	# One number for the whole takeoff: this skip's points plus the flight bonus to come
-	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % (gained + fly_bonus_left), GOLD, 100)
+	_grade("LIFTOFF!", ENERGY_COLOR, Num.plus(gained + fly_bonus_left), GOLD, 100)
 	_pop(mult_badge, 1.5)
 	_burst(ENERGY_COLOR)
 	_start_slowmo(0.8, 0.3)
@@ -6631,15 +6831,15 @@ func _update_hud(real_dt: float) -> void:
 		best_label.add_theme_color_override("font_color", GOLD)
 	elif in_run and to_go < maxi(10, best_score / 4):
 		# Close to the record: show what is left instead
-		best_label.text = Num.fmt(to_go + 1) + " TO GO"
+		best_label.text = Loc.f("{n} TO GO", {"n": Num.fmt(to_go + 1)})
 		best_label.add_theme_color_override("font_color", MINT)
 	else:
-		best_label.text = "BEST " + Num.fmt(best_score)
+		best_label.text = Loc.f("BEST {n}", {"n": Num.fmt(best_score)})
 		best_label.add_theme_color_override("font_color", GOLD)
 	_place_cues()
 	mult_badge.visible = in_run and state != State.RESULT
 	mult_bar.visible = mult_badge.visible
-	mult_label.text = "COMBO x%d" % mult
+	mult_label.text = Loc.f("COMBO x{n}", {"n": mult})
 	mult_style.bg_color = MULT_COLORS[mult - 1]
 	if mult_badge_img:
 		var bt := Art.tex("ui_badge_x%d" % mult)
@@ -7113,6 +7313,24 @@ func _fly_flush() -> void:
 	fly_ticks_left = 0
 
 
+## A game over line's words in the player's language. The lines keep English labels (code compares
+## them); the numbers inside "LEVEL 3 > 5", "MASTERY 2" and "WIND 120 m" stay as they are.
+func result_line_text(label: String) -> String:
+	var re := RegEx.create_from_string("^LEVEL (\\d+) > (\\d+)$")
+	var m := re.search(label)
+	if m:
+		return Loc.f("LEVEL {a} > {b}", {"a": m.get_string(1), "b": m.get_string(2)})
+	re = RegEx.create_from_string("^(LEVEL|MASTERY) (\\d+)$")
+	m = re.search(label)
+	if m:
+		return Loc.f(m.get_string(1) + " {n}", {"n": m.get_string(2)})
+	re = RegEx.create_from_string("^([A-Z ]+) (\\d+) m$")
+	m = re.search(label)
+	if m:
+		return Loc.f("{what} {n} m", {"what": Loc.t(m.get_string(1)), "n": m.get_string(2)})
+	return Loc.t(label)
+
+
 ## A rounded colored chip with dark text and a dark rim (same look as the multiplier badge)
 func _chip(text: String, color: Color, font_size: int) -> PanelContainer:
 	var pc := PanelContainer.new()
@@ -7152,9 +7370,14 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 		grade_node.queue_free()
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", -14)
+	# English words sit on the baseline: a word that reaches lower (Ç, ¡, Й, 完) gets that much more
+	# room above its points and goes up by as much, so the points stay where the English ones are
+	var gap := _word_gap(text, font_size) if points != "" else 0
+	box.add_theme_constant_override("separation", -14 + gap)
 	var l := _label(font_size, color, true, rim)
 	l.text = text
+	l.set_meta("lift", gap)
+	_keep_line_height(l, font_size)
 	box.add_child(l)
 	if points != "":
 		var pl := _label(48, points_color)
@@ -7165,7 +7388,7 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	var screen := get_viewport().get_visible_rect().size
 	var sp := get_viewport().get_canvas_transform() * stone.position
 	box.size = Vector2(w, h)
-	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0))
+	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0) - gap)
 	# A QUICK creature still to be passed flies right through this band: lift the word above it so
 	# the creature (often a new album find) and its reaction stay visible
 	var ct := get_viewport().get_canvas_transform()
@@ -7207,10 +7430,14 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 		points = teach
 	var chip := VBoxContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_constant_override("separation", -12)
+	var gap := _word_gap(text, 60) if points != "" else 0
+	chip.set_meta("gap", gap)
+	chip.add_theme_constant_override("separation", -12 + gap)
 	if text != "":
 		var l := _label(60, color, true, rim)
 		l.text = text
+		l.set_meta("lift", gap)
+		_keep_line_height(l, 60)
 		chip.add_child(l)
 	if (teach != "" and points == teach) or text == "":
 		# A teaching line stays a little longer than a callout
@@ -7231,6 +7458,21 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 	tw.tween_interval(1.6 if chip.has_meta("teach") else 0.75)
 	tw.tween_property(chip, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(chip.queue_free)
+
+
+## A word over its points: when the word gets a little smaller to fit, its line keeps the height it
+## had, so the points stay where they are
+func _keep_line_height(l: Label, font_size: int) -> void:
+	if Loc.lang != "en":
+		l.custom_minimum_size.y = (load(Loc.GAME_FONT) as Font).get_height(font_size)
+
+
+## The extra room between an in-run word and its points outside English (see _grade): as much as
+## the word's ink reaches lower than English capitals do (Ç, ¡, Й, 完, Indic vowel signs)
+func _word_gap(text: String, font_size: int) -> int:
+	if Loc.lang == "en" or text == "":
+		return 0
+	return clampi(ceili(Loc.ink_below(tr(text), font_size) - 0.04 * font_size), 0, 32)
 
 
 func _clear_event() -> void:
@@ -7278,7 +7520,7 @@ func _place_cues() -> void:
 		var sz := event_chip.get_combined_minimum_size()
 		event_chip.size = sz
 		event_chip.pivot_offset = sz / 2.0
-		event_chip.position = Vector2(clampf(chip_pos.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), chip_pos.y)
+		event_chip.position = Vector2(clampf(chip_pos.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), chip_pos.y - int(event_chip.get_meta("gap", 0)))
 	for tag in [gust_root, rush_tag, fly_meter]:
 		if not tag.visible:
 			continue
@@ -7366,14 +7608,14 @@ func _show_result() -> void:
 	var dn := 0
 	for l in lines:
 		if String(l["label"]) == Mastery.title(Mastery.MAX):
-			dwords.append("MASTER")
+			dwords.append(Loc.t("MASTER"))
 			dn += Diamonds.MASTER
 	var legend := 0
 	for id in album.run_found:
 		if String(AlbumScript.entry(id).get("tier", "")) == "legendary":
 			legend += 1
 	if legend > 0:
-		dwords.append("LEGENDARY" if legend == 1 else "LEGENDARY x%d" % legend)
+		dwords.append(Loc.t("LEGENDARY") if legend == 1 else Loc.f("LEGENDARY x{n}", {"n": legend}))
 		dn += Diamonds.LEGENDARY * legend
 	if dn > 0:
 		lines.append({"label": "  ".join(dwords), "count": 0, "gold": 0, "dia": dn})
@@ -7565,12 +7807,13 @@ func _fill_result_lines(lines: Array) -> void:
 		row.custom_minimum_size = Vector2(RESULT_LINES_W, line_h)
 		row.pivot_offset = Vector2(RESULT_LINES_W, line_h) / 2.0
 		var name_l := _label(font, TEXT_PANEL, false)
+		name_l.set("ink_room", line_h)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# A line with pictures (NEW creatures) shows no count: the pictures are the count, and an
 		# "x2" there would read like the x2 button under it
 		var counted: bool = int(l["count"]) > 0 and not l.has("icons")
-		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if counted else "")
+		name_l.text = result_line_text(String(l["label"])) + ("  x%d" % int(l["count"]) if counted else "")
 		if l.has("icons"):
 			# NEW creatures: the word, then a few of their pictures in a row
 			name_l.size_flags_horizontal = Control.SIZE_FILL

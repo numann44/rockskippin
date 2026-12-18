@@ -76,7 +76,7 @@ func _draw() -> void:
 	if bg:
 		draw_texture_rect(bg, Rect2(Vector2.ZERO, PILL), false)
 	var fs := 52
-	var text := word if word != "" else ("TAILWIND" if dir > 0 else "HEADWIND")
+	var text := Loc.t(word if word != "" else ("TAILWIND" if dir > 0 else "HEADWIND"))
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if font else 0.0
 	var iw_area := 96.0
 	if icon:

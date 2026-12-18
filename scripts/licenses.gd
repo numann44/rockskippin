@@ -112,6 +112,14 @@ SOFTWARE."""
 ## [title, copyright line(s), license name, license text] for everything that is not the engine
 const OTHERS := [
 	["Lilita One font", "Copyright (c) 2011 Juan Montoreano, with Reserved Font Name Lilita", "SIL Open Font License 1.1", "ofl"],
+	["Skippin One font (Lilita One with accented letters from Baloo 2)", "Copyright (c) 2011 Juan Montoreano; Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)", "SIL Open Font License 1.1", "ofl"],
+	["Baloo 2, Baloo Bhai 2, Baloo Bhaijaan 2, Baloo Da 2, Baloo Tammudu 2, Baloo Thambi 2 fonts (cut to the game's letters, line height adjusted)", "Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)", "SIL Open Font License 1.1", "ofl"],
+	["Fira Sans Condensed font (cut to the game's letters)", "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A.", "SIL Open Font License 1.1", "ofl"],
+	["M PLUS Rounded 1c font (cut to the game's letters)", "Copyright 2016 The Rounded M+ Project Authors", "SIL Open Font License 1.1", "ofl"],
+	["Jua font (cut to the game's letters)", "Copyright 2018 The BM JUA Project Authors", "SIL Open Font License 1.1", "ofl"],
+	["Noto Sans SC and Noto Sans TC fonts (cut to the game's letters)", "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'", "SIL Open Font License 1.1", "ofl"],
+	["Fredoka font (cut to the game's letters)", "Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)", "SIL Open Font License 1.1", "ofl"],
+	["Kanit font (cut to the game's letters)", "Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)", "SIL Open Font License 1.1", "ofl"],
 	["Noto Sans SC font (AdMob plugin)", "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'", "SIL Open Font License 1.1", "ofl"],
 	["Godot AdMob plugin", "Copyright (c) 2020-present Poing Studios", "MIT License", "mit"],
 	["Godot Google Play Billing plugin", "Copyright (c) 2020 Godot Engine contributors", "MIT License", "mit"],

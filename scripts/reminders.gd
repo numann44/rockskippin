@@ -272,11 +272,11 @@ func _pick_line(theme: String, used: Dictionary, prev_line: String) -> int:
 
 
 static func _fill(t: String, s: Dictionary) -> String:
-	return t.replace("{n}", str(s.get("gift_day", 1))) \
+	return Loc.t(t).replace("{n}", str(s.get("gift_day", 1))) \
 		.replace("{dia}", str(s.get("gift_dia", 10))) \
-		.replace("{map}", String(s.get("unlock", ""))) \
+		.replace("{map}", Loc.t(String(s.get("unlock", "")))) \
 		.replace("{best}", String(s.get("best_text", str(s.get("best", 0))))) \
-		.replace("{last}", String(s.get("last_map", "The lake")))
+		.replace("{last}", Loc.t(String(s.get("last_map", "The lake"))))
 
 
 func save_to(cf: ConfigFile) -> void:
