@@ -127,7 +127,7 @@ func _fit_lines() -> void:
 	var fs := base_size
 	var low := int(base_size * min_k)
 	var room_h := fit_height if fit_height > 0.0 else size.y
-	while fs > low and (_lines_of(shown, font, fs) > limit or (max_lines > 0 and _lines_of(shown, font, fs) * font.get_height(fs) > room_h - 6.0)):
+	while fs > low and (_lines_of(shown, font, fs) > limit or (max_lines > 0 and _lines_of(shown, font, fs) * font.get_height(fs) > room_h - 6.0) or _word_too_wide(shown, font, fs)):
 		fs -= 2
 	_mine = fs
 	if fs != cur:
@@ -179,6 +179,18 @@ func _lift(shown: String, fs: int) -> void:
 	var up := clampf(ceilf(low - low_lim), 0.0, lift_room)
 	position.y = _pos0 - up
 	set_meta("lift", int(up))
+
+
+## A word wider than the label would be cut in two across lines: the label gets smaller instead
+## (languages written without spaces break between letters anyway)
+func _word_too_wide(s: String, font: Font, fs: int) -> bool:
+	if Loc.lang in Loc.NO_SPACES:
+		return false
+	var room := size.x - float(get_theme_constant("outline_size"))
+	for w in s.replace("\n", " ").split(" ", false):
+		if font.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			return true
+	return false
 
 
 func _lines_of(s: String, font: Font, fs: int) -> int:

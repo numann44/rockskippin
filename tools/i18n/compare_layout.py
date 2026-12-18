@@ -120,6 +120,8 @@ def compare(en, lo, tr):
                 return max(f[0] - i[0], (i[0] + i[2]) - (f[0] + f[2]), f[1] - i[1], (i[1] + i[3]) - (f[1] + f[3]))
             if onscreen(l["ink"]) and spill(l) > max(0.0, spill(e)) + 2.0:
                 faults.append((key, "spills", "%s %.0f px out of %s" % (name, spill(l), "its face" if l.get("face") else "the screen")))
+            if l.get("broken"):
+                faults.append((key, "spills", "%s has a word cut across two lines" % name))
             if l.get("trimmed"):
                 faults.append((key, "spills", "%s cut short (does not fit even small)" % name))
             if l["base"] and (l["fs"] / l["base"] < 0.70 or (l["fs"] < 22 and l["fs"] < l["base"])):

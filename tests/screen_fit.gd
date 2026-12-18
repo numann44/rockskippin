@@ -421,6 +421,17 @@ func _dump_screen() -> Array:
 			if l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING and l.autowrap_mode == TextServer.AUTOWRAP_OFF:
 				var f := l.get_theme_font("font")
 				d["trimmed"] = f.get_multiline_string_size(d["shown"], HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x > l.size.x + 1.0
+			if l.autowrap_mode != TextServer.AUTOWRAP_OFF and not Loc.lang in Loc.NO_SPACES:
+				# A line that ends inside a word: the word is cut in two
+				var para := TextParagraph.new()
+				para.width = l.size.x
+				para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+				para.add_string(d["shown"], l.get_theme_font("font"), d["fs"])
+				var sh: String = d["shown"]
+				for i in para.get_line_count() - 1:
+					var e: int = para.get_line_range(i).y
+					if e > 0 and e < sh.length() and not sh[e - 1] in " \n-" and not sh[e] in " \n":
+						d["broken"] = true
 			var face := _face_of(l)
 			if face:
 				var fx := face.get_global_transform_with_canvas()

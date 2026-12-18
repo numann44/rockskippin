@@ -207,6 +207,13 @@ def transformed(new, src, xx, yy, dx, dy, adv_src):
 # French puts a no-break space before ! ? : and Lilita One has none: the plain space glyph
 if 0xA0 not in cmap:
     new_cmap[0xA0] = cmap[0x20]
+# Word joiner: Korean keeps a number and its syllables together with it; it has no width and no ink
+if 0x2060 not in cmap:
+    wj = Glyph()
+    wj.numberOfContours = 0
+    glyf["uni2060"] = wj
+    hmtx["uni2060"] = (0, 0)
+    new_cmap[0x2060] = "uni2060"
 ex0, ey0, ex1, ey1 = bounds("e")
 new_cmap[0x259] = transformed("uni0259", "e", -1, -1, ex0 + ex1, ey0 + ey1, "e")  # ə
 Ex0, Ey0, Ex1, Ey1 = bounds("O")

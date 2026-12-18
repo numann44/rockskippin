@@ -95,6 +95,8 @@ const FONTS := {
 
 ## Languages written right to left (text only; the screens keep their layout)
 const RTL := ["ar", "fa", "ur", "he"]
+## Languages written without spaces between words (a line may break between any two letters)
+const NO_SPACES := ["ja", "zh_CN", "zh_TW", "th"]
 
 static var lang := "en"
 static var picked := ""
@@ -178,8 +180,18 @@ static func _load(code: String) -> Translation:
 	for k in data:
 		var v = data[k]
 		if typeof(v) == TYPE_STRING and String(v) != "":
-			t.add_message(String(k), String(v))
+			t.add_message(String(k), _keep_words(code, String(v)))
 	return t
+
+
+## Korean wraps between words, never inside one ("플레이", "80번"): the line breaker may split
+## between any two Hangul syllables, so a word joiner (no width, no glyph) goes between every
+## Hangul syllable and the letter next to it in the same word
+static func _keep_words(code: String, v: String) -> String:
+	if code != "ko":
+		return v
+	var re := RegEx.create_from_string("(?<=\\S)(?=[\\x{AC00}-\\x{D7A3}])|(?<=[\\x{AC00}-\\x{D7A3}])(?=\\S)")
+	return re.sub(v, "\u2060", true)
 
 
 static func _apply_fonts() -> void:
