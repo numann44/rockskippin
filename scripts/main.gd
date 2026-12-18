@@ -2378,9 +2378,13 @@ func _build_continue() -> void:
 	cont_root.visible = false
 
 
-## A sink may be undone once per run, only on a run worth it (scripts/diamonds.gd revive_ok)
+## A sink may be undone once per run (scripts/diamonds.gd revive_ok), and only when the player
+## can pay for it: with no ad to show (offline, none loaded) CONTINUE? comes only with enough
+## diamonds, and never asks to go online
 func _revive_offer_ok() -> bool:
-	return not (demo or autoplay) and not revived and not first_run and Diamonds.revive_ok(score, best_score)
+	if demo or autoplay or revived or first_run or not Diamonds.revive_ok(score, best_score):
+		return false
+	return Ads.rewarded_ready("revive") or dia.can_spend(Diamonds.REVIVE_COST)
 
 
 func _offer_continue() -> void:
@@ -2391,8 +2395,9 @@ func _offer_continue() -> void:
 	cont_root.modulate.a = 0.0
 	var can := dia.can_spend(Diamonds.REVIVE_COST)
 	cont_dia_btn.modulate = Color.WHITE if can else Color(1, 1, 1, 0.45)
-	# The ad choice is dimmed and does nothing while no ad is ready (offline, none loaded yet)
-	cont_ad_btn.modulate = Color.WHITE if Ads.rewarded_ready("revive") else Color(1, 1, 1, 0.45)
+	# No ad ready (offline, none loaded yet): the ad choice is not shown at all, the diamond one
+	# stands alone in the middle
+	cont_ad_btn.visible = Ads.rewarded_ready("revive")
 	var tw := create_tween()
 	tw.tween_property(cont_root, "modulate:a", 1.0, 0.2)
 	cont_dia_btn.scale = Vector2(0.6, 0.6)
@@ -5300,9 +5305,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if cont_active:
 				if _hit(cont_dia_btn, pos) and dia.can_spend(Diamonds.REVIVE_COST):
 					_continue_with("dia")
-				elif _hit(cont_ad_btn, pos) and Ads.rewarded_ready("revive"):
+				elif cont_ad_btn.visible and _hit(cont_ad_btn, pos) and Ads.rewarded_ready("revive"):
 					_continue_with("ad")
-				elif _hit(cont_close, pos) and _now() >= cont_close_at:
+				elif _now() >= cont_close_at and not _hit(cont_dia_btn, pos) and not (cont_ad_btn.visible and _hit(cont_ad_btn, pos)):
+					# The X, or a tap anywhere outside the two choices: straight to game over
 					_skip_continue()
 		State.RESULT:
 			if ad_busy or _now() < result_ready_at:

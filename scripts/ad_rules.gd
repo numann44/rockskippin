@@ -1,27 +1,25 @@
 extends RefCounted
 ## When an interstitial (full-screen ad) may show after a game over. Pure rules plus the little
 ## state they need, saved with the game; scripts/ads.gd only shows what this allows. Rules
-## (user approved, 2026-12-12):
-##   - one every GAME_OVERS_PER_AD game overs (the count keeps going while a rule below blocks, so
-##     the ad simply comes at the next allowed game over)
-##   - never on the install day, never in the first FREE_RUNS runs
+## (user decisions 2026-12-12, changed 2026-12-18):
+##   - two conditions: at least GAME_OVERS_PER_AD game overs since the last interstitial AND at
+##     least GAP_AFTER_ANY seconds since the last full-screen ad of any kind (interstitial, revive,
+##     x2, free diamonds). Once 3+ game overs have passed, the ad comes at the first game over
+##     where the gap holds too (the count keeps going while it waits); never mid-run
+##   - never in the first FREE_RUNS runs (the install-day rule and the daily maximum are gone)
 ##   - never on a NEW BEST card
-##   - never right after a rewarded ad (revive / x2 / free diamonds): GAP_AFTER_ANY seconds since
-##     the last full-screen ad of any kind
-##   - at most MAX_PER_DAY a day
 ##   - never with NO ADS bought (checked by the caller: Shop.interstitials_allowed)
 ## Offline or no ad loaded: nothing shows and the count waits (scripts/ads.gd).
 
 const SECTION := "ads"
 
 const GAME_OVERS_PER_AD := 3
-const FREE_RUNS := 15
-const GAP_AFTER_ANY := 180.0
-const MAX_PER_DAY := 10
+const FREE_RUNS := 5
+const GAP_AFTER_ANY := 120.0
 
 # ------------------------------------------------------------------ state (saved)
 
-## The day the game was first played (YYYY-MM-DD); set on the first load
+## The day the game was first played (YYYY-MM-DD); set on the first load (no rule uses it now)
 var first_day := ""
 ## Game overs counted since the last interstitial
 var since_ad := 0
@@ -53,15 +51,11 @@ func note_full_screen(now: float) -> void:
 func should_show(today: String, now: float, new_best: bool) -> bool:
 	if since_ad < GAME_OVERS_PER_AD:
 		return false
-	if first_day == "" or today == first_day:
-		return false
 	if runs <= FREE_RUNS:
 		return false
 	if new_best:
 		return false
 	if last_full_at > 0.0 and now - last_full_at < GAP_AFTER_ANY:
-		return false
-	if day == today and today_count >= MAX_PER_DAY:
 		return false
 	return true
 

@@ -3,9 +3,10 @@ extends SceneTree
 ## token (scripts/shop.gd grant), then the game itself with a throwaway save and the STUB
 ## backends: an interstitial on leaving every 3rd game over card and never on a NEW BEST, with NO
 ## ADS or right after a rewarded ad; a stub purchase delivering diamonds once; an offline store
-## or ad giving nothing (x2 hidden, the revive ad choice dimmed). Run headless:
+## or ad giving nothing (x2 hidden, the revive ad choice hidden, no CONTINUE? without diamonds). Run headless:
 ##   godot --headless --path . --script res://tests/ads_store_check.gd
 
+var dia_keep := 0
 const AdRules := preload("res://scripts/ad_rules.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Diamonds := preload("res://scripts/diamonds.gd")
@@ -32,16 +33,15 @@ func _initialize() -> void:
 	r.ensure_first_day("2027-01-01")
 	r.ensure_first_day("2027-01-09")
 	_ok(r.first_day == "2027-01-01", "first day set once")
-	for i in 20:
+	for i in AdRules.FREE_RUNS:
 		r.note_game_over()
-	_ok(not r.should_show("2027-01-01", 10000.0, false), "never on the install day")
-	r.runs = 10
-	_ok(not r.should_show("2027-01-02", 10000.0, false), "never in the first %d runs" % AdRules.FREE_RUNS)
+	_ok(not r.should_show("2027-01-01", 10000.0, false), "never in the first %d runs" % AdRules.FREE_RUNS)
+	r.note_game_over()
+	_ok(r.should_show("2027-01-01", 10000.0, false), "from run %d on, also on the install day" % (AdRules.FREE_RUNS + 1))
 	r.runs = 30
-	_ok(r.should_show("2027-01-02", 10000.0, false), "allowed after day 1 and the free runs")
 	_ok(not r.should_show("2027-01-02", 10000.0, true), "never on a NEW BEST")
 	r.note_full_screen(9900.0)
-	_ok(not r.should_show("2027-01-02", 10000.0, false), "not within %d s of a rewarded ad" % int(AdRules.GAP_AFTER_ANY))
+	_ok(not r.should_show("2027-01-02", 10000.0, false), "not within %d s of any ad" % int(AdRules.GAP_AFTER_ANY))
 	_ok(r.should_show("2027-01-02", 9900.0 + AdRules.GAP_AFTER_ANY + 1.0, false), "allowed again after the gap")
 	r.note_interstitial("2027-01-02", 20000.0)
 	_ok(r.since_ad == 0 and not r.should_show("2027-01-02", 30000.0, false), "count starts over")
@@ -50,13 +50,19 @@ func _initialize() -> void:
 	_ok(not r.should_show("2027-01-02", 30000.0, false), "not on the 2nd game over")
 	r.note_game_over()
 	_ok(r.should_show("2027-01-02", 30000.0, false), "on the 3rd game over")
-	var t := 40000.0
-	for i in AdRules.MAX_PER_DAY:
+	# 3 quick game overs inside the gap: no ad yet, it comes at the first game over past the gap
+	r.note_interstitial("2027-01-02", 40000.0)
+	for i in 3:
+		r.note_game_over()
+	_ok(not r.should_show("2027-01-02", 40000.0 + 60.0, false), "3rd game over but only 60 s since the last ad: waits")
+	r.note_game_over()
+	_ok(r.should_show("2027-01-02", 40000.0 + AdRules.GAP_AFTER_ANY + 1.0, false), "next game over past the gap: shows")
+	var t := 50000.0
+	for i in 30:
 		r.note_interstitial("2027-01-03", t)
-		t += 1000.0
+		t += AdRules.GAP_AFTER_ANY + 1.0
 	r.since_ad = 9
-	_ok(not r.should_show("2027-01-03", t, false), "at most %d a day" % AdRules.MAX_PER_DAY)
-	_ok(r.should_show("2027-01-04", t, false), "next day again")
+	_ok(r.should_show("2027-01-03", t, false), "no daily maximum")
 	var cf := ConfigFile.new()
 	r.save_to(cf)
 	var r2 = AdRules.new()
@@ -202,10 +208,17 @@ func _process(_delta: float) -> bool:
 				t_mark = frames
 		13:
 			if main.get("cont_active"):
-				_ok(main.get("cont_ad_btn").modulate.a < 0.9, "offline: revive ad choice dimmed")
+				_ok(not main.get("cont_ad_btn").visible and main.get("cont_dia_btn").visible, "offline with diamonds: only the diamond revive")
 				main.call("_skip_continue")
-				Ads.stub_offline = false
-				step = 14
+				# Offline and too few diamonds: no CONTINUE? at all, straight to game over
+				dia_keep = int(main.get("dia").count)
+				main.get("dia").count = 0
+				main.call("_reset")
+				main.call("_throw")
+				main.set("score", 1500)
+				main.call("_sink", "SPLASH!")
+				step = 16
+				t_mark = frames
 			elif frames - t_mark > 400:
 				_ok(false, "CONTINUE? offered")
 				step = 20
@@ -226,6 +239,20 @@ func _process(_delta: float) -> bool:
 						_ok(ok3 and main.get("shop").no_ads, "NO ADS bought")
 						step = 20)))
 			step = 15
+		16:
+			if main.get("cont_active"):
+				_ok(false, "offline, no diamonds: no CONTINUE?")
+				step = 20
+			elif main.get("state") == 3:
+				_ok(true, "offline, no diamonds: straight to game over")
+				main.get("dia").count = dia_keep
+				main.call("_finish_result")
+				main.call("_leave_result", false)
+				Ads.stub_offline = false
+				step = 14
+			elif frames - t_mark > 400:
+				_ok(false, "offline, no diamonds: game over")
+				step = 20
 		20:
 			for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 			print("ads_store_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])

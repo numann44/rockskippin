@@ -17,7 +17,7 @@ const REVIVE_COST := 10
 const REVIVE_BEST_SHARE := 0.0
 const REVIVE_MIN := 1
 ## Seconds the CONTINUE? choice waits before the run ends by itself
-const REVIVE_WAIT := 5.0
+const REVIVE_WAIT := 3.0  # was 5 s; a tap outside the choices also ends it (2026-12-18)
 ## Every RANK_EVERY-th rank pays RANK diamonds (with the rank's gold)
 const RANK_EVERY := 5
 const RANK := 2
