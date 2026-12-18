@@ -1,15 +1,17 @@
 extends RefCounted
 ## In-app purchases: diamond packs (consumable) and the lifetime NO ADS (non-consumable).
 ##
-## Two backends:
+## Backends:
 ##   - Google Play Billing (scripts/store_play.gd) on an Android build that has the
 ##     GodotGooglePlayBilling plugin compiled in (products made in Play Console, app on a test track)
+##   - Apple In-App Purchase, StoreKit 2 (scripts/store_apple.gd) on an iOS build that has the
+##     IOSInAppPurchase plugin (products made in App Store Connect, same ids)
 ##   - STUB everywhere else (desktop, tests, the cloud test APKs): every purchase succeeds after a
 ##     short pause, as if the store sheet had been confirmed.
 ##
 ## Rewards are given in ONE place, the grant callable main passes to start(): it gets
 ## (product_id, token) and returns true once the reward is saved (or was already given for that
-## token). Only then is a consumable consumed / NO ADS acknowledged, so a purchase that arrives
+## token). Only then is a consumable consumed / NO ADS acknowledged (Apple: the transaction finished), so a purchase that arrives
 ## late (pending payment, app killed mid-purchase) is still delivered on the next launch, and
 ## never twice. A cancelled or failed purchase grants nothing.
 ##
@@ -17,6 +19,7 @@ extends RefCounted
 ## behave as if the store could not be reached.
 
 const PlayBackend := preload("res://scripts/store_play.gd")
+const AppleBackend := preload("res://scripts/store_apple.gd")
 
 ## STUB: seconds the fake store sheet takes
 const STUB_DELAY := 0.5
@@ -41,6 +44,9 @@ static func start(tree: SceneTree, grant: Callable) -> void:
 		stub_offline = true
 	if PlayBackend.available():
 		_backend = PlayBackend.new(tree, _all_ids(), _consumable_ids(), _deliver, _notify)
+		_backend.start()
+	elif AppleBackend.available():
+		_backend = AppleBackend.new(tree, _all_ids(), _consumable_ids(), _deliver, _notify)
 		_backend.start()
 	else:
 		print("[store] STUB (no billing plugin in this build)")
