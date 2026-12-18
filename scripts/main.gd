@@ -2315,7 +2315,7 @@ func _build_continue() -> void:
 	# A word much longer than FREE gets a smaller TV beside it, and keeps a margin to the
 	# button's ends (it gets smaller itself rather than run to them)
 	var tv := 88.0
-	if Loc.lang != "en" and al.get_theme_font("font").get_string_size(al.atr(al.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x > 230.0:
+	if Loc.lang != "en" and al.get_theme_font("font").get_string_size(al.atr(al.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x > 350.0:
 		tv = 64.0
 	ad_icon.custom_minimum_size = Vector2(tv, tv)
 	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
