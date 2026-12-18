@@ -1582,6 +1582,8 @@ func _build_hud() -> void:
 		mult_badge_img = _image(Art.tex("ui_badge_x1"))
 		mult_badge.add_child(mult_badge_img)
 	mult_label = _label(48, TEXT_DARK, false)
+	# A longer word keeps a margin to the pill's round ends
+	mult_label.set("max_w", 300.0 - 2.0 * 26.0)
 	mult_badge.add_child(mult_label)
 
 	mult_bar = PanelContainer.new()
@@ -2308,11 +2310,17 @@ func _build_continue() -> void:
 	arow.offset_bottom = -12
 	cont_ad_btn.add_child(arow)
 	var ad_icon: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _ad_icon_placeholder(88.0)
-	ad_icon.custom_minimum_size = Vector2(88, 88)
-	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	arow.add_child(ad_icon)
 	var al := _label(72, Color.WHITE)
 	al.text = "FREE"
+	# A word much longer than FREE gets a smaller TV beside it, and keeps a margin to the
+	# button's ends (it gets smaller itself rather than run to them)
+	var tv := 88.0
+	if Loc.lang != "en" and al.get_theme_font("font").get_string_size(al.atr(al.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x > 230.0:
+		tv = 64.0
+	ad_icon.custom_minimum_size = Vector2(tv, tv)
+	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arow.add_child(ad_icon)
+	al.set("max_w", 380.0 - tv - 14.0 - 2.0 * 16.0)
 	arow.add_child(al)
 	row.add_child(cont_ad_btn)
 	cont_root.visible = false
@@ -2729,6 +2737,8 @@ func _build_settings() -> void:
 	panel.add_child(btn_lang)
 	# Bottom row: the shared kit's teal button (pack 44), words in the game font
 	btn_privacy = kit_button("secondary", "PRIVACY", 340, 120, 50)
+	# A longer word keeps a margin to the button's ends
+	(btn_privacy.get_meta("label") as Label).set("max_w", 340.0 - 2.0 * 36.0)
 	btn_ad_choices = kit_button("secondary", "AD CHOICES", 340, 120, 50)
 	for b in [btn_privacy, btn_ad_choices]:
 		panel.add_child(b)
@@ -3944,6 +3954,9 @@ func _buy_button() -> Array:
 	b.add_child(row)
 	var word := _label(62, Color.WHITE)
 	word.text = "UNLOCK"
+	# A longer word may use most of the button's side margins, not all of them
+	word.set("english", "UNLOCK")
+	word.set("slack", 1.35)
 	row.add_child(word)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(10, 0)

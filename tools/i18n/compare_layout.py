@@ -120,6 +120,13 @@ def compare(en, lo, tr):
                 return max(f[0] - i[0], (i[0] + i[2]) - (f[0] + f[2]), f[1] - i[1], (i[1] + i[3]) - (f[1] + f[3]))
             if onscreen(l["ink"]) and spill(l) > max(0.0, spill(e)) + 2.0:
                 faults.append((key, "spills", "%s %.0f px out of %s" % (name, spill(l), "its face" if l.get("face") else "the screen")))
+            # Room left between the letters and the sides of their button or card: at least what
+            # English leaves, up to 14 px (letters run up to the edge only where English does too)
+            def side_room(x):
+                f, i = x.get("face"), x["ink"]
+                return min(i[0] - f[0], (f[0] + f[2]) - (i[0] + i[2])) if f else 1e9
+            if l.get("face") and e.get("face") and onscreen(l["ink"]) and side_room(l) < min(side_room(e), 14.0) - 1.0:
+                faults.append((key, "spills", "%s %.0f px from the side of its face (English %.0f)" % (name, side_room(l), side_room(e))))
             if l.get("broken"):
                 faults.append((key, "spills", "%s has a word cut across two lines" % name))
             if l.get("trimmed"):

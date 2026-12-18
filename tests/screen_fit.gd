@@ -458,9 +458,14 @@ var _used := {}
 ## The button, plate or card a label is written on (the nearest one up its parents), if any
 func _face_of(l: Label) -> Control:
 	var n := l.get_parent()
+	var mid := l.get_global_rect().get_center()
 	while n and n != root:
 		if n is BaseButton or n is Panel or n is PanelContainer or n is NinePatchRect or (n is TextureRect and (n as TextureRect).texture):
 			return n as Control
+		# A kit button: its face is a stretched picture beside the words, under them
+		for c in n.get_children():
+			if c is NinePatchRect and (c as Control).visible and not (c as Node).is_ancestor_of(l) and (c as Control).get_global_rect().has_point(mid):
+				return c as Control
 		n = n.get_parent()
 	return null
 

@@ -86,6 +86,9 @@ func build() -> void:
 	btn_pay.add_child(prow)
 	var word: Label = main._label(76, Color.WHITE)
 	word.text = "TOP UP"
+	# A longer word may use most of the button's side margins, not all of them
+	word.set("english", "TOP UP")
+	word.set("slack", 1.3)
 	prow.add_child(word)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(12, 0)

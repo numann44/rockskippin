@@ -668,7 +668,7 @@ func _ad_button(sz: Vector2) -> Control:
 		var pad := 28.0
 		if Loc.lang != "en" and word_w > sz.x - sz.y * tv_k - 36.0:
 			tv_k = 0.46
-			pad = 18.0
+			pad = 30.0
 			row.add_theme_constant_override("separation", 4)
 		var tv: TextureRect = main._image(Art.tex("icon_ad"))
 		tv.custom_minimum_size = Vector2(sz.y * tv_k, sz.y * tv_k)
