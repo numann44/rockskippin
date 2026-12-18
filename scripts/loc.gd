@@ -187,7 +187,12 @@ static func _load(code: String) -> Translation:
 ## Korean wraps between words, never inside one ("플레이", "80번"): the line breaker may split
 ## between any two Hangul syllables, so a word joiner (no width, no glyph) goes between every
 ## Hangul syllable and the letter next to it in the same word
+## In a right-to-left language a fraction ("{n} / {all}") is isolated left to right, so it reads
+## "620 / 1000" as written and not "1000 / 620"
 static func _keep_words(code: String, v: String) -> String:
+	if code in RTL:
+		var fr := RegEx.create_from_string("(\\{\\w+\\}) / (\\{\\w+\\})")
+		return fr.sub(v, "\u2066$1 / $2\u2069", true)
 	if code != "ko":
 		return v
 	var re := RegEx.create_from_string("(?<=\\S)(?=[\\x{AC00}-\\x{D7A3}])|(?<=[\\x{AC00}-\\x{D7A3}])(?=\\S)")
