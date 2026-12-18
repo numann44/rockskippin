@@ -55,3 +55,7 @@ Exception (2026-12-17, pending the owner's OK of the comparison sheets): everyth
 spin strips, poses, mastery looks) is imported as WebP lossy at the highest quality (`compress/mode=1`,
 `compress/lossy_quality=1.0` in each `.import`). These pictures are only ever drawn at about half their stored size or
 smaller, where the difference measures above 46 dB PSNR. A new throwable picture must get the same two import lines.
+
+Update (2026-12-18, trial for the store release, pending the owner's OK of the before/after captures): every picture in `art/` is now imported as WebP lossy at the
+highest quality (`compress/mode=1`, `compress/lossy_quality=1.0`), except the app icons (`ui/app_icon/`) and
+`ui/boot_splash.png`. A new picture must get the same two lines in its `.import`.
