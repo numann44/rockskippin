@@ -187,9 +187,13 @@ static func _load(code: String) -> Translation:
 ## Korean wraps between words, never inside one ("플레이", "80번"): the line breaker may split
 ## between any two Hangul syllables, so a word joiner (no width, no glyph) goes between every
 ## Hangul syllable and the letter next to it in the same word
+## (Also: a hyphenated suffix after a filled-in part never wraps on its own.)
 ## In a right-to-left language a fraction ("{n} / {all}") is isolated left to right, so it reads
 ## "620 / 1000" as written and not "1000 / 620"
 static func _keep_words(code: String, v: String) -> String:
+	# A suffix joined to a filled-in name or number with a hyphen ("{map}-ல்", "{n}-КҮН") stays on its
+	# line: a word joiner after the hyphen
+	v = v.replace("}-", "}-\u2060")
 	if code in RTL:
 		var fr := RegEx.create_from_string("(\\{\\w+\\}) / (\\{\\w+\\})")
 		return fr.sub(v, "\u2066$1 / $2\u2069", true)
