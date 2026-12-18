@@ -82,6 +82,9 @@ must have `GOLD := 0` (the script checks it). App Store build numbers must go up
 - `NSUserTrackingUsageDescription` (the text of Apple's tracking question). The question itself is
   shown by Google's consent SDK (UMP) once the "IDFA explainer" message is published in AdMob
   (Privacy & messaging); nothing else in code.
+- ITMS-91064 (build 48 rejected): an SDK privacy manifest with an `NSPrivacyTrackingDomains` key (even
+  empty) while `NSPrivacyTracking` is false is invalid. `build_ios.sh` removes such empty keys after
+  the export and stops if any manifest in the project or the archived app is still invalid.
 - Privacy manifest (`PrivacyInfo.xcprivacy`, made by Godot): tracking yes; device id + advertising
   data (third-party advertising, tracking), product interaction (analytics + advertising),
   coarse location (advertising), crash / performance / other diagnostics and purchase history (analytics); none linked
