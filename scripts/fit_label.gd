@@ -28,6 +28,10 @@ var ink_room := 0.0
 ## How far below the baseline the letters may reach, per font size (a label sitting right on
 ## something drawn under it may allow less than English descenders, see INK_DOWN)
 var ink_down := INK_DOWN
+## A hand-placed label right above something drawn (ink_down set): how far it may go up so its
+## letters clear the thing, instead of getting smaller (the layout check knows it as "lift")
+var lift_room := 0.0
+var _pos0 := INF
 ## Set by the code that already made the letters clear their neighbours (see main.unstack)
 var no_height_fit := false
 ## How much wider than the English it may be, where the place has a little room to spare
@@ -94,6 +98,8 @@ func _fit() -> void:
 		fs -= 2
 	if not no_height_fit:
 		fs = _fit_height(shown, fs)
+	if lift_room > 0.0:
+		_lift(shown, fs)
 	_mine = fs
 	if fs != cur:
 		add_theme_font_size_override("font_size", fs)
@@ -146,14 +152,14 @@ func _fit_height(shown: String, fs: int) -> int:
 	var b := base_size
 	var mid_b := font.get_ascent(b) - font.get_height(b) / 2.0
 	var top_lim := mid_b - INK_UP * b
-	var low_lim := mid_b + ink_down * b
+	var low_lim := mid_b + (INK_DOWN if lift_room > 0.0 else ink_down) * b
 	if ink_room > 0.0:
 		var o := float(get_theme_constant("outline_size")) / 2.0
 		top_lim = -ink_room / 2.0 + o
 		low_lim = ink_room / 2.0 - o
 	# Lines packed close (ink_room) may go a little smaller still: Telugu or Bengali words reach
 	# about one and a half times as high as English capitals
-	var low := int(b * (0.7 if ink_room > 0.0 else 0.8))
+	var low := int(b * (0.7 if ink_room > 0.0 or (ink_down < INK_DOWN and lift_room <= 0.0) else 0.8))
 	while fs > low:
 		var span := Loc.ink_span(shown, fs)
 		var mid := font.get_ascent(fs) - font.get_height(fs) / 2.0
@@ -161,6 +167,18 @@ func _fit_height(shown: String, fs: int) -> int:
 			break
 		fs -= 2
 	return fs
+
+
+func _lift(shown: String, fs: int) -> void:
+	var font := get_theme_font("font")
+	if _pos0 == INF:
+		_pos0 = position.y
+	var b := base_size
+	var low_lim := font.get_ascent(b) - font.get_height(b) / 2.0 + ink_down * b
+	var low := font.get_ascent(fs) - font.get_height(fs) / 2.0 + Loc.ink_span(shown, fs).y
+	var up := clampf(ceilf(low - low_lim), 0.0, lift_room)
+	position.y = _pos0 - up
+	set_meta("lift", int(up))
 
 
 func _lines_of(s: String, font: Font, fs: int) -> int:

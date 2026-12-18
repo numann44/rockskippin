@@ -42,6 +42,21 @@ def grid_hit(a, b):
     return False
 
 
+def order(path):
+    return [int(x) for x in path.split("/") if x != ""]
+
+
+def under_face(a, b):
+    """Picture b is drawn before (under) the face label a is written on, and a's letters stay on
+    that face: the face hides b where the letters are."""
+    f = a.get("face")
+    if not f or "face_path" not in a:
+        return False
+    i = a["ink"]
+    inside = i[0] >= f[0] - 1 and i[1] >= f[1] - 1 and i[0] + i[2] <= f[0] + f[2] + 1 and i[1] + i[3] <= f[1] + f[3] + 1
+    return inside and order(b["path"]) < order(a["face_path"])
+
+
 def pairs(items):
     out = set()
     for i, a in enumerate(items):
@@ -51,7 +66,8 @@ def pairs(items):
             if b is a or b["path"].startswith(a["path"] + "/") or a["path"].startswith(b["path"] + "/"):
                 continue
             r = b.get("ink", b["rect"])
-            if ov(a["ink"], r) and ("text" in b or grid_hit(a["ink"], b)):
+            # A thin decoration (a dotted trail) may be grazed by an accent: a few pixels more allowed
+            if ov(a["ink"], r, 5.0 if b.get("decor") else 3.0) and ("text" in b or (grid_hit(a["ink"], b) and not under_face(a, b))):
                 out.add((a["path"], b["path"]))
     return out
 
@@ -69,7 +85,8 @@ def compare(en, lo, tr):
             if "text" in E[p]:
                 faults.append((key, "missing", "label \"%s\" not shown" % E[p]["shown"]))
         for p in L.keys() - E.keys():
-            if "text" in L[p]:
+            # (a word English has baked in its picture is written as a label in other languages)
+            if "text" in L[p] and not L[p].get("extra"):
                 faults.append((key, "missing", "extra label \"%s\"" % L[p]["shown"]))
         for p in E.keys() & L.keys():
             e, l = E[p], L[p]

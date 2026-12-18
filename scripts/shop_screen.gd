@@ -656,14 +656,22 @@ func _ad_button(sz: Vector2) -> Control:
 		row.position = Vector2(0, -sz.y * 0.06)
 		row.size = sz
 		kb.add_child(row)
-		var tv: TextureRect = main._image(Art.tex("icon_ad"))
-		tv.custom_minimum_size = Vector2(sz.y * 0.72, sz.y * 0.72)
-		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(tv)
 		var fl: Label = main._label(int(sz.y * 0.56), Color.WHITE)
 		fl.text = "FREE"
-		# A longer word gets smaller rather than run off the button past the TV
-		fl.set("max_w", sz.x - sz.y * 0.72 - 8.0 - 28.0)
+		# A word much longer than FREE gets a smaller TV beside it, then gets smaller itself rather
+		# than run off the button
+		var tv_k := 0.72
+		var word_w := fl.get_theme_font("font").get_string_size(fl.atr(fl.text), HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz.y * 0.56)).x
+		var pad := 28.0
+		if Loc.lang != "en" and word_w > sz.x - sz.y * tv_k - 36.0:
+			tv_k = 0.46
+			pad = 18.0
+			row.add_theme_constant_override("separation", 4)
+		var tv: TextureRect = main._image(Art.tex("icon_ad"))
+		tv.custom_minimum_size = Vector2(sz.y * tv_k, sz.y * tv_k)
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tv)
+		fl.set("max_w", sz.x - sz.y * tv_k - float(row.get_theme_constant("separation")) - pad)
 		row.add_child(fl)
 		return kb
 	if Art.tex("shop_button_ad"):

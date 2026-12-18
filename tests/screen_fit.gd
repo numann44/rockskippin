@@ -414,6 +414,8 @@ func _dump_screen() -> Array:
 			d["max_lines"] = int(l.get("max_lines")) if l is FitLabel else 0
 			d["in_box"] = l.get_parent() is Container
 			d["lift"] = int(l.get_meta("lift", 0))
+			if l.has_meta("i18n_extra"):
+				d["extra"] = true
 			if l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING and l.autowrap_mode == TextServer.AUTOWRAP_OFF:
 				var f := l.get_theme_font("font")
 				d["trimmed"] = f.get_multiline_string_size(d["shown"], HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x > l.size.x + 1.0
@@ -421,6 +423,7 @@ func _dump_screen() -> Array:
 			if face:
 				var fx := face.get_global_transform_with_canvas()
 				d["face"] = _ra(Rect2(fx.origin, face.size * fx.get_scale()))
+				d["face_path"] = _ipath(face)
 			d["ink"] = _ra(_glyph_ink(l))
 		elif n is TextureRect:
 			var pr := _picture_ink(n as TextureRect)
@@ -430,6 +433,8 @@ func _dump_screen() -> Array:
 				if not grid.is_empty():
 					d["grid"] = grid
 					d["gink"] = _ra(pr)
+			if n.has_meta("fit_decor"):
+				d["decor"] = true
 		out.append(d)
 	return out
 
@@ -677,7 +682,8 @@ func _ink(l: Label) -> Rect2:
 	if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
 		w = l.size.x
 	else:
-		for line in l.text.split("\n"):
+		var shown := l.atr(l.text) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else l.text
+		for line in shown.split("\n"):
 			w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 	var h := float(lines) * font.get_height(fs) + float(maxi(0, lines - 1)) * l.get_theme_constant("line_spacing")
 	var x := 0.0

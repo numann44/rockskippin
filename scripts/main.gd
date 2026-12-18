@@ -3234,13 +3234,32 @@ func _draw_mastery_row() -> void:
 	# Textures drawn here must outlive this call (a texture freed right after its draw call renders
 	# white), so the row keeps them
 	if not c.has_meta("keep"):
-		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_pip_full", "ui_mastery_pip_empty",
+		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_master_badge_blank", "ui_mastery_pip_full", "ui_mastery_pip_empty",
 			"ui_mastery_bar_frame", "ui_mastery_bar_fill"].map(func(n: String) -> Texture2D: return Art.tex(n)))
 	if lv >= Mastery.MAX:
 		var badge := Art.tex("ui_mastery_master_badge")
+		var blank := Art.tex("ui_mastery_master_badge_blank") if Loc.lang != "en" else null
 		var r := Rect2(w / 2.0 - 120, 0, 240, 62)
 		c.set_meta("fit_block", r)
-		if badge:
+		if blank:
+			# Other languages: the ribbon without its word (art pack 51), the word in the game font
+			# between the leaves (x 120..392, y 40..124 of the 512x160 picture)
+			var bsz := Vector2(blank.get_width(), blank.get_height())
+			var bk := minf(r.size.x / bsz.x, r.size.y / bsz.y)
+			var br := Rect2(r.get_center() - bsz * bk / 2.0, bsz * bk)
+			c.draw_texture_rect(blank, br, false)
+			var gf := load(Loc.GAME_FONT) as Font
+			var word := Loc.t("MASTER")
+			var room := Rect2(br.position + Vector2(120, 40) * bk, Vector2(272, 84) * bk)
+			var bfs := 30
+			while bfs > 14 and gf.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x > room.size.x:
+				bfs -= 1
+			var bw := gf.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x
+			var span := Loc.ink_span(word, bfs)
+			var base := Vector2(room.get_center().x - bw / 2.0, room.get_center().y - (span.x + span.y) / 2.0)
+			c.draw_string_outline(gf, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs, 7, TEXT_DARK)
+			c.draw_string(gf, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs, Color.WHITE)
+		elif badge:
 			var sz := Vector2(badge.get_width(), badge.get_height())
 			var k := minf(r.size.x / sz.x, r.size.y / sz.y)
 			c.draw_texture_rect(badge, Rect2(r.get_center() - sz * k / 2.0, sz * k), false)

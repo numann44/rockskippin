@@ -217,6 +217,7 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 		head.text = "COMPLETE ALBUM"
 		# The prize tag sits right under the words' baseline
 		head.set("ink_down", 0.04)
+		head.set("lift_room", 10.0)
 		head.position = Vector2(200, 34)
 		head.size = Vector2((560.0 if side else 775.0), 70)
 		row.add_child(head)
@@ -445,6 +446,21 @@ func _mark_new(holder: Control) -> void:
 	holder.add_child(ring)
 	var tag_r := Rect2(Vector2(sz.x - 86, -17), Vector2(98, 42))
 	var tag_tex := Art.tex("album_new_tag")
+	var blank := Art.tex("album_new_tag_blank") if Loc.lang != "en" else null
+	if blank:
+		# Other languages: the tag without its word (art pack 51), the word written in the game font
+		var bt := _tex_rect(blank, tag_r)
+		bt.set_meta("new_mark", true)
+		holder.add_child(bt)
+		var wl: Label = main._label(28, Color.WHITE, true, INK)
+		wl.text = "NEW"
+		wl.add_theme_constant_override("outline_size", 7)
+		# English shows the word baked in the picture: this label has no English twin
+		wl.set_meta("i18n_extra", true)
+		wl.position = Vector2(9, 1)
+		wl.size = tag_r.size - Vector2(18, 4)
+		bt.add_child(wl)
+		return
 	if tag_tex:
 		var t := _tex_rect(tag_tex, tag_r)
 		t.set_meta("new_mark", true)

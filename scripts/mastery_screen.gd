@@ -282,7 +282,9 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		cap.text = "MASTER" if master else ("BASE" if n == 0 else str(n))
 		cap.position = Vector2(p.x - 160, below)
 		cap.size = Vector2(320, 54)
-		cap.set("ink_room", 54.0)
+		# A word reaching lower than English capitals goes up as far, clear of the line under it
+		cap.set("ink_down", 0.06)
+		cap.set("lift_room", 12.0)
 		if n == 0:
 			# BASE: a longer word stays clear of the first hop arc leaving this step
 			var dir := (_at(1) - p).normalized()
@@ -306,11 +308,19 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 		var need: Label = main._label(30, Color(1, 1, 1, 0.9))
 		need.text = Loc.f("{n} PERFECT", {"n": Num.fmt(int(Mastery.LEVELS[n - 1]))}) + " "
 		need.set("english", "%s PERFECT " % Num.fmt(int(Mastery.LEVELS[n - 1])))
-		# The hop arcs pass close over the line and the MASTER word sits close above the last one
-		need.set("ink_room", 40.0)
+		need.set("ink_room", 50.0)
+		# The hop arcs pass close over the line and the MASTER word sits close above the last one:
+		# a script whose marks reach higher than English capitals has its line that much lower
+		var drop := 0.0
+		if Loc.lang != "en":
+			var top_tr := Loc.ink_span(need.atr(need.text), 30).x
+			var top_en := Loc.ink_span(String(need.get("english")), 30).x
+			drop = clampf(ceilf(top_en - top_tr - 3.0), 0.0, 12.0)
 		var coin: Control = main._coin_icon(36)
 		coin.custom_minimum_size = Vector2(36, 36)
 		var gl: Label = main._label(32, Color("#ffd166"))
+		need.set_meta("lift", -int(drop))
+		gl.set_meta("lift", -int(drop))
 		gl.text = Num.plus(int(Mastery.GOLD[n - 1]))
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -340,6 +350,7 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 					c = mid + en_w / 2.0 - w / 2.0
 				c = clampf(c, free.x + w / 2.0, maxf(free.x + w / 2.0, free.y - w / 2.0))
 				row.position.x = c - 220.0
+			row.position.y += drop
 			row.add_child(need)
 			row.add_child(coin)
 			row.add_child(gl)
@@ -352,7 +363,16 @@ func _fill_stops(tid: String, lv: int, own: bool) -> void:
 			col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			col.add_theme_constant_override("separation", 0)
 			col.size = Vector2(w, 88)
+			# Here a hop arc passes close under the need as well: no room to move, the letters
+			# stay inside a tighter line instead
 			col.position = Vector2(minf(p.x - w / 2.0, _stops.size.x - EDGE_MARGIN - w), below + 46)
+			need.set_meta("lift", 0)
+			gl.set_meta("lift", 0)
+			need.set("ink_room", 40.0)
+			if Loc.lang != "en":
+				var nf: Font = need.get_theme_font("font")
+				var nw := nf.get_string_size(String(need.get("english")).strip_edges(), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+				need.set("slack", clampf((w - 16.0) / nw, 1.0, 1.15))
 			need.text = need.text.strip_edges()
 			need.custom_minimum_size = Vector2(w, 44)
 			col.add_child(need)
@@ -398,6 +418,8 @@ func _hop(c: Vector2, w: float, ang: float, done: bool) -> Control:
 	var node: Control
 	if tex:
 		node = _tex_rect(tex, r)
+		# A thin dotted trail: an accent may graze it (layout checks allow a few pixels)
+		node.set_meta("fit_decor", true)
 		if not done:
 			node.material = _grey_material()
 	else:
