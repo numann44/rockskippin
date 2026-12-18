@@ -56,6 +56,8 @@ const AdRules := preload("res://scripts/ad_rules.gd")
 const Notify := preload("res://scripts/notify.gd")
 const RemindersScript := preload("res://scripts/reminders.gd")
 const TopupCard := preload("res://scripts/topup_card.gd")
+const Warmup := preload("res://scripts/warmup.gd")
+const ArtRects := preload("res://scripts/art_rects.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -824,6 +826,7 @@ func _ready() -> void:
 		add_child(p)
 		sfx_players.append(p)
 	_reset()
+	_warm_shaders()
 	if autoplay:
 		get_tree().create_timer(0.6).timeout.connect(_throw)
 	if "--howto" in args:
@@ -838,6 +841,36 @@ func _ready() -> void:
 
 
 # ================================================================= setup
+
+## Compiles every shader a run uses in the first frame, behind the boot splash (scripts/warmup.gd)
+func _warm_shaders() -> void:
+	if _has_arg("--no-warmup"):
+		return
+	var haze := ShaderMaterial.new()
+	haze.shader = BiomeFxScript.haze_shader()
+	var anim := CanvasItemMaterial.new()
+	anim.particles_animation = true
+	anim.particles_anim_h_frames = 4
+	anim.particles_anim_v_frames = 1
+	anim.particles_anim_loop = false
+	var jobs: Array = [[null, "poly,inst,prim"], [anim, "rect,inst"], [haze, "rect"], [stone.material, "rect"],
+		[danger_mat, "rect"]]
+	if event_fx.get("_edges_mat") != null:
+		jobs.append([event_fx.get("_edges_mat"), "rect"])
+	var tex: Texture2D = sparkle_tex if sparkle_tex else dot_tex
+	# The in-run words and numbers at their sizes (letters are drawn into the font's cache on first use)
+	var words := [[170, "0123456789"], [48, "+0123456789"], [100, "LIFTOFF!"]]
+	for w in ["PERFECT!", "NICE LANDING!", "EARLY", "LATE"]:
+		words.append([76, w])
+	for w in ["GOAL!", "HEAVY!", "LAST CHANCE!", "LONG!", "NEW BEST!", "RUSH CLEAR!", "SAVED!", "SPEED UP!", "TAP!", "FLY"]:
+		words.append([60, w])
+	var labels := []
+	for w in words:
+		var l := _label(int(w[0]), Color.WHITE)
+		l.text = String(w[1])
+		labels.append(l)
+	add_child(Warmup.make(jobs, tex, labels))
+
 
 func _load_textures() -> void:
 	var g := Gradient.new()
@@ -1215,16 +1248,25 @@ func drawn_tex(tex: Texture2D) -> Texture2D:
 	if _drawn_cache.has(key):
 		return _drawn_cache[key]
 	var out: Texture2D = tex
-	var img := tex.get_image()
-	if img:
-		if img.is_compressed():
-			img.decompress()
-		var used := img.get_used_rect()
-		if used.size.x > 0 and used.size.y > 0:
-			var at := AtlasTexture.new()
-			at.atlas = tex
-			at.region = Rect2(used.grow(2)).intersection(Rect2(Vector2.ZERO, Vector2(img.get_size())))
-			out = at
+	# The drawn part from the table made ahead (tools/gen_art_rects.gd); reading the picture back
+	# from the GPU stalled the menu on phones when a throwable card was shown
+	var used := Rect2i()
+	var full := Vector2i(tex.get_width(), tex.get_height())
+	var pic := tex.resource_path.get_file().get_basename()
+	if ArtRects.RECT.has(pic) and Vector2i(ArtRects.RECT[pic][4], ArtRects.RECT[pic][5]) == full:
+		var r: Array = ArtRects.RECT[pic]
+		used = Rect2i(r[0], r[1], r[2], r[3])
+	else:
+		var img := tex.get_image()
+		if img:
+			if img.is_compressed():
+				img.decompress()
+			used = img.get_used_rect()
+	if used.size.x > 0 and used.size.y > 0:
+		var at := AtlasTexture.new()
+		at.atlas = tex
+		at.region = Rect2(used.grow(2)).intersection(Rect2(Vector2.ZERO, Vector2(full)))
+		out = at
 	_drawn_cache[key] = out
 	return out
 
@@ -3418,7 +3460,8 @@ func _build_shop() -> void:
 ## Ads (consent form first where the law needs it) and the store start once the game is up.
 ## Tests and recorded runs keep the stubs quiet the same way (they never show anything).
 func _start_services() -> void:
-	Ads.start(get_tree())
+	# Ads load one at a time; during a run only CONTINUE's ad may load (smooth play on weak phones)
+	Ads.start(get_tree(), func() -> bool: return screen == "play" and state != State.RESULT)
 	Store.changed = func() -> void:
 		if is_instance_valid(shop_root) and shop_root.visible:
 			shop_root.refresh()
