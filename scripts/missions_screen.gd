@@ -351,7 +351,7 @@ func _fill_card(i: int) -> void:
 		sw.add_child(p)
 	# Only FREE, or the coin and its price: the button itself says it swaps (the SWAP word above
 	# them made both too small in longer languages)
-	var pl: Label = main._label(44, GOLD if price > 0 else Color.WHITE)
+	var pl: Label = main._label(40, GOLD if price > 0 else Color.WHITE)
 	pl.text = "FREE" if price == 0 else Num.fmt(price)
 	pl.position = Vector2(0, 0)
 	pl.size = Vector2(sw.size.x, sw.size.y - sw.size.y * 0.06)
@@ -359,8 +359,8 @@ func _fill_card(i: int) -> void:
 		# (a long FREE keeps a margin to the button's ends)
 		pl.set("max_w", sw.size.x - 2.0 * 14.0)
 	else:
-		var cs := 44.0
-		var tw: float = pl.get_theme_font("font").get_string_size(pl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x \
+		var cs := 40.0
+		var tw: float = pl.get_theme_font("font").get_string_size(pl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x \
 				+ float(pl.get_theme_constant("outline_size"))
 		var x0 := roundf((sw.size.x - (cs + 6.0 + tw)) / 2.0)
 		var c2: Control = main._coin_icon(int(cs))
