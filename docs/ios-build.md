@@ -1,0 +1,83 @@
+# App Store build (Mac)
+
+`tools/build_ios.sh` makes the App Store build: it adds the native iOS plugins, exports the Xcode
+project from Godot, archives it with Xcode and uploads it to App Store Connect, then leaves the repo
+as it was.
+
+- `tools/build_ios.sh` : Google's TEST ads. For TestFlight.
+- `tools/build_ios.sh --live-ads` : real ad units. For the App Store release.
+- `--no-upload` : only builds the .ipa (in `build/ios/export`).
+
+Build in a clean clone, never in the old `Desktop/rockskippin` folder. Open the project once in
+Godot 4.7.2 first (so `.godot/imported` exists), with the iOS export templates installed
+(Editor > Manage Export Templates).
+
+## Accounts and ids
+| What | Value |
+| --- | --- |
+| Apple team | `GQU8DJVA7W` |
+| Bundle id | `com.rockskippin.game` (App ID registered, In-App Purchase on) |
+| App Store Connect app | "Rock Skippin: Stone Skipping", Apple ID `6849085473`, SKU `rockskippin-ios` |
+| AdMob iOS app id | `ca-app-pub-8171881453195652~1673511331` (units: `scripts/ads.gd`) |
+| In-app purchases | `no_ads` (non-consumable), `dia_30`, `dia_70`, `dia_200`, `dia_450`, `dia_1000` (consumable) |
+
+Xcode must be signed in to the developer account (Xcode > Settings > Accounts). Signing is
+automatic: Xcode makes the distribution certificate and the App Store profile itself
+(`-allowProvisioningUpdates`).
+
+## Downloads (folder `downloads` next to the clone)
+| File | From |
+| --- | --- |
+| `admob/ios-template.zip` | poingstudios/godot-admob-plugin v5.1.0, `ios-template-v4.7.2.zip` |
+| `iap/ios-in-app-purchase.zip` | hrk4649/godot_ios_plugin_iap, a build with `setAutoFinish` (0.4.0+ / AssetLib "Godot iOS plugin for In-App purchase"). If the release zip is older, build it from source with its `generate_static_library.sh` + `archive_plugin.sh` |
+| `notify/notify-ios.zip` | godot-mobile-plugins/godot-notification-scheduler v6.0, iOS zip |
+
+Firebase Analytics (iOS) is set up by `docs/ios-firebase.md`; do those steps before running the
+script.
+
+## What the script does
+1. Unzips the plugins: AdMob iOS libraries into `addons/admob/ios/bin`, the purchase plugin into
+   `ios/plugins/ios-in-app-purchase/`, the notification plugin into `addons/` (+ `ios/`).
+2. Adds to `project.godot` (temporarily): the AdMob iOS app id and the enabled editor plugins.
+3. Switches on `plugins/IOSInAppPurchase` in the iOS preset, and `live_ads` with `--live-ads`.
+4. Exports the Xcode project to `build/ios` (the preset has "export project only").
+5. Adds Google's SKAdNetwork id to Info.plist if the AdMob plugin did not, and checks that
+   `GADApplicationIdentifier` and the tracking question text are there.
+6. `xcodebuild archive`, then `-exportArchive` with upload to App Store Connect.
+
+## Every release
+Raise `version/code` and `version/name` in BOTH presets (Android and iOS: `application/version`
+and `application/short_version`) and `config/version` in `project.godot`. `scripts/test_grant.gd`
+must have `GOLD := 0` (the script checks it). App Store build numbers must go up with each upload.
+
+## What the iOS preset already has
+- iPhone only, portrait, iOS 15+, full screen, status bar hidden.
+- App icon `art/ui/app_icon/icon_ios_1024.png` (no alpha, Apple's rule). Launch screen: the boot
+  picture on its sky colour.
+- `NSUserTrackingUsageDescription` (the text of Apple's tracking question). The question itself is
+  shown by Google's consent SDK (UMP) once the "IDFA explainer" message is published in AdMob
+  (Privacy & messaging); nothing else in code.
+- Privacy manifest (`PrivacyInfo.xcprivacy`, made by Godot): tracking yes; device id + advertising
+  data (third-party advertising, tracking), product interaction (analytics + advertising),
+  coarse location (advertising), crash / performance / other diagnostics (analytics); none linked
+  to the player. Keep the App Store Connect "App Privacy" answers the same.
+- Export compliance: Godot writes `ITSAppUsesNonExemptEncryption = false` (only HTTPS is used).
+
+## Test on a phone (TestFlight)
+- Purchases: an App Store sandbox tester (App Store Connect > Users and Access > Sandbox) signs in
+  on the iPhone under Settings > Developer / App Store > Sandbox Account. Buy each pack once, then
+  delete and reinstall the game and press RESTORE PURCHASES: NO ADS must come back, diamonds must
+  not be given twice.
+- Ads: TestFlight builds without `--live-ads` show Google's test ads. Check the EU consent form with
+  a VPN or the UMP debug geography, and the tracking question on first launch.
+- Notifications: allow them after the 2nd daily gift, background the game, check the reminder.
+- Analytics: see `docs/ios-firebase.md` (DebugView with `-FIRDebugEnabled`).
+
+## Before "Submit for Review" (App Store Connect)
+- Each in-app purchase needs a review screenshot (the SHOP screen) and must be added to the same
+  version submission (the first in-app purchases go with the first app version).
+- Screenshots: iPhone 6.9" (1320 x 2868 or 1290 x 2796), 1 to 10.
+- App Privacy answers, age rating questionnaire, category Games > Arcade / Casual, support URL,
+  privacy URL `https://numann44.github.io/privacy.html`, copyright line.
+- Review notes: the game needs no login; purchases can be tested in the shop (diamond icon on the
+  menu).

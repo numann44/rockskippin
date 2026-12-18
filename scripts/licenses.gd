@@ -124,6 +124,7 @@ const OTHERS := [
 	["Godot AdMob plugin", "Copyright (c) 2020-present Poing Studios", "MIT License", "mit"],
 	["Godot Google Play Billing plugin", "Copyright (c) 2020 Godot Engine contributors", "MIT License", "mit"],
 	["Notification Scheduler plugin", "Copyright (c) Godot Mobile Plugins", "MIT License", "mit"],
+	["Godot iOS plugin for In-App purchase", "Copyright (c) 2025-2026 Hiroki Taira and contributors", "MIT License", "mit"],
 ]
 
 const GOOGLE := "Google Mobile Ads SDK, User Messaging Platform and Google Play Billing Library: Copyright Google LLC, used under Google's terms of service."

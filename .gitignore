@@ -12,3 +12,6 @@ _preview/
 /addons/GodotGooglePlayBilling/
 /addons/NotificationSchedulerPlugin/
 /addons/admob/csharp/.gdignore
+
+# Native iOS plugins, added by tools/build_ios.sh
+/ios/
