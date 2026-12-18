@@ -13,6 +13,7 @@
 #   admob/ios-template.zip       poingstudios/godot-admob-plugin v5.1.0, ios-template-v4.7.2.zip
 #   iap/ios-in-app-purchase.zip  hrk4649/godot_ios_plugin_iap (StoreKit 2, with setAutoFinish)
 #   notify/notify-ios.zip        godot-mobile-plugins/godot-notification-scheduler v6.0 (iOS)
+#   firebase/godotx_firebase.zip godot-x/firebase 3.1.0 or newer (only Core + Analytics are used)
 # Xcode signed in to the Apple ID of the developer account (Xcode > Settings > Accounts).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,10 +50,23 @@ unzip -qo "$DL/notify/notify-ios.zip" -d "$TMP/notify"
 NROOT=$(dirname "$(find "$TMP/notify" -type d -name NotificationSchedulerPlugin -path '*addons*' | head -1)")
 cp -R "$NROOT"/* addons/
 [ -d "$NROOT/../ios" ] && cp -R "$NROOT/../ios/." ios/
+# Firebase: the editor addon plus the Core and Analytics iOS plugins (not Crashlytics/Messaging)
+[ -f firebase/GoogleService-Info.plist ] || { echo "firebase/GoogleService-Info.plist missing (merge the Firebase branch first)"; exit 1; }
+unzip -qo "$DL/firebase/godotx_firebase.zip" -d "$TMP/firebase"
+FROOT=$(dirname "$(dirname "$(find "$TMP/firebase" -type d -name godotx_firebase -path '*addons*' | head -1)")")
+cp -R "$FROOT/addons/godotx_firebase" addons/
+FB_PLUGINS=""
+for p in firebase_core firebase_analytics; do
+	cp -R "$FROOT/ios/plugins/$p" ios/plugins/
+	GDIP=$(ls ios/plugins/$p/*.gdip | head -1)
+	NAME=$(sed -n 's/^name *= *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' "$GDIP" | head -1)
+	[ -n "$NAME" ] || { echo "no name= in $GDIP"; exit 1; }
+	FB_PLUGINS="$FB_PLUGINS $NAME"
+done
 
-python3 - "$FEATURES" "$ADMOB_IOS_APP_ID" <<'PY'
+python3 - "$FEATURES" "$ADMOB_IOS_APP_ID" "$FB_PLUGINS" <<'PY'
 import re, sys
-features, app_id = sys.argv[1:]
+features, app_id, fb_plugins = sys.argv[1:]
 
 s = open("project.godot").read()
 assert "[editor_plugins]" not in s and "[admob]" not in s
@@ -65,7 +79,7 @@ general/ios/app_id="%s"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/NotificationSchedulerPlugin/plugin.cfg", "res://addons/admob/plugin.cfg")
+enabled=PackedStringArray("res://addons/NotificationSchedulerPlugin/plugin.cfg", "res://addons/admob/plugin.cfg", "res://addons/godotx_firebase/plugin.cfg")
 """ % app_id
 open("project.godot", "w").write(s)
 
@@ -77,7 +91,12 @@ def put(block, key, value):
     assert n == 1, (key, n)
     return block
 ios = put(ios, "custom_features", '"%s"' % features)
-ios = ios.rstrip("\n") + "\nplugins/IOSInAppPurchase=true\n"
+extra = ["plugins/IOSInAppPurchase=true"]
+extra += ["plugins/%s=true" % n for n in fb_plugins.split()]
+extra += ['firebase/ios_config_file="res://firebase/GoogleService-Info.plist"',
+          "firebase/enable_core=true", "firebase/enable_analytics=true",
+          "firebase/privacy_safe_defaults=false"]
+ios = ios.rstrip("\n") + "\n" + "\n".join(extra) + "\n"
 open("export_presets.cfg", "w").write(head + "[preset.1]" + ios)
 PY
 

@@ -31,19 +31,31 @@ automatic: Xcode makes the distribution certificate and the App Store profile it
 | `admob/ios-template.zip` | poingstudios/godot-admob-plugin v5.1.0, `ios-template-v4.7.2.zip` |
 | `iap/ios-in-app-purchase.zip` | hrk4649/godot_ios_plugin_iap, a build with `setAutoFinish` (0.4.0+ / AssetLib "Godot iOS plugin for In-App purchase"). If the release zip is older, build it from source with its `generate_static_library.sh` + `archive_plugin.sh` |
 | `notify/notify-ios.zip` | godot-mobile-plugins/godot-notification-scheduler v6.0, iOS zip |
+| `firebase/godotx_firebase.zip` | godot-x/firebase release 3.1.0 or newer (top folder `godotx_firebase/` with `addons/`, `ios/`, `android/`) |
 
-Firebase Analytics (iOS) is set up by `docs/ios-firebase.md`; do those steps before running the
-script.
+Firebase needs the Firebase branch merged first (`scripts/analytics.gd`,
+`firebase/GoogleService-Info.plist`); `docs/ios-firebase.md` has the background. The script does
+the Firebase wiring itself, so no editor clicks are needed (they would be undone anyway: the
+script restores `project.godot` and `export_presets.cfg` at the end).
 
 ## What the script does
 1. Unzips the plugins: AdMob iOS libraries into `addons/admob/ios/bin`, the purchase plugin into
-   `ios/plugins/ios-in-app-purchase/`, the notification plugin into `addons/` (+ `ios/`).
-2. Adds to `project.godot` (temporarily): the AdMob iOS app id and the enabled editor plugins.
-3. Switches on `plugins/IOSInAppPurchase` in the iOS preset, and `live_ads` with `--live-ads`.
+   `ios/plugins/ios-in-app-purchase/`, the notification plugin into `addons/` (+ `ios/`),
+   Firebase's addon into `addons/godotx_firebase` and only its `firebase_core` and
+   `firebase_analytics` iOS plugins into `ios/plugins/` (no Crashlytics, no Messaging).
+2. Adds to `project.godot` (temporarily): the AdMob iOS app id and the enabled editor plugins
+   (notifications, AdMob, Firebase).
+3. In the iOS preset switches on `plugins/IOSInAppPurchase`, the two Firebase plugins (names read
+   from their `.gdip` files), `firebase/ios_config_file`, Core + Analytics on and
+   `firebase/privacy_safe_defaults=false`; and `live_ads` with `--live-ads`.
 4. Exports the Xcode project to `build/ios` (the preset has "export project only").
 5. Adds Google's SKAdNetwork id to Info.plist if the AdMob plugin did not, and checks that
    `GADApplicationIdentifier` and the tracking question text are there.
 6. `xcodebuild archive`, then `-exportArchive` with upload to App Store Connect.
+
+If the link step reports duplicate symbols from GoogleUtilities, nanopb, PromisesObjC or
+FBLPromises (AdMob and Firebase both ship them), remove the duplicate framework from the Firebase
+`.gdip` file's linked list in `ios/plugins/firebase_core/` and run the script again.
 
 ## Every release
 Raise `version/code` and `version/name` in BOTH presets (Android and iOS: `application/version`
