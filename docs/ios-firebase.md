@@ -32,7 +32,8 @@ play one run: the events (run_start, run_end, ...) appear in Firebase > Analytic
 minute. Remove the argument afterwards.
 
 ## App Store privacy label (App Privacy)
-In addition to what AdMob already needs, Firebase Analytics adds the purpose "Analytics" to:
+Check against Firebase's own data disclosure page when filling it in. In addition to what AdMob
+already needs, Firebase Analytics adds the purpose "Analytics" to:
 - Usage Data > Product Interaction (linked to the user: No, used for tracking: No)
 - Identifiers > Device ID (the app instance ID; tracking only as for AdMob)
 - Diagnostics > Other Diagnostic Data (no crash reporting is used)
