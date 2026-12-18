@@ -59,7 +59,9 @@ FBLPromises (AdMob and Firebase both ship them), remove the duplicate framework 
 
 ## Every release
 Raise `version/code` and `version/name` in BOTH presets (Android and iOS: `application/version`
-and `application/short_version`) and `config/version` in `project.godot`. `scripts/test_grant.gd`
+and `application/short_version`) and `config/version` in `project.godot`. The iOS
+`application/short_version` is the App Store version (1.0 for the first release) and must match the
+version prepared in App Store Connect; `application/version` is the build number. `scripts/test_grant.gd`
 must have `GOLD := 0` (the script checks it). App Store build numbers must go up with each upload.
 
 ## What the iOS preset already has
@@ -71,7 +73,7 @@ must have `GOLD := 0` (the script checks it). App Store build numbers must go up
   (Privacy & messaging); nothing else in code.
 - Privacy manifest (`PrivacyInfo.xcprivacy`, made by Godot): tracking yes; device id + advertising
   data (third-party advertising, tracking), product interaction (analytics + advertising),
-  coarse location (advertising), crash / performance / other diagnostics (analytics); none linked
+  coarse location (advertising), crash / performance / other diagnostics and purchase history (analytics); none linked
   to the player. Keep the App Store Connect "App Privacy" answers the same.
 - Export compliance: Godot writes `ITSAppUsesNonExemptEncryption = false` (only HTTPS is used).
 
