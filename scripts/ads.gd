@@ -16,6 +16,7 @@ extends RefCounted
 ## Command line: --ads-offline makes the stub behave as if no ad could load (buttons dim/hide).
 
 const AdmobBackend := preload("res://scripts/ads_admob.gd")
+const Analytics := preload("res://scripts/analytics.gd")
 
 ## STUB: seconds the fake ad takes before the reward
 const STUB_DELAY := 0.4
@@ -108,7 +109,11 @@ static func rewarded_ready(placement: String) -> bool:
 
 ## Shows a rewarded ad for `placement`, then calls done(true) when the reward is earned or
 ## done(false) when the ad failed or was closed early.
-static func show_rewarded(tree: SceneTree, placement: String, done: Callable) -> void:
+static func show_rewarded(tree: SceneTree, placement: String, done_cb: Callable) -> void:
+	var done := func(earned: bool) -> void:
+		if earned:
+			Analytics.log_event("ad_reward", {"placement": placement})
+		done_cb.call(earned)
 	if _backend:
 		_backend.show_rewarded(placement, func(earned: bool) -> void:
 			last_full_screen_at = Time.get_unix_time_from_system()
@@ -131,7 +136,11 @@ static func interstitial_ready() -> bool:
 
 ## Shows the game over interstitial if one is loaded; done(shown) is called once it closed (or
 ## at once when nothing could show). The caller decides WHEN (scripts/ad_rules.gd).
-static func show_interstitial(tree: SceneTree, done: Callable) -> void:
+static func show_interstitial(tree: SceneTree, done_cb: Callable) -> void:
+	var done := func(shown: bool) -> void:
+		if shown:
+			Analytics.log_event("ad_interstitial", {"placement": INTERSTITIAL})
+		done_cb.call(shown)
 	if _backend:
 		if not _backend.interstitial_ready():
 			done.call(false)

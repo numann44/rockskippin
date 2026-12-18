@@ -60,6 +60,8 @@ cp -R tools/android_res/drawable* tools/android_res/values android/build/res/
 mkdir -p android/build/res/drawable-nodpi
 cwebp -quiet -q 92 art/ui/boot_splash.png -o android/build/res/drawable-nodpi/opening.webp
 cp tools/android_src/OpeningCover.java android/build/src/main/java/com/godot/game/
+# Google Analytics for Firebase (scripts/analytics.gd); its ids are in tools/android_res/values/firebase.xml
+cp tools/android_src/AnalyticsPlugin.java android/build/src/main/java/com/godot/game/
 
 python3 - "$FEATURES" "$ADMOB_APP_ID" <<'PY'
 import glob, re, sys
@@ -74,7 +76,21 @@ rm = "".join('    <uses-permission android:name="android.permission.%s" tools:no
              for p in ("SCHEDULE_EXACT_ALARM", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
 i = s.index("<application")
 i = s.rindex("\n", 0, i) + 1
-open(targets[0], "w").write(s[:i] + rm + s[i:])
+s = s[:i] + rm + s[i:]
+# The Analytics plugin (tools/android_src/AnalyticsPlugin.java) as a Godot v2 plugin
+assert s.count("</application>") == 1
+s = s.replace("</application>", '''    <meta-data android:name="org.godotengine.plugin.v2.RockSkippinAnalytics" android:value="com.godot.game.AnalyticsPlugin" />
+    </application>''')
+open(targets[0], "w").write(s)
+
+# Firebase Analytics library (BoM keeps the Firebase libraries in step)
+with open("android/build/build.gradle", "a") as f:
+    f.write("""
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:35.3.0')
+    implementation 'com.google.firebase:firebase-analytics'
+}
+""")
 
 # The opening (tools/android_src/OpeningCover.java, tools/android_res/values/opening.xml)
 def patch(path, old, new):

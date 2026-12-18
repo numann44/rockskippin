@@ -45,6 +45,7 @@ const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
 const Diamonds := preload("res://scripts/diamonds.gd")
 const Ads := preload("res://scripts/ads.gd")
+const Analytics := preload("res://scripts/analytics.gd")
 const RateScript := preload("res://scripts/rate.gd")
 const RateCard := preload("res://scripts/rate_card.gd")
 const LandmarksScript := preload("res://scripts/landmarks.gd")
@@ -3850,6 +3851,7 @@ func _collect_mission(i: int, button: Control) -> void:
 		if dn2 <= 0:
 			return
 		dia.add(dn2)
+		Analytics.log_event("mission_collect", {"kind": "diamond"})
 		_fly_diamonds(dn2, button.get_global_rect().get_center())
 		_save()
 		_play("mission", 1.0, -4.0)
@@ -3867,6 +3869,7 @@ func _collect_mission(i: int, button: Control) -> void:
 	if g <= 0:
 		return
 	gold += g
+	Analytics.log_event("mission_collect", {"kind": "daily"})
 	# Every 5th rank also brings diamonds
 	var dn := Diamonds.for_rank(rank_up)
 	if dn > 0:
@@ -4449,6 +4452,7 @@ func _try_buy_map() -> void:
 		map_lock_tween = null
 	gold -= price
 	owned_maps[String(theme_cfg["id"])] = true
+	Analytics.log_event("unlock", {"kind": "map", "item": String(theme_cfg["id"]), "currency": "gold"})
 	map_selected = theme_index
 	_save()
 	_count_gold(0.5)
@@ -4749,6 +4753,8 @@ func _try_buy() -> void:
 		_press(btn_buy)
 		gold -= price
 	owned[String(thr["id"])] = true
+	Analytics.log_event("unlock", {"kind": "stone", "item": String(thr["id"]),
+		"currency": "diamond" if thr.has("dia") else "gold"})
 	_save()
 	_count_gold(0.5)
 	_play("purchase", 1.0, -3.0)
@@ -5611,6 +5617,8 @@ func _throw() -> void:
 		missions.start_run(String(theme_cfg["id"]), String(thr["id"]))
 	else:
 		missions.run_map = ""
+	if not (demo or autoplay):
+		Analytics.log_event("run_start", {"map": String(theme_cfg["id"]), "stone": String(thr["id"])})
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
 	stone.water_color = theme_cfg["liquid"]
@@ -7595,6 +7603,10 @@ func _show_result() -> void:
 	var mline := MapMix.gold_line(mix, mcount)
 	if not mline.is_empty():
 		lines.insert(1, mline)
+	if not test_run:
+		Analytics.log_event("run_end", {"map": mid, "stone": String(thr["id"]), "score": score,
+			"skips": skips, "score_band": Analytics.score_band(score), "new_best": new_best,
+			"revived": revived})
 	# Map stars reached this run (kept only by real runs)
 	lines.append_array(progress.end_run({"map": mid, "throwable": String(thr["id"]), "score": score, "skips": skips,
 		"perfects": perfects, "flights": flights, "rush_clears": rush_clears}, not test_run))
