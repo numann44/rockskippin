@@ -204,6 +204,9 @@ def transformed(new, src, xx, yy, dx, dy, adv_src):
     hmtx[new] = hmtx[adv_src]
     return new
 
+# French puts a no-break space before ! ? : and Lilita One has none: the plain space glyph
+if 0xA0 not in cmap:
+    new_cmap[0xA0] = cmap[0x20]
 ex0, ey0, ex1, ey1 = bounds("e")
 new_cmap[0x259] = transformed("uni0259", "e", -1, -1, ex0 + ex1, ey0 + ey1, "e")  # ə
 Ex0, Ey0, Ex1, Ey1 = bounds("O")

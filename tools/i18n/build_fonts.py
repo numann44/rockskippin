@@ -6,7 +6,7 @@ font down to the letters the game's text uses (i18n/*.json and the language name
 scripts/loc.gd). Run again after the translations change:
   python3 tools/i18n/build_fonts.py
 """
-import glob, json, os, re, subprocess, sys, urllib.request
+import glob, json, os, re, subprocess, sys, unicodedata, urllib.request
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from fontTools import subset
@@ -60,6 +60,19 @@ for p in glob.glob(os.path.join(ROOT, "i18n", "*.json")):
         chars |= set(k) | set(v)
 chars |= set(re.findall(r'\["\w+", "([^"]+)"', open(os.path.join(ROOT, "scripts/loc.gd"), encoding="utf-8").read()) and
              "".join(re.findall(r'\["\w+", "([^"]+)"', open(os.path.join(ROOT, "scripts/loc.gd"), encoding="utf-8").read())))
+# A shaper splits some letters into their parts (Thai SARA AM into NIKHAHIT + SARA AA, Indic
+# two-part vowel signs) and looks the parts up: keep every part a letter decomposes into
+for c in list(chars):
+    parts = [c]
+    while parts:
+        d = unicodedata.decomposition(parts.pop()).split()
+        for x in d:
+            if not x.startswith("<"):
+                ch = chr(int(x, 16))
+                if ch not in chars:
+                    chars.add(ch)
+                    parts.append(ch)
+chars |= {"\u0E4D", "\u0ECD"}  # Thai/Lao SARA AM = NIKHAHIT + SARA AA (not a canonical decomposition)
 text = "".join(sorted(chars))
 
 # Skippin One: Lilita One + the accented Latin letters (full, it is small)

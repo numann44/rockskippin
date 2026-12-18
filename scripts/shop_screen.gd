@@ -292,6 +292,9 @@ func _no_ads_face(card: Control) -> void:
 		nl.set("fit_height", 150.0)
 	nl.position = Vector2(225, 40)
 	nl.size = Vector2(380, 150)
+	if Loc.lang != "en":
+		# The price button sits over the card's right end: a longer word must stop before it
+		nl.size.x = NO_ADS_BTN.position.x - NO_ADS_CARD.position.x - nl.position.x - 14.0
 	card.add_child(nl)
 
 

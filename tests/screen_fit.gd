@@ -326,7 +326,8 @@ func _run_screens() -> void:
 		for k in src:
 			if not String(src[k]).begins_with("In-run word"):
 				continue
-			var w := String(k).replace("{n}", "7")
+			# (a word with a number is translated before the number goes in, as the game does)
+			var w := String(k).replace("{n}", "7") if not "{n}" in String(k) or Loc.lang == "en" else Loc.f(String(k), {"n": 7})
 			if w in ["PERFECT!", "EARLY", "LATE", "NICE LANDING!", "LIFTOFF!"]:
 				main.call("_grade", w, Color.WHITE, "+15")
 			else:
@@ -411,6 +412,7 @@ func _dump_screen() -> Array:
 			d["fs"] = l.get_theme_font_size("font_size")
 			d["base"] = (l as FitLabel).base_size if l is FitLabel and (l as FitLabel).base_size > 0 else d["fs"]
 			d["lines"] = l.get_line_count()
+			d["halign"] = int(l.horizontal_alignment)
 			d["max_lines"] = int(l.get("max_lines")) if l is FitLabel else 0
 			d["in_box"] = l.get_parent() is Container
 			d["lift"] = int(l.get_meta("lift", 0))
@@ -652,6 +654,11 @@ func _collect(n: Node, layer: int, clip, out: Array) -> void:
 			var r2 := gr if clip == null else gr.intersection(clip)
 			if r2.size.x > 1 and r2.size.y > 1:
 				out.append({"kind": "icon", "node": c, "rect": r2, "text": "%s (%s)" % [c.name, (c as TextureRect).texture.resource_path.get_file() if (c as TextureRect).texture else "?"], "layer": layer, "order": out.size()})
+		# A stretched button face or plate drawn over other things hides them like a picture does
+		if n is NinePatchRect and a > 0.3 and gr.size.x < 540.0 and gr.size.y < 540.0 and not c.has_meta("fit_ignore"):
+			var r3 := gr if clip == null else gr.intersection(clip)
+			if r3.size.x > 1 and r3.size.y > 1:
+				out.append({"kind": "icon", "node": c, "rect": r3, "text": "%s (nine)" % c.name, "layer": layer, "order": out.size()})
 		if c.has_meta("fit_block") and a > 0.3:
 			var br: Rect2 = c.get_global_transform_with_canvas() * (c.get_meta("fit_block") as Rect2)
 			out.append({"kind": "icon", "node": c, "rect": br if clip == null else br.intersection(clip), "text": "%s (drawn)" % c.name, "layer": layer, "order": out.size()})

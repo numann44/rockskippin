@@ -105,7 +105,10 @@ def compare(en, lo, tr):
             # higher by exactly that
             dy = (l["box"][1] + l["box"][3] / 2) - (e["box"][1] + e["box"][3] / 2) + l.get("lift", 0)
             vert = abs(dy) > tol or (l["fs"] >= l["base"] and abs(e["box"][3] - l["box"][3]) > tol)
-            side = not l.get("in_box") and (abs(e["box"][0] - l["box"][0]) > tol or abs(e["box"][2] - l["box"][2]) > tol)
+            # (a left-aligned label's letters start at its left edge: a narrower box, stopping before
+            # something drawn beside it, moves nothing)
+            narrower = l.get("halign") == 0 and l["box"][2] < e["box"][2]
+            side = not l.get("in_box") and (abs(e["box"][0] - l["box"][0]) > tol or (abs(e["box"][2] - l["box"][2]) > tol and not narrower))
             if vert or side:
                 faults.append((key, "moved", "%s box %s, English %s" % (name, l["box"], e["box"])))
             if l["lines"] > max(e["lines"], l.get("max_lines", 0)):
