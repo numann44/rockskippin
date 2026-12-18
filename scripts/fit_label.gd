@@ -41,6 +41,12 @@ var max_lines := 0
 ## A wrapping label: room kept free at each side inside its box, outside English (fuller lines of
 ## a translation then stay as clear of a panel's rim as the shorter English lines do)
 var pad_x := 0.0
+## The largest font size it may use (0 = base_size): set by same_size() so labels read as one set
+## (a row of icon names, the lines of one text) take the size of the one that had to shrink most
+var cap_size := 0
+## The labels of its set (itself included), see same_size()
+var peers: Array = []
+static var _syncing := false
 var _seen_text := ""
 var _seen_w := -1.0
 
@@ -55,8 +61,14 @@ func _init() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PARENTED and get_parent() is Container:
 		text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	if what == NOTIFICATION_DRAW or what == NOTIFICATION_RESIZED or what == NOTIFICATION_TRANSLATION_CHANGED:
+	# (also when it comes into view: a set is evened out before its first frame is drawn)
+	if what == NOTIFICATION_DRAW or what == NOTIFICATION_RESIZED or what == NOTIFICATION_TRANSLATION_CHANGED \
+			or (what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree()):
 		_fit()
+		if not peers.is_empty() and not _syncing:
+			_syncing = true
+			same_size(peers)
+			_syncing = false
 
 
 func _room() -> float:
@@ -95,7 +107,7 @@ func _fit() -> void:
 		return
 	var font := get_theme_font("font")
 	var outline := float(get_theme_constant("outline_size"))
-	var fs := base_size
+	var fs := base_size if cap_size <= 0 else mini(base_size, cap_size)
 	var low := int(base_size * min_k)
 	while w > 0.0 and fs > low and font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + outline > w:
 		fs -= 2
@@ -132,7 +144,7 @@ func _fit_lines() -> void:
 		limit = _lines_of(english, font, base_size)
 	if limit <= 0:
 		return
-	var fs := base_size
+	var fs := base_size if cap_size <= 0 else mini(base_size, cap_size)
 	var low := int(base_size * min_k)
 	var room_h := fit_height if fit_height > 0.0 else size.y
 	while fs > low and (_lines_of(shown, font, fs) > limit or (max_lines > 0 and _lines_of(shown, font, fs) * font.get_height(fs) > room_h - 6.0) or _word_too_wide(shown, font, fs)):
@@ -207,3 +219,18 @@ func _lines_of(s: String, font: Font, fs: int) -> int:
 	p.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
 	p.add_string(s, font, fs)
 	return p.get_line_count()
+
+
+## Labels that read as one set all take the size of the one that had to shrink most (outside English)
+static func same_size(labels: Array) -> void:
+	if Loc.lang == "en":
+		return
+	var low := 1 << 20
+	for l in labels:
+		if is_instance_valid(l):
+			low = mini(low, (l as Label).get_theme_font_size("font_size"))
+	for l in labels:
+		if is_instance_valid(l) and l is FitLabel and (l as FitLabel).cap_size != low:
+			(l as FitLabel).cap_size = low
+			(l as FitLabel)._seen_text = ""
+			(l as FitLabel)._fit()

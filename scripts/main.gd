@@ -2716,6 +2716,7 @@ func _build_settings() -> void:
 	# Three switches on the top row (music, sound, reminders), how to play and RATE US under them
 	var items := [[btn_music, "MUSIC", -240.0, 0], [btn_sound, "SOUND", 0.0, 0], [btn_notify, "REMINDERS", 240.0, 0],
 		[btn_help, "HOW TO PLAY", -190.0, 1], [btn_rate, "RATE US", 190.0, 1]]
+	var rows: Array = [[], []]
 	for it in items:
 		var b: Control = it[0]
 		var cx: float = it[2]
@@ -2730,6 +2731,11 @@ func _build_settings() -> void:
 		l.set("max_w", 200.0 if int(it[3]) == 0 else 300.0)
 		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - half, cy + 158, cx + half, cy + 210))
 		panel.add_child(l)
+		rows[int(it[3])].append(l)
+	# The names of a row read as a set: one size for the row
+	for r in rows:
+		for l in r:
+			l.set("peers", r)
 	# LANGUAGE: its word, then a wide button with the current language in its own name
 	var lang_l := _label(34, TEXT_PANEL, false)
 	lang_l.text = "LANGUAGE"
@@ -4516,6 +4522,7 @@ func _build_howto() -> void:
 		"PERFECTs build COMBO and FLY.\nFour misses in a row and it sinks!",
 	]
 	var y := 130.0
+	var lines: Array = []
 	for st in steps:
 		var l := _label(44, TEXT_PANEL, false)
 		l.text = String(st)
@@ -4525,7 +4532,11 @@ func _build_howto() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_anchor(l, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 170))
 		panel.add_child(l)
+		lines.append(l)
 		y += 190.0
+	# The three lines read as one text: one size for all
+	for l in lines:
+		l.set("peers", lines)
 	howto_root.visible = false
 
 
