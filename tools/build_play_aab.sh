@@ -124,7 +124,10 @@ enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg", "res
 """ % app_id
 open("project.godot", "w").write(s)
 
-s = open("export_presets.cfg").read()
+full = open("export_presets.cfg").read()
+# only the Android preset (preset.0); the iOS preset follows as preset.1
+s, rest = full.split("[preset.1]", 1) if "[preset.1]" in full else (full, None)
+assert 'platform="Android"' in s
 def put(key, value):
     global s
     s, n = re.subn(r"(?m)^%s=.*$" % re.escape(key), lambda m: "%s=%s" % (key, value), s)
@@ -135,7 +138,7 @@ put("package/signed", "false")  # signed below, so the password never reaches a 
 put("custom_features", '"%s"' % features)
 assert "permissions/internet=" not in s
 s = s.replace("version/code=", "permissions/internet=true\nversion/code=", 1)
-open("export_presets.cfg", "w").write(s)
+open("export_presets.cfg", "w").write(s if rest is None else s + "[preset.1]" + rest)
 PY
 
 # Own editor settings, so the user's Godot setup stays as it is
