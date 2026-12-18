@@ -11,14 +11,15 @@ import androidx.core.splashscreen.SplashScreen;
 
 /**
  * The game's opening picture, shown from the first frame the app may draw until the game itself
- * runs. Without it the player sees Android's icon screen, then a black gap while the engine loads,
- * then the picture. Framed like Godot's boot splash (cover), which appears unseen under it.
+ * runs. Without it the player sees a black gap after Android's icon screen while the engine loads. Framed like Godot's boot splash (cover), which appears unseen under it.
  * Wired into GodotApp by tools/build_play_aab.sh.
  */
 final class OpeningCover {
 	/** After the game loop starts: time for the first real frame to reach the screen */
 	private static final long FIRST_FRAME_MS = 250;
 	private static final long FADE_MS = 300;
+	/** Android's icon screen into the picture */
+	private static final long SPLASH_FADE_MS = 100;
 	/** Never stay longer than this, whatever happens */
 	private static final long LIMIT_MS = 15000;
 
@@ -28,9 +29,9 @@ final class OpeningCover {
 	private ImageView cover;
 
 	void show(Activity activity, SplashScreen splash) {
-		// Android's screen dissolves into the picture
+		// Android's icon screen goes as soon as the app can draw, with a short dissolve into the picture
 		splash.setOnExitAnimationListener(provider ->
-				provider.getView().animate().alpha(0f).setDuration(200).withEndAction(provider::remove).start());
+				provider.getView().animate().alpha(0f).setDuration(SPLASH_FADE_MS).withEndAction(provider::remove).start());
 		if (gameStarted) {
 			return;
 		}
