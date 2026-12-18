@@ -123,6 +123,9 @@ fi
 "$PB" -c "Print :NSUserTrackingUsageDescription" "$PLIST" > /dev/null || { echo "ATT text missing"; exit 1; }
 
 # --- archive + upload (automatic signing with the account signed in to Xcode)
+# The archive is made unsigned: automatic signing would want a development profile, which needs a
+# registered iPhone. -exportArchive then signs it for the App Store (distribution certificate and
+# App Store profile, made by Xcode with -allowProvisioningUpdates).
 cat > "$OUT/ExportOptions.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -138,7 +141,8 @@ cat > "$OUT/ExportOptions.plist" <<EOF
 </plist>
 EOF
 xcodebuild -project "$PROJ" -scheme RockSkippin -configuration Release -destination 'generic/platform=iOS' \
-	-archivePath "$OUT/RockSkippin.xcarchive" -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM archive | tail -5
+	-archivePath "$OUT/RockSkippin.xcarchive" -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM \
+	CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= archive | tail -5
 xcodebuild -exportArchive -archivePath "$OUT/RockSkippin.xcarchive" -exportOptionsPlist "$OUT/ExportOptions.plist" \
 	-exportPath "$OUT/export" -allowProvisioningUpdates | tail -5
 if [ $UPLOAD = 1 ]; then

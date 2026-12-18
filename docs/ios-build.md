@@ -30,6 +30,17 @@ automatic: Xcode makes the distribution certificate and the App Store profile it
 | --- | --- |
 | `admob/ios-template.zip` | poingstudios/godot-admob-plugin v5.1.0, `ios-template-v4.7.2.zip` |
 | `iap/ios-in-app-purchase.zip` | hrk4649/godot_ios_plugin_iap, a build with `setAutoFinish` (0.4.0+ / AssetLib "Godot iOS plugin for In-App purchase"). If the release zip is older, build it from source with its `generate_static_library.sh` + `archive_plugin.sh` |
+
+The purchase plugin's releases do not fit Godot 4.7.2 with `setAutoFinish`: 0.4.0 (Godot 4.7) has
+no `setAutoFinish`, 0.5.0 is built for Godot 4.8. Build it from source at commit `d469dc0` (4.7 with
+`setAutoFinish`): in `godot_ios_plugin_iap`, `script/build.sh -i -G 4.7.2` then
+`script/build.sh -i -Ht 900` (needs `scons`, e.g. in a Python venv), then
+`./generate_static_library.sh`, and zip `ios/plugins/ios-in-app-purchase/` holding the two
+`bin/*.xcframework`, `ios-in-app-purchase.gdip` and `LICENSE`.
+
+Godot's iOS export template (`ios.zip`) goes in the export templates folder for 4.7.2.stable. To
+keep the user's editor settings untouched, run the script with `GODOT=` pointing at a wrapper
+that starts Godot with its own `HOME`, as the Android build does.
 | `notify/notify-ios.zip` | godot-mobile-plugins/godot-notification-scheduler v6.0, iOS zip |
 | `firebase/godotx_firebase.zip` | godot-x/firebase release 3.1.0 or newer (top folder `godotx_firebase/` with `addons/`, `ios/`, `android/`) |
 
