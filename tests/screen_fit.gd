@@ -294,6 +294,13 @@ func _case() -> void:
 		main.get("missions_root").refresh()
 		await _wait(30)
 		await _snap("daily")
+		# After the day's free swap: the button shows the coin price
+		var keep_swaps: int = ms.swaps_today
+		ms.swaps_today = 1
+		main.get("missions_root").refresh()
+		await _wait(30)
+		await _snap("daily_paid")
+		ms.swaps_today = keep_swaps
 		ms.long = keep_long
 		main.get("missions_root").closed.emit()
 		main.call("_show_screen", "menu")

@@ -335,8 +335,9 @@ func _fill_card(i: int) -> void:
 	var price: int = ms.swap_price()
 	var sw := Control.new()
 	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sw.position = Vector2(774, 146)
-	sw.size = Vector2(148, 104)
+	# (as wide as COLLECT, which takes its place once the mission is done)
+	sw.position = Vector2(752, 146)
+	sw.size = Vector2(170, 104)
 	sw.pivot_offset = sw.size / 2.0
 	holder.add_child(sw)
 	var sw_tex := Art.tex("missions_button_swap")
@@ -348,23 +349,28 @@ func _fill_card(i: int) -> void:
 		var p := _panel(Rect2(Vector2.ZERO, sw.size), TEAL, INK, 6, 30)
 		(p.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = 12
 		sw.add_child(p)
-	var sl: Label = main._label(34, Color.WHITE)
-	sl.text = "SWAP"
-	sl.position = Vector2(0, 6)
-	sl.size = Vector2(sw.size.x, 50)
-	sw.add_child(sl)
-	var pl: Label = main._label(30, GOLD if price > 0 else Color.WHITE)
+	# Only FREE, or the coin and its price: the button itself says it swaps (the SWAP word above
+	# them made both too small in longer languages)
+	var pl: Label = main._label(44, GOLD if price > 0 else Color.WHITE)
 	pl.text = "FREE" if price == 0 else Num.fmt(price)
-	pl.position = Vector2(0, 48)
-	pl.size = Vector2(sw.size.x, 44)
-	if price > 0:
-		var c2: Control = main._coin_icon(36)
-		c2.position = Vector2(24, 52)
-		c2.size = Vector2(36, 36)
+	pl.position = Vector2(0, 0)
+	pl.size = Vector2(sw.size.x, sw.size.y - sw.size.y * 0.06)
+	if price == 0:
+		# (a long FREE keeps a margin to the button's ends)
+		pl.set("max_w", sw.size.x - 2.0 * 14.0)
+	else:
+		var cs := 44.0
+		var tw: float = pl.get_theme_font("font").get_string_size(pl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x \
+				+ float(pl.get_theme_constant("outline_size"))
+		var x0 := roundf((sw.size.x - (cs + 6.0 + tw)) / 2.0)
+		var c2: Control = main._coin_icon(int(cs))
+		c2.position = Vector2(x0, roundf((pl.size.y - cs) / 2.0))
+		c2.size = Vector2(cs, cs)
 		sw.add_child(c2)
-		pl.position.x = 26
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pl.position.x = x0 + cs + 6.0
+		pl.size.x = sw.size.x - pl.position.x
 	sw.add_child(pl)
-	main.unstack(sl, pl)
 	_swaps[i] = sw
 
 
