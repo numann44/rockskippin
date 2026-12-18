@@ -37,3 +37,17 @@ and leaves as soon as the app can draw.
 runs and fades into the menu, so there is no black gap while the engine loads. The picture is made from
 `boot_splash.png` at build time. If its sky colour changes, change `opening_sky` too.
 `OUT_DIR=<folder> tools/build_play_aab.sh` builds a test copy without replacing `build/`.
+
+## Analytics (Google Analytics for Firebase)
+Firebase project `rock-skippin` (console.firebase.google.com, the owner's Google account), Android app
+`com.rockskippin.game`, linked to the AdMob Android app. The script adds it with no extra download:
+- `tools/android_src/AnalyticsPlugin.java`: a small Godot plugin (singleton `RockSkippinAnalytics`) that
+  `scripts/analytics.gd` calls; registered in the manifest as `org.godotengine.plugin.v2.RockSkippinAnalytics`.
+- `tools/android_res/values/firebase.xml`: the project's ids (what the google-services gradle plugin
+  would make from `google-services.json`), so no gradle plugin is needed.
+- `com.google.firebase:firebase-analytics` through the Firebase BoM, added to `android/build/build.gradle`.
+
+Check after a build: `adb shell setprop debug.firebase.analytics.app com.rockskippin.game` on a test
+phone, open the game, play one run, and the events show in Firebase > Analytics > DebugView within a
+minute (`adb shell setprop debug.firebase.analytics.app .none.` to stop). `adb logcat -s FA FA-SVC`
+shows Firebase's own log.
