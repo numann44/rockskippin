@@ -11,17 +11,18 @@ const SECTION := "shop"
 ## Lifetime NO ADS (non-consumable): no more interstitials after game over. Rewarded ads stay
 ## (always the player's own choice: revive, x2 gold, free diamonds), as in most games that sell
 ## a "no ads".
-## (Turkey price set by hand below the auto tier: the ad revenue lost there is tiny)
-const NO_ADS := {"id": "no_ads", "usd": 4.99, "try": 199.99}
+## Offline fallback prices only: on device the live store price is shown. Keep them equal to the
+## store tables (App Store Connect / Play Console, US and Turkey).
+const NO_ADS := {"id": "no_ads", "usd": 3.99, "try": 119.99}
 
 ## Diamond packs (consumable): round amounts, 30 / 35 / 40 / 45 / 50 diamonds per dollar (each step
 ## about +15%). The shop shows the pack's diamonds and its store price only.
 const PACKS := [
-	{"id": "dia_30", "dia": 30, "usd": 0.99, "try": 49.99},
-	{"id": "dia_70", "dia": 70, "usd": 1.99, "try": 99.99},
-	{"id": "dia_200", "dia": 200, "usd": 4.99, "try": 249.99},
-	{"id": "dia_450", "dia": 450, "usd": 9.99, "try": 499.99},
-	{"id": "dia_1000", "dia": 1000, "usd": 19.99, "try": 999.99},
+	{"id": "dia_30", "dia": 30, "usd": 0.99, "try": 29.99},
+	{"id": "dia_70", "dia": 70, "usd": 1.99, "try": 59.99},
+	{"id": "dia_200", "dia": 200, "usd": 4.99, "try": 149.99},
+	{"id": "dia_450", "dia": 450, "usd": 9.99, "try": 299.99},
+	{"id": "dia_1000", "dia": 1000, "usd": 19.99, "try": 599.99},
 ]
 
 ## Free diamonds: one rewarded ad pays AD_DIA, AD_PER_DAY times a day (resets at local midnight,
