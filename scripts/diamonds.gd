@@ -12,10 +12,10 @@ const SECTION := "diamonds"
 const START := 10
 ## Diamonds for one revive
 const REVIVE_COST := 10
-## A revive is offered only when the run's score is at least this share of BEST, and never under
-## REVIVE_MIN (so a short or early run just ends as before). Once per run.
-const REVIVE_BEST_SHARE := 0.5
-const REVIVE_MIN := 300
+## A revive is offered on every run that scored anything (user decision 2026-12-18: always ask;
+## was 300 points and half of BEST). Once per run.
+const REVIVE_BEST_SHARE := 0.0
+const REVIVE_MIN := 1
 ## Seconds the CONTINUE? choice waits before the run ends by itself
 const REVIVE_WAIT := 5.0
 ## Every RANK_EVERY-th rank pays RANK diamonds (with the rank's gold)
@@ -29,9 +29,9 @@ const LEGENDARY := 2
 const LOGIN := [
 	{"gold": 100}, {"dia": 2}, {"gold": 200}, {"dia": 5}, {"gold": 300}, {"gold": 500}, {"dia": 10},
 ]
-## x2 gold on the game over card: doubles the run's SCORE gold, ad only, on every run whose SCORE
-## gold is at least X2_MIN_GOLD (no daily cap, user decision 2026-12-14)
-const X2_MIN_GOLD := 40
+## x2 gold on the game over card: doubles the run's SCORE gold, ad only, on every run with any
+## SCORE gold (user decision 2026-12-18: always ask; was 40 gold). No daily cap.
+const X2_MIN_GOLD := 1
 
 # ------------------------------------------------------------------ state (saved)
 

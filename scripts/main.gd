@@ -307,6 +307,10 @@ var countdown_node: Control
 var countdown_tween: Tween
 ## Seconds each digit of the resume countdown stays on screen
 const COUNT_STEP := 0.7
+## Longest frame the countdown counts (s): a hitch only slows the numbers down
+## Frames drawn after an ad closes before the revive and its countdown start
+const REVIVE_BACK_FRAMES := 12
+const COUNT_MAX_DT := 1.0 / 30.0
 var autoplay := false
 ## Test helper: false lets a test script do the autoplay taps itself (tests/map_parity_check.gd)
 var autoplay_taps := true
@@ -478,6 +482,10 @@ var dia_label: Label
 var shown_dia := 0
 ## CONTINUE? after a sink: once per run, 10 diamonds or an ad, a few seconds to choose
 var revived := false
+## A revive ad is on screen (or just closed): the sink waits, CONTINUE? is not offered again
+var revive_ad_busy := false
+## The game is in front (false while an ad or another app covers it)
+var app_focused := true
 var cont_active := false
 var cont_left := 0.0
 var cont_root: Control
@@ -2434,11 +2442,27 @@ func _continue_with(kind: String) -> void:
 	else:
 		_press(cont_ad_btn)
 		cont_active = false
+		revive_ad_busy = true
 		Ads.show_rewarded(get_tree(), "revive", func(ok: bool) -> void:
 			if ok:
-				_revive()
+				_revive_when_back()
 			else:
+				revive_ad_busy = false
 				_end_continue())
+
+
+## After a revive ad: the game must be in front again and drawing before the stone comes back,
+## so the whole 3-2-1 is seen (the screen can take a moment to return after an ad)
+func _revive_when_back() -> void:
+	while not app_focused:
+		await get_tree().process_frame
+	for i in REVIVE_BACK_FRAMES:
+		await get_tree().process_frame
+	# The run was left meanwhile (home, a new run): nothing to bring back
+	if not revive_ad_busy or state != State.SINKING:
+		return
+	revive_ad_busy = false
+	_revive()
 
 
 ## Back on the surface where it went under: the run goes on after the 3-2-1 countdown, with its
@@ -5305,7 +5329,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	match what:
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			app_focused = true
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			app_focused = false
 			# Home button, app switcher, a call...: a run in progress waits on the pause screen
 			_pause_if_running()
 			if what == NOTIFICATION_APPLICATION_PAUSED:
@@ -5313,6 +5340,7 @@ func _notification(what: int) -> void:
 				_plan_reminders()
 				_bank_run_gold()
 		NOTIFICATION_APPLICATION_RESUMED:
+			app_focused = true
 			# Back in the same process: the run goes on and pays at its game over as usual
 			_clear_run_bank()
 			if net_time != null:
@@ -5533,6 +5561,9 @@ func _countdown(done: Callable, from := 3) -> void:
 	countdown_node = l
 	var tw := create_tween()
 	tw.set_ignore_time_scale(true)
+	# Stepped by hand in _process with a capped frame time: a long frame (the game coming back
+	# from an ad or the background) can never swallow the numbers
+	tw.pause()
 	countdown_tween = tw
 	for i in range(from, 0, -1):
 		tw.tween_callback(func() -> void:
@@ -6658,7 +6689,7 @@ func _update_sink(delta: float) -> void:
 	# The stone draws its own way of going under (tilt, fade, floating...): see stone.gd
 	if trail.get_point_count() > 0:
 		trail.remove_point(0)
-	if cont_active:
+	if cont_active or revive_ad_busy:
 		return
 	sink_timer -= delta
 	if sink_timer <= 0.0:
@@ -6681,6 +6712,8 @@ func _process(delta: float) -> void:
 				(t as Control).scale = Vector2.ONE * (1.0 + 0.03 * sin(ui_time * 4.0))
 	if cont_active and not paused:
 		_update_continue(real_dt)
+	if countdown_tween and countdown_tween.is_valid():
+		countdown_tween.custom_step(minf(real_dt, COUNT_MAX_DT))
 	if paused:
 		return
 	music.set_heavy(state == State.FLYING and near_streak >= 2)
@@ -8031,6 +8064,7 @@ func _reset() -> void:
 	shown_dia = dia.count
 	dia_label.text = Num.fmt(dia.count)
 	revived = false
+	revive_ad_busy = false
 	cont_active = false
 	cont_root.visible = false
 	_set_x2(false)
