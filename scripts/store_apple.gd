@@ -154,6 +154,11 @@ func _on_products(products: Array) -> void:
 		var id := String(p.get("id", ""))
 		if _ids.has(id):
 			_prices[id] = String(p.get("displayPrice", ""))
+	# An empty answer is not final: products that were just made ready in App Store Connect can
+	# take a while to reach StoreKit, so keep asking (backing off) until prices arrive
+	if _prices.is_empty():
+		print("[store] no products returned yet")
+		_retry_products()
 	_notify.call()
 
 

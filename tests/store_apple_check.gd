@@ -151,6 +151,16 @@ func _run() -> void:
 	s3.start()
 	await _send(iap3, "products", {"result": "error", "error": "offline"})
 	_ok(iap3.names().count("products") == 1, "failed products: retry waits")
+	# --- the store answers with no products (not live in StoreKit yet): asked again later
+	var iap5 := FakeIAP.new()
+	var s5 = StoreApple.new(self, ids, cons, _deliver, _notify, iap5)
+	s5.start()
+	await _send(iap5, "products", {"result": "success", "products": []})
+	_ok(iap5.names().count("products") == 1 and not s5.has_product("dia_30"), "empty products: retry waits")
+	await create_timer(4.5).timeout
+	_ok(iap5.names().count("products") == 2, "empty products: asked again")
+	await _send(iap5, "products", {"result": "success", "products": [{"id": "dia_30", "displayPrice": "$0.99"}]})
+	_ok(s5.has_product("dia_30"), "late products: price shown")
 
 	# --- an older plugin without setAutoFinish: purchases still delivered, never finished by us
 	var old := FakeIAP.new()
@@ -160,7 +170,7 @@ func _run() -> void:
 	await _send(old, "purchase", {"result": "success", "productID": "dia_200", "transactionID": "4001"})
 	_ok(given.has("dia_200") and old.finished().is_empty(), "old plugin: delivered, finish left to StoreKit")
 
-	for o in [iap, iap2, iap3, old]:
+	for o in [iap, iap2, iap3, iap5, old]:
 		o.free()
 	print("store_apple_check: %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails else 0)
