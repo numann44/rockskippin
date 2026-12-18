@@ -133,8 +133,8 @@ func _fit_lines() -> void:
 		return
 	_seen_text = shown
 	_seen_w = size.x
-	if pad_x > 0.0 and not has_theme_stylebox_override("normal"):
-		var sb := StyleBoxEmpty.new()
+	if pad_x > 0.0 and not is_equal_approx(get_theme_stylebox("normal").content_margin_left, pad_x):
+		var sb: StyleBox = get_theme_stylebox("normal").duplicate() if get_theme_stylebox("normal") else StyleBoxEmpty.new()
 		sb.content_margin_left = pad_x
 		sb.content_margin_right = pad_x
 		add_theme_stylebox_override("normal", sb)

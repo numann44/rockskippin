@@ -424,7 +424,7 @@ func _dump_screen() -> Array:
 			if l.autowrap_mode != TextServer.AUTOWRAP_OFF and not Loc.lang in Loc.NO_SPACES:
 				# A line that ends inside a word: the word is cut in two
 				var para := TextParagraph.new()
-				para.width = l.size.x
+				para.width = _inner_w(l)
 				para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
 				para.add_string(d["shown"], l.get_theme_font("font"), d["fs"])
 				var sh: String = d["shown"]
@@ -573,7 +573,7 @@ func _glyph_ink(l: Label) -> Rect2:
 	var keep := []
 	if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
 		var para := TextParagraph.new()
-		para.width = l.size.x
+		para.width = _inner_w(l)
 		para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
 		para.add_string(shown, font, fs)
 		keep.append(para)
@@ -696,6 +696,12 @@ func _alpha(c: CanvasItem) -> float:
 	return a
 
 
+## The width a wrapping label breaks its lines at: its own, less its style's side margins
+func _inner_w(l: Label) -> float:
+	var sb := l.get_theme_stylebox("normal")
+	return l.size.x - (sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT) if sb else 0.0)
+
+
 ## The box the label's words actually cover, in screen units
 func _ink(l: Label) -> Rect2:
 	var font := l.get_theme_font("font")
@@ -703,7 +709,7 @@ func _ink(l: Label) -> Rect2:
 	var lines := l.get_line_count()
 	var w := 0.0
 	if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
-		w = l.size.x
+		w = _inner_w(l)
 	else:
 		var shown := l.atr(l.text) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else l.text
 		for line in shown.split("\n"):
