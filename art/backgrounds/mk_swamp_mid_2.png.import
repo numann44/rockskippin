@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/mk_swamp_mid_2.png-9ab77150bfb5f1841438e2b781
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=1.0
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
