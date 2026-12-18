@@ -10,6 +10,11 @@ Firebase project `rock-skippin`, iOS app `com.rockskippin.game`
 Config file: `res://firebase/GoogleService-Info.plist` (from the Firebase console, not a secret).
 
 ## Steps
+`tools/build_ios.sh` (iOS PR) does these at build time. For reference, the keys: editor plugin
+`res://addons/godotx_firebase/plugin.cfg`; iOS preset `firebase/ios_config_file`,
+`firebase/privacy_safe_defaults=false`, and `plugins/<name>=true` for the `name=` of
+`ios/plugins/firebase_core/firebase_core.gdip` and `ios/plugins/firebase_analytics/firebase_analytics.gdip`.
+
 1. Download the release zip of godot-x/firebase into `../downloads/firebase/` and unzip it in a temp
    folder. Copy its `addons/` folder (the editor plugin) and its `ios/` folder (the `.gdip` files and
    `.xcframework`s: FirebaseCore, FirebaseAnalytics and their libraries) into the clone. Do not copy
