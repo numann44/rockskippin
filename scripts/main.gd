@@ -4526,8 +4526,9 @@ func _build_howto() -> void:
 	for st in steps:
 		var l := _label(44, TEXT_PANEL, false)
 		l.text = String(st)
-		l.set("english", String(st))
-		# Translations fill their lines further than the English: they keep clear of the rim
+		# A translation may take a third line (the box has room for it) rather than get small;
+		# fuller lines than the English keep clear of the rim
+		l.set("max_lines", 3)
 		l.set("pad_x", 30.0)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_anchor(l, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 170))
