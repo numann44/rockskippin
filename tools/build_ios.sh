@@ -145,10 +145,19 @@ fix_privacy() {
 check_privacy() {
 	bad=0
 	while IFS= read -r -d '' f; do
-		if "$PB" -c "Print :NSPrivacyTrackingDomains" "$f" > /dev/null 2>&1 && \
-			[ "$("$PB" -c "Print :NSPrivacyTracking" "$f" 2>/dev/null)" != "true" ]; then
-			echo "privacy: still invalid: $f"; bad=1
+		tracking=$("$PB" -c "Print :NSPrivacyTracking" "$f" 2>/dev/null || echo missing)
+		domains=-1
+		if "$PB" -c "Print :NSPrivacyTrackingDomains" "$f" > /dev/null 2>&1; then
+			domains=$("$PB" -c "Print :NSPrivacyTrackingDomains" "$f" | grep -Evc '^(Array \{|\})$' || true)
 		fi
+		# Apple (ITMS-91064): domains need tracking true, and tracking true needs at least one domain
+		if [ "$domains" != "-1" ] && [ "$tracking" != "true" ]; then
+			echo "privacy: tracking domains without NSPrivacyTracking true: $f"; bad=1
+		fi
+		if [ "$tracking" = "true" ] && [ "$domains" -lt 1 ]; then
+			echo "privacy: NSPrivacyTracking true without tracking domains: $f"; bad=1
+		fi
+		echo "privacy: ok tracking=$tracking domains=$domains $f"
 	done < <(find "$1" -name "*.xcprivacy" -print0)
 	[ $bad = 0 ] || exit 1
 }
