@@ -19,9 +19,13 @@ extends RefCounted
 ## Backends:
 ##   - Android release builds made by tools/build_play_aab.sh: the small native plugin
 ##     tools/android_src/AnalyticsPlugin.java, singleton "RockSkippinAnalytics".
+##   - iOS builds with the Godotx Firebase plugin (godot-x/firebase, iOS part only; steps in
+##     docs/ios-firebase.md): singletons "GodotxFirebaseCore" and "GodotxFirebaseAnalytics".
 ##   - Everywhere else (desktop, tests, cloud test APKs): events are only kept in `sent`.
 
 const SINGLETON := "RockSkippinAnalytics"
+const IOS_CORE := "GodotxFirebaseCore"
+const IOS_ANALYTICS := "GodotxFirebaseAnalytics"
 ## Google's limits: event and parameter names up to 40 characters, string values up to 100
 const MAX_NAME := 40
 const MAX_VALUE := 100
@@ -32,6 +36,7 @@ const KEEP := 200
 static var sent: Array = []
 
 static var _native: Object = null
+static var _ios: Object = null
 static var _looked := false
 
 
@@ -40,7 +45,23 @@ static func _backend() -> Object:
 		_looked = true
 		if Engine.has_singleton(SINGLETON):
 			_native = Engine.get_singleton(SINGLETON)
-	return _native
+		elif Engine.has_singleton(IOS_ANALYTICS):
+			_ios = Engine.get_singleton(IOS_ANALYTICS)
+			_start_ios()
+	return _native if _native else _ios
+
+
+## iOS: Firebase is started by the plugin's core, then Analytics. Collection stays on: the
+## consent form (UMP) passes an EEA player's choice to Analytics itself, as on Android.
+static func _start_ios() -> void:
+	if Engine.has_singleton(IOS_CORE):
+		var core := Engine.get_singleton(IOS_CORE)
+		if core.has_method("initialize"):
+			core.call("initialize")
+	if _ios.has_method("initialize"):
+		_ios.call("initialize")
+	if _ios.has_method("set_analytics_collection_enabled"):
+		_ios.call("set_analytics_collection_enabled", true)
 
 
 ## True when events go to Firebase (a phone build with the plugin)
@@ -66,8 +87,10 @@ static func log_event(event_name: String, params := {}) -> void:
 	if sent.size() > KEEP:
 		sent.pop_front()
 	var b := _backend()
-	if b:
+	if b == _native and b:
 		b.call("logEvent", n, clean)
+	elif b:
+		b.call("log_event", n, clean)
 
 
 ## Rough score groups, so reports can show how far players get without a long list of scores
