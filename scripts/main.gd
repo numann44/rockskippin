@@ -2313,9 +2313,10 @@ func _build_continue() -> void:
 	var al := _label(72, Color.WHITE)
 	al.text = "FREE"
 	# A word much longer than FREE gets a smaller TV beside it, and keeps a margin to the
-	# button's ends (it gets smaller itself rather than run to them)
+	# button's ends (it gets smaller itself rather than run to them): beside the big TV it could
+	# not stay at 80% of its size (380 - 88 - 14 - 32 = 246 px of room at most)
 	var tv := 88.0
-	if Loc.lang != "en" and al.get_theme_font("font").get_string_size(al.atr(al.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x > 350.0:
+	if Loc.lang != "en" and al.get_theme_font("font").get_string_size(al.atr(al.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x > 307.0:
 		tv = 64.0
 	ad_icon.custom_minimum_size = Vector2(tv, tv)
 	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2725,6 +2726,8 @@ func _build_settings() -> void:
 		var half := 118.0 if int(it[3]) == 0 else 180.0
 		var l := _label(34 if int(it[3]) == 0 else 38, TEXT_PANEL, false)
 		l.text = String(it[1])
+		# A longer word stays clear of the panel's rim as English does
+		l.set("max_w", 200.0 if int(it[3]) == 0 else 300.0)
 		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - half, cy + 158, cx + half, cy + 210))
 		panel.add_child(l)
 	# LANGUAGE: its word, then a wide button with the current language in its own name
@@ -4517,6 +4520,8 @@ func _build_howto() -> void:
 		var l := _label(44, TEXT_PANEL, false)
 		l.text = String(st)
 		l.set("english", String(st))
+		# Translations fill their lines further than the English: they keep clear of the rim
+		l.set("pad_x", 30.0)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_anchor(l, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 170))
 		panel.add_child(l)

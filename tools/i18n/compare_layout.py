@@ -125,7 +125,9 @@ def compare(en, lo, tr):
             def side_room(x):
                 f, i = x.get("face"), x["ink"]
                 return min(i[0] - f[0], (f[0] + f[2]) - (i[0] + i[2])) if f else 1e9
-            if l.get("face") and e.get("face") and onscreen(l["ink"]) and side_room(l) < min(side_room(e), 14.0) - 1.0:
+            # (on a big panel the room is counted from its outer edge, rim included: about 74 px)
+            need = 74.0 if l.get("face") and l["face"][2] >= 540 and l["face"][3] >= 540 else 14.0
+            if l.get("face") and e.get("face") and onscreen(l["ink"]) and side_room(l) < min(side_room(e), need) - 1.0:
                 faults.append((key, "spills", "%s %.0f px from the side of its face (English %.0f)" % (name, side_room(l), side_room(e))))
             if l.get("broken"):
                 faults.append((key, "spills", "%s has a word cut across two lines" % name))

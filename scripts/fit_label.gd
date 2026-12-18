@@ -38,6 +38,9 @@ var no_height_fit := false
 var slack := 1.0
 ## A wrapping label: the most lines its translation may take (0 = no limit)
 var max_lines := 0
+## A wrapping label: room kept free at each side inside its box, outside English (fuller lines of
+## a translation then stay as clear of a panel's rim as the shorter English lines do)
+var pad_x := 0.0
 var _seen_text := ""
 var _seen_w := -1.0
 
@@ -118,6 +121,11 @@ func _fit_lines() -> void:
 		return
 	_seen_text = shown
 	_seen_w = size.x
+	if pad_x > 0.0 and not has_theme_stylebox_override("normal"):
+		var sb := StyleBoxEmpty.new()
+		sb.content_margin_left = pad_x
+		sb.content_margin_right = pad_x
+		add_theme_stylebox_override("normal", sb)
 	var limit := max_lines
 	var font := get_theme_font("font")
 	if english != "":
@@ -186,7 +194,7 @@ func _lift(shown: String, fs: int) -> void:
 func _word_too_wide(s: String, font: Font, fs: int) -> bool:
 	if Loc.lang in Loc.NO_SPACES:
 		return false
-	var room := size.x - float(get_theme_constant("outline_size"))
+	var room := size.x - 2.0 * pad_x - float(get_theme_constant("outline_size"))
 	for w in s.replace("\n", " ").split(" ", false):
 		if font.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 			return true
@@ -195,7 +203,7 @@ func _word_too_wide(s: String, font: Font, fs: int) -> bool:
 
 func _lines_of(s: String, font: Font, fs: int) -> int:
 	var p := TextParagraph.new()
-	p.width = size.x
+	p.width = size.x - 2.0 * pad_x
 	p.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
 	p.add_string(s, font, fs)
 	return p.get_line_count()
