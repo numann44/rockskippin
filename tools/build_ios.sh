@@ -122,6 +122,48 @@ fi
 "$PB" -c "Print :GADApplicationIdentifier" "$PLIST" | grep -q "$ADMOB_IOS_APP_ID" || { echo "GADApplicationIdentifier missing"; exit 1; }
 "$PB" -c "Print :NSUserTrackingUsageDescription" "$PLIST" > /dev/null || { echo "ATT text missing"; exit 1; }
 
+# --- privacy manifests
+# App Store review rejects (ITMS-91064) any PrivacyInfo.xcprivacy that has an NSPrivacyTrackingDomains
+# key while NSPrivacyTracking is not true, even an empty array. Some SDK resource bundles (Firebase,
+# GoogleUtilities, nanopb, promises) ship exactly that. Drop the key where it is empty and tracking is off.
+fix_privacy() {
+	find "$1" -name "*.xcprivacy" -print0 | while IFS= read -r -d '' f; do
+		if "$PB" -c "Print :NSPrivacyTrackingDomains" "$f" > /dev/null 2>&1; then
+			tracking=$("$PB" -c "Print :NSPrivacyTracking" "$f" 2>/dev/null || echo false)
+			count=$("$PB" -c "Print :NSPrivacyTrackingDomains" "$f" | grep -Evc '^(Array \{|\})$' || true)
+			if [ "$tracking" != "true" ]; then
+				if [ "$count" = "0" ]; then
+					"$PB" -c "Delete :NSPrivacyTrackingDomains" "$f"
+					echo "privacy: removed empty tracking domains from $f"
+				else
+					echo "privacy: $f lists tracking domains but NSPrivacyTracking is not true"; exit 1
+				fi
+			fi
+		fi
+	done
+}
+check_privacy() {
+	bad=0
+	while IFS= read -r -d '' f; do
+		tracking=$("$PB" -c "Print :NSPrivacyTracking" "$f" 2>/dev/null || echo missing)
+		domains=-1
+		if "$PB" -c "Print :NSPrivacyTrackingDomains" "$f" > /dev/null 2>&1; then
+			domains=$("$PB" -c "Print :NSPrivacyTrackingDomains" "$f" | grep -Evc '^(Array \{|\})$' || true)
+		fi
+		# Apple (ITMS-91064): domains need tracking true, and tracking true needs at least one domain
+		if [ "$domains" != "-1" ] && [ "$tracking" != "true" ]; then
+			echo "privacy: tracking domains without NSPrivacyTracking true: $f"; bad=1
+		fi
+		if [ "$tracking" = "true" ] && [ "$domains" -lt 1 ]; then
+			echo "privacy: NSPrivacyTracking true without tracking domains: $f"; bad=1
+		fi
+		echo "privacy: ok tracking=$tracking domains=$domains $f"
+	done < <(find "$1" -name "*.xcprivacy" -print0)
+	[ $bad = 0 ] || exit 1
+}
+fix_privacy "$OUT"
+check_privacy "$OUT"
+
 # --- archive + upload (automatic signing with the account signed in to Xcode)
 # The archive is made unsigned: automatic signing would want a development profile, which needs a
 # registered iPhone. -exportArchive then signs it for the App Store (distribution certificate and
@@ -143,6 +185,8 @@ EOF
 xcodebuild -project "$PROJ" -scheme RockSkippin -configuration Release -destination 'generic/platform=iOS' \
 	-archivePath "$OUT/RockSkippin.xcarchive" -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM \
 	CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= archive | tail -5
+# the built app must not carry an invalid privacy manifest either (resource bundles copied from SDKs)
+check_privacy "$OUT/RockSkippin.xcarchive/Products/Applications"
 xcodebuild -exportArchive -archivePath "$OUT/RockSkippin.xcarchive" -exportOptionsPlist "$OUT/ExportOptions.plist" \
 	-exportPath "$OUT/export" -allowProvisioningUpdates | tail -5
 if [ $UPLOAD = 1 ]; then

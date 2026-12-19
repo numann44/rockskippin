@@ -82,7 +82,16 @@ must have `GOLD := 0` (the script checks it). App Store build numbers must go up
 - `NSUserTrackingUsageDescription` (the text of Apple's tracking question). The question itself is
   shown by Google's consent SDK (UMP) once the "IDFA explainer" message is published in AdMob
   (Privacy & messaging); nothing else in code.
-- Privacy manifest (`PrivacyInfo.xcprivacy`, made by Godot): tracking yes; device id + advertising
+- ITMS-91064 (builds 48 and 49 rejected at "Submit for Review", not at upload): Apple rejects a
+  manifest where `NSPrivacyTracking` is true but no `NSPrivacyTrackingDomains` are listed, and one
+  that lists domains while `NSPrivacyTracking` is false. The app's root manifest had tracking true
+  and no domains. It now says tracking false (`privacy/tracking_enabled=false`): the app itself
+  contacts no tracking domain; the AdMob SDK does, under ATT, and Google's own manifest declares no
+  tracking domains. Listing Google's ad domains would make iOS block them whenever the player
+  declines ATT, which would stop ads for those players. Tracking is still declared in App Store
+  Connect "App Privacy" and in the collected data types below. `build_ios.sh` checks both rules on
+  every manifest in the project and in the archived app, and removes empty SDK domain arrays.
+- Privacy manifest (`PrivacyInfo.xcprivacy`, made by Godot): NSPrivacyTracking false (see above); device id + advertising
   data (third-party advertising, tracking), product interaction (analytics + advertising),
   coarse location (advertising), crash / performance / other diagnostics and purchase history (analytics); none linked
   to the player. Keep the App Store Connect "App Privacy" answers the same.
