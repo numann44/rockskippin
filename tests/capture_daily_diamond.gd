@@ -61,6 +61,6 @@ func _process(_delta: float) -> bool:
 			main.get("missions_root").refresh()
 			_snap("32_daily_diamond_collected")
 		240:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+			for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 			return true
 	return false

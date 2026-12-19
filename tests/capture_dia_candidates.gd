@@ -93,7 +93,7 @@ func _process(_delta: float) -> bool:
 	elif step == n * 2 + 1:
 		_save_shot("0_enough_diamonds")
 	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+		for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 		return true
 	step += 1
 	return false

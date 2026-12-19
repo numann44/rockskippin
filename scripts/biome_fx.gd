@@ -110,14 +110,24 @@ void fragment() {
 """
 
 
+static var _haze: Shader
+
+
+## One shader for every map's haze: a new Shader per map switch would be compiled again each time
+## (a hitch on weak phones); scripts/warmup.gd compiles this one at launch
+static func haze_shader() -> Shader:
+	if _haze == null:
+		_haze = Shader.new()
+		_haze.code = HAZE_SHADER
+	return _haze
+
+
 ## Pushes the shore layer back with a haze in the map's air color (readability of creatures)
 func apply_layers() -> void:
 	if not active or not prof.has("mid_haze") or not is_instance_valid(mid_layer) or mid_layer.get_child_count() == 0:
 		return
-	var sh := Shader.new()
-	sh.code = HAZE_SHADER
 	var m := ShaderMaterial.new()
-	m.shader = sh
+	m.shader = haze_shader()
 	var hz: Array = prof["mid_haze"]
 	m.set_shader_parameter("haze", hz[0])
 	m.set_shader_parameter("amount", float(hz[1]))

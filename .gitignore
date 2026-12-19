@@ -6,3 +6,13 @@ export_credentials.cfg
 .DS_Store
 _preview/
 /build/
+
+# Native plugins, added by tools/build_play_aab.sh
+/addons/GMPShared/
+/addons/GodotGooglePlayBilling/
+/addons/NotificationSchedulerPlugin/
+/addons/admob/csharp/.gdignore
+
+# Native iOS plugins, added by tools/build_ios.sh
+/ios/
+/addons/godotx_firebase/

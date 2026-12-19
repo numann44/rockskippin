@@ -19,7 +19,7 @@ var jitter := [Vector2(3, -2), Vector2(-4, 5), Vector2(6, 2), Vector2(-2, -7)]
 
 
 func _initialize() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main

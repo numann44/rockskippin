@@ -13,12 +13,13 @@ extends SceneTree
 ## D. The X on CONTINUE?: ignored for a moment after the offer appears, then it opens the card at
 ##    once; the X tap and taps right after it do not reach the card. Android back does the same.
 
+const Ads := preload("res://scripts/ads.gd")
 var main: Node
 var fails := 0
 
 
 func _initialize() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	main = load("res://scenes/main.tscn").instantiate()
 	main.set("screen", "play")
 	root.add_child(main)
@@ -78,9 +79,11 @@ func _run() -> void:
 	_check(guard >= 1.0, "open guard is about a second (%.2f s)" % guard)
 
 	# ---------------------------------------------------------------- A. plain card
+	# No ad to show: no x2 on this card
+	Ads.stub_offline = true
 	_open_card(214)
 	_check(_saved_gold() == int(main.get("result_earned")) and _saved_gold() > 0, "gold saved as soon as the card opens (%d)" % _saved_gold())
-	_check(not main.get("x2_btn").visible, "a small run has no x2")
+	_check(not main.get("x2_btn").visible, "no ad ready: no x2")
 	# Taps carried over from the run: ignored, the count-up is not even fast-forwarded
 	_tap()
 	_check(_state() == RESULT and not main.get("result_settled"), "tap right as the card opens is ignored")
@@ -105,6 +108,8 @@ func _run() -> void:
 	_check(main.get("gold_label").text == str(main.get("gold")), "counter reached the new gold (%s)" % main.get("gold_label").text)
 	_tap()
 	_check(_state() != RESULT, "tap on empty space of the settled card (no x2) starts the next run")
+
+	Ads.stub_offline = false
 
 	# ---------------------------------------------------------------- B. unused x2
 	await _wait(0.3)
@@ -178,6 +183,24 @@ func _run() -> void:
 	await _wait(guard + 0.05)
 	_tap()
 	_check(_state() == RESULT and main.get("result_settled"), "after the guard the card fast-forwards as usual")
+	await _wait(0.3)
+	_tap_on(main.get("btn_home"))
+	await _wait(0.5)
+	# A tap anywhere outside the two choices = X (after the same open guard)
+	if main.get("login_open"):
+		main.call("_snooze_login")
+	main.set("score", 800)
+	main.set("state", main.State.SINKING)
+	main.call("_offer_continue")
+	_tap()
+	_check(main.get("cont_active"), "empty-space tap right as CONTINUE? appears is ignored")
+	await _wait(main.CONT_CLOSE_GUARD + 0.05)
+	_tap()
+	_check(not main.get("cont_active") and _state() == RESULT, "empty-space tap on CONTINUE? opens the game over card")
+	_tap()
+	_check(_state() == RESULT and not main.get("result_settled"), "taps right after it do not reach the card")
+	await _wait(guard + 0.05)
+	_tap()
 	await _wait(0.3)
 	_tap_on(main.get("btn_home"))
 	await _wait(0.5)

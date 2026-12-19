@@ -1,0 +1,28 @@
+# Dutch (nl) glossary
+
+- PERFECT -> PERFECT (same word in Dutch)
+- EARLY -> VROEG! ("TE VROEG"/"TE LAAT" were too wide; the "!" makes it read as feedback)
+- LATE -> LAAT!
+- FLY -> VLIEG (gauge word and mechanic; works as the imperative in missions: "VLIEG vandaag {n} keer")
+- RUSH -> TURBO (short, known to every kid; "TURBO x2", "TURBOZONE", plural "TURBO's")
+- COMBO -> COMBO (usual in Dutch games)
+- LONG / QUICK -> LANG! / SNEL!
+- skip (noun) -> stuiter (plural stuiters); skip (verb) -> stuiteren
+- throw -> gooien / worp
+- stone -> steen
+- gold -> goud
+- diamonds -> diamanten
+- map / world -> wereld (tab: WERELDEN)
+- level (map level) -> LEVEL
+- mastery -> BEHEERSING (MEESTERSCHAP too wide); MASTER -> MEESTER
+- album -> ALBUM
+- rank -> RANG
+- best (score) -> RECORD
+- run -> potje (natural Dutch for one game round)
+- creatures -> dieren (CRITTERS tag: BEESTJES)
+- missions -> missies; goals -> doelen; GOAL! -> DOEL!
+- BOUNCE / BOUNCY -> SPRONG / VEREND (stuiter is taken by skip)
+- tap -> tikken (TIK)
+- settings -> OPTIES
+- ads -> ads ("GEEN ADS")
+- Names use Dutch sentence case (e.g. "Vliegende vis"), not English title case.

@@ -12,7 +12,9 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
 - `backgrounds/`: per theme `bg_<theme>_sky` (1080x1920), `_far` (1080x800), `_mid` (1080x600), `_liquid` (1080x700 tile),
   plus `palettes.json` (liquid and splash colors, copied into `scripts/themes.gd`) and `parallax-layout.json`
 - `obstacles/`: obstacles, pickups and targets (buoy art is kept but no longer drawn in a run)
-- `ui/`: buttons, stars, logo, app icon, result panel, and white FX sheets tinted in code
+- `ui/boot_splash.png`: boot splash (1080x1920, project setting stretch mode Cover, so tall phones crop the sides and tablets the top/bottom; keep the logo and stones away from the edges)
+- `ui/app_icon/`: app icon pack 45 (Android adaptive foreground + background 432, iOS 1024 also used as the legacy Android and project icon, Play Store 512; no monochrome layer on purpose)
+- `ui/`: buttons, stars, logo, result panel, and white FX sheets tinted in code
 - `ui/` also holds the score pack (`ui_badge_x1..x5`, `ui_icon_crown`, `ui_icon_heavy`, `fx_burst_rays`) and, when delivered,
   the flight pack (`ui_energy_frame` 720x110 with a 600x56 window, `ui_energy_fill` 600x56 stripe, `ui_energy_full_glow`,
   `fx_wind_streaks`, `fx_flight_trail`, `ui_flight_wings`), the menu pack (`splash_key_art`, `ui_button_play_wide`,
@@ -42,3 +44,18 @@ All game art, found by file name at runtime (see `scripts/art.gd`). Subfolders a
 - `fonts/`: Lilita One by Juan Montoreano (SIL Open Font License 1.1, see `LilitaOne-OFL.txt`), the game's UI font
 
 To replace a picture, drop a new PNG with the same name; Godot re-imports it automatically.
+
+Size (2026-12-16): pictures no code draws live in `art_unused/` (not imported, not in the app; see its README).
+All pictures are stored lossless (WebP lossless at the strongest setting: `rendering/textures/webp_compression`
+in `project.godot`, method 6, factor 100), so the game shows exactly the same pixels. After pulling this change,
+delete the `.godot/imported/` folder once (or reimport all art) so the existing cache is rebuilt with the new
+setting; Godot does not reimport on its own when only that project setting changes.
+
+Exception (2026-12-17, pending the owner's OK of the comparison sheets): everything under `throwables/` (side views,
+spin strips, poses, mastery looks) is imported as WebP lossy at the highest quality (`compress/mode=1`,
+`compress/lossy_quality=1.0` in each `.import`). These pictures are only ever drawn at about half their stored size or
+smaller, where the difference measures above 46 dB PSNR. A new throwable picture must get the same two import lines.
+
+Update (2026-12-18, trial for the store release, pending the owner's OK of the before/after captures): every picture in `art/` is now imported as WebP lossy at the
+highest quality (`compress/mode=1`, `compress/lossy_quality=1.0`), except the app icons (`ui/app_icon/`) and
+`ui/boot_splash.png`. A new picture must get the same two lines in its `.import`.

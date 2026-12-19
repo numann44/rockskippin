@@ -9,10 +9,13 @@ extends Control
 ##   GOLD     3 bundles bought with diamonds (a second tap confirms: BUY?)
 ##   RESTORE  small text button (iOS requires it for NO ADS)
 ## Opens from the SHOP button on the menu and from a tap on the diamond + gold counter.
-## Purchases go through store.gd and the ad through ads.gd: both STUBS that succeed at once.
+## Purchases go through store.gd (Google Play Billing; a stub on desktop) and the free diamond's
+## ad through ads.gd. A pack or NO ADS the store cannot sell right now (offline, not reached yet)
+## and the FREE button without a loaded ad are dimmed and do nothing.
 
 signal closed
 
+const Num := preload("res://scripts/num.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Store := preload("res://scripts/store.gd")
 const Ads := preload("res://scripts/ads.gd")
@@ -282,8 +285,16 @@ func _no_ads_face(card: Control) -> void:
 	var nl: Label = main._label(84, PANEL_TEXT, false)
 	nl.text = "NO ADS"
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if Loc.lang != "en":
+		# A longer wording takes two lines on the card rather than shrinking to a small one
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.set("max_lines", 2)
+		nl.set("fit_height", 150.0)
 	nl.position = Vector2(225, 40)
 	nl.size = Vector2(380, 150)
+	if Loc.lang != "en":
+		# The price button sits over the card's right end: a longer word must stop before it
+		nl.size.x = NO_ADS_BTN.position.x - NO_ADS_CARD.position.x - nl.position.x - 14.0
 	card.add_child(nl)
 
 
@@ -293,7 +304,7 @@ func _build_free(tile: Control) -> void:
 		d.position = Vector2(40, 34)
 		tile.add_child(d)
 	var plus: Label = main._label(64, PANEL_TEXT, false)
-	plus.text = "+%d" % Shop.AD_DIA
+	plus.text = Num.plus(Shop.AD_DIA)
 	plus.position = FREE_PLUS - Vector2(60, 45)
 	plus.size = Vector2(120, 90)
 	tile.add_child(plus)
@@ -344,7 +355,19 @@ func refresh() -> void:
 		_free_dots[k].queue_redraw()
 	_free_btn.visible = left > 0
 	_free_clock.visible = left <= 0
+	_free_btn.modulate = Color.WHITE if Ads.rewarded_ready("shop_diamond") else Color(1, 1, 1, 0.45)
 	_update_clock()
+	# Store prices (the player's own currency once the store answered) and what can be bought
+	var sell := [Shop.NO_ADS]
+	sell.append_array(Shop.PACKS)
+	for p in sell:
+		var b: Control = _buttons[p["id"]]
+		var l: Label = b.get_meta("label", null)
+		if l and l.text != Store.price_text(p):
+			l.text = Store.price_text(p)
+			_fit(l, float(b.get_meta("fit_w", 200.0)))
+		if not _busy:
+			b.modulate = Color.WHITE if Store.can_buy(String(p["id"])) else Color(1, 1, 1, 0.45)
 	for g in Shop.GOLD_BUNDLES:
 		var b: Control = _buttons[g["id"]]
 		var l: Label = b.get_meta("label")
@@ -370,43 +393,49 @@ func _process(delta: float) -> void:
 ## Out of free diamonds: the button's place shows the time until tomorrow's ("5h 12m")
 func _update_clock() -> void:
 	_clock = 20.0
-	var t := Time.get_time_dict_from_system()
-	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
-	_free_clock.text = "%dh %02dm" % [left / 3600, (left % 3600) / 60]
+	var left := int(ceil(main._seconds_to_next_day()))
+	_free_clock.text = Loc.f("{h}h {m}m", {"h": left / 3600, "m": "%02d" % ((left % 3600) / 60)})
 
 
 # ================================================================= actions
 
+## The diamonds themselves are given (and saved) by main._store_grant when the store confirms;
+## here only the flight to the counter
 func _buy_pack(p: Dictionary, b: Control) -> void:
+	if not Store.can_buy(String(p["id"])):
+		_shake(b)
+		return
 	_busy = true
 	b.modulate = Color(1, 1, 1, 0.6)
 	Store.buy(get_tree(), String(p["id"]), func(ok: bool) -> void:
 		_busy = false
 		b.modulate = Color.WHITE
-		if not ok:
-			return
-		main.dia.add(int(p["dia"]))
-		main._save()
-		main._fly_diamonds(int(p["dia"]), b.get_global_rect().get_center())
+		if ok:
+			main._fly_diamonds(int(p["dia"]), b.get_global_rect().get_center())
 		refresh())
 
 
 func _buy_no_ads() -> void:
+	if not Store.can_buy(String(Shop.NO_ADS["id"])):
+		_shake(_no_ads_btn)
+		return
 	_busy = true
 	_no_ads_btn.modulate = Color(1, 1, 1, 0.6)
 	Store.buy(get_tree(), String(Shop.NO_ADS["id"]), func(ok: bool) -> void:
 		_busy = false
 		_no_ads_btn.modulate = Color.WHITE
-		if not ok:
+		if not ok or not main.shop.no_ads:
+			refresh()
 			return
-		main.shop.no_ads = true
-		main._save()
-		main._play("perfect", 1.2, -4.0)
+		main._play("purchase", 1.0, -4.0)
 		refresh()
 		main._pop(_no_ads_owned, 1.06))
 
 
 func _watch_ad() -> void:
+	if not Ads.rewarded_ready("shop_diamond"):
+		_shake(_free_btn)
+		return
 	_busy = true
 	Ads.show_rewarded(get_tree(), "shop_diamond", func(ok: bool) -> void:
 		_busy = false
@@ -445,7 +474,8 @@ func _do_restore() -> void:
 	_busy = true
 	Store.restore(get_tree(), func(ids: Array) -> void:
 		_busy = false
-		if ids.has(Shop.NO_ADS["id"]):
+		# Owned purchases were already delivered through main._store_grant; this only makes sure
+		if ids.has(Shop.NO_ADS["id"]) and not main.shop.no_ads:
 			main.shop.no_ads = true
 			main._save()
 		refresh())
@@ -592,6 +622,8 @@ func _price_button(text: String, sz: Vector2, art_id: String, color: Color) -> C
 	l.text = text
 	b.add_child(l)
 	_fit(l, sz.x - 40.0)
+	b.set_meta("label", l)
+	b.set_meta("fit_w", sz.x - 40.0)
 	return b
 
 
@@ -627,12 +659,22 @@ func _ad_button(sz: Vector2) -> Control:
 		row.position = Vector2(0, -sz.y * 0.06)
 		row.size = sz
 		kb.add_child(row)
-		var tv: TextureRect = main._image(Art.tex("icon_ad"))
-		tv.custom_minimum_size = Vector2(sz.y * 0.72, sz.y * 0.72)
-		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(tv)
 		var fl: Label = main._label(int(sz.y * 0.56), Color.WHITE)
 		fl.text = "FREE"
+		# A word much longer than FREE gets a smaller TV beside it, then gets smaller itself rather
+		# than run off the button
+		var tv_k := 0.72
+		var word_w := fl.get_theme_font("font").get_string_size(fl.atr(fl.text), HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz.y * 0.56)).x
+		var pad := 28.0
+		if Loc.lang != "en" and word_w > sz.x - sz.y * tv_k - 36.0:
+			tv_k = 0.46
+			pad = 30.0
+			row.add_theme_constant_override("separation", 4)
+		var tv: TextureRect = main._image(Art.tex("icon_ad"))
+		tv.custom_minimum_size = Vector2(sz.y * tv_k, sz.y * tv_k)
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tv)
+		fl.set("max_w", sz.x - sz.y * tv_k - float(row.get_theme_constant("separation")) - pad)
 		row.add_child(fl)
 		return kb
 	if Art.tex("shop_button_ad"):
@@ -712,6 +754,7 @@ func _coin_pile(tier: int, r: Rect2) -> Control:
 
 
 func _shake(c: Control) -> void:
+	main._play("error", 1.0, -4.0)
 	var x := c.position.x
 	var tw := create_tween()
 	for k in [14.0, -12.0, 8.0, -4.0, 0.0]:
@@ -719,9 +762,4 @@ func _shake(c: Control) -> void:
 
 
 static func _num(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return s + out
+	return Num.fmt(n)

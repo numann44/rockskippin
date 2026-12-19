@@ -11,6 +11,7 @@ extends Control
 
 signal closed
 
+const Num := preload("res://scripts/num.gd")
 const Album := preload("res://scripts/album.gd")
 const Art := preload("res://scripts/art.gd")
 const Themes := preload("res://scripts/themes.gd")
@@ -128,7 +129,7 @@ func build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	main._anchor(_scroll, Vector4(0, 0, 1, 1), Vector4(30, 355 + pad, -30, -20))
+	main._anchor(_scroll, Vector4(0, 0, 1, 1), Vector4(30, 355 + pad, -30, -20.0 - main.bottom_pad()))
 	_box.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 14)
@@ -199,6 +200,12 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 	var tag_r := Rect2(410, 92, 336, 80) if whole else Rect2(445, 5, 285, 95)
 	var btn_r := Rect2(758, 42, 224, 100) if whole else Rect2(758, 0, 224, 100)
 	var tick_r := Rect2(822, 46, 92, 92) if whole else Rect2(826, 6, 88, 88)
+	# Nothing to take and nothing taken yet (no COLLECT, no tick): the tag moves to the right end
+	# and the bar grows into the room, so the row has no empty right half (user, 2026-12-16)
+	var side := ready or paid
+	if not side:
+		tag_r.position.x = (975.0 if whole else 982.0) - tag_r.size.x
+		bar.size.x = tag_r.position.x - 24.0 - bar.position.x
 	if whole:
 		var plate := Art.tex("album_complete_plate")
 		if plate:
@@ -208,8 +215,11 @@ func _tier_reward_row(map_id: String, tier: String) -> Control:
 			row.add_child(_tex(prize, Rect2(31, 40, 160, 160)))
 		var head: Label = main._label(52, Color.WHITE)
 		head.text = "COMPLETE ALBUM"
+		# The prize tag sits right under the words' baseline
+		head.set("ink_down", 0.04)
+		head.set("lift_room", 10.0)
 		head.position = Vector2(200, 34)
-		head.size = Vector2(560, 70)
+		head.size = Vector2((560.0 if side else 775.0), 70)
 		row.add_child(head)
 	var back_tex := Art.tex("album_tier_bar_back")
 	if back_tex == null:
@@ -290,12 +300,7 @@ func _num(text: String, fs: int, at: Vector2) -> Label:
 
 
 static func _thousands(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return s + out
+	return Num.fmt(n)
 
 
 func _collect_at(pos: Vector2) -> bool:
@@ -337,7 +342,7 @@ func _fill() -> void:
 	_title.text = String(t["name"])
 	var all := Album.of_map(map_id)
 	var done: int = main.album.found_count(map_id)
-	_count.text = "%d / %d" % [done, all.size()]
+	_count.text = Loc.ltr("%d / %d" % [done, all.size()])
 	if _stamp:
 		_stamp.visible = done >= all.size()
 	var maps := Themes.all()
@@ -361,7 +366,7 @@ func _fill() -> void:
 			if main.album.is_found(String(e["id"])):
 				found += 1
 		var head: Label = main._label(42, Album.COLOR[tier])
-		head.text = "%s  %d/%d" % [TIER_NAMES[tier], found, entries.size()]
+		head.text = "%s  %d/%d" % [Loc.t(TIER_NAMES[tier]), found, entries.size()]
 		head.custom_minimum_size = Vector2(0, 70)
 		_list.add_child(head)
 		_list.add_child(_tier_reward_row(map_id, tier))
@@ -441,6 +446,21 @@ func _mark_new(holder: Control) -> void:
 	holder.add_child(ring)
 	var tag_r := Rect2(Vector2(sz.x - 86, -17), Vector2(98, 42))
 	var tag_tex := Art.tex("album_new_tag")
+	var blank := Art.tex("album_new_tag_blank") if Loc.lang != "en" else null
+	if blank:
+		# Other languages: the tag without its word (art pack 51), the word written in the game font
+		var bt := _tex_rect(blank, tag_r)
+		bt.set_meta("new_mark", true)
+		holder.add_child(bt)
+		var wl: Label = main._label(28, Color.WHITE, true, INK)
+		wl.text = "NEW"
+		wl.add_theme_constant_override("outline_size", 7)
+		# English shows the word baked in the picture: this label has no English twin
+		wl.set_meta("i18n_extra", true)
+		wl.position = Vector2(9, 1)
+		wl.size = tag_r.size - Vector2(18, 4)
+		bt.add_child(wl)
+		return
 	if tag_tex:
 		var t := _tex_rect(tag_tex, tag_r)
 		t.set_meta("new_mark", true)
@@ -680,7 +700,7 @@ func _add_info(card: Control, e: Dictionary) -> void:
 			card.add_child(dot)
 		y += 56.0
 	var seen: Label = main._label(38, Color(PANEL_TEXT, 0.8), false)
-	seen.text = "SEEN %d" % int(main.album.seen.get(String(e["id"]), 0))
+	seen.text = Loc.f("SEEN {n}", {"n": Num.fmt(int(main.album.seen.get(String(e["id"]), 0)))})
 	seen.position = Vector2(20, 922)
 	seen.size = Vector2(CARD.x - 40, 46)
 	card.add_child(seen)
@@ -701,7 +721,14 @@ func _open_big(e: Dictionary) -> void:
 	_big.add_child(holder)
 	var card := make_card(e, true)
 	holder.add_child(card)
-	var k := minf(1.35, (get_viewport_rect().size.x - 60.0) / CARD.x)
+	# The card fills the room between the counter row and the bottom (centred there), as wide as the
+	# screen allows: on short phones it no longer runs up into the counters
+	var vp := get_viewport_rect().size
+	var top: float = 56.0 + main.top_pad() + 90.0 + 30.0
+	var bottom: float = vp.y - main.bottom_pad() - 40.0
+	var k := minf(minf(1.35, (vp.x - 60.0) / CARD.x), (bottom - top) / CARD.y)
+	holder.offset_top = (top + bottom) / 2.0 - vp.y / 2.0 - CARD.y / 2.0
+	holder.offset_bottom = holder.offset_top + CARD.y
 	holder.pivot_offset = CARD / 2.0
 	holder.scale = Vector2(0.05, k * 0.9)
 	_big.visible = true

@@ -8,6 +8,7 @@ extends Node2D
 ##   -> the stone sinks and the run ends. The first too-early tap on a hop is forgiven.
 ## Skips get faster as the run goes on, so the rhythm keeps getting harder.
 
+const Num := preload("res://scripts/num.gd")
 const Themes := preload("res://scripts/themes.gd")
 const Throwables := preload("res://scripts/throwables.gd")
 const Art := preload("res://scripts/art.gd")
@@ -26,6 +27,8 @@ const ObstacleScript := preload("res://scripts/obstacle.gd")
 const AdaptiveScript := preload("res://scripts/adaptive.gd")
 const SkillScript := preload("res://scripts/skill.gd")
 const LatencyScript := preload("res://scripts/latency.gd")
+const DayGuardScript := preload("res://scripts/day_guard.gd")
+const NetTimeScript := preload("res://scripts/net_time.gd")
 const WaterShader := preload("res://shaders/water.gdshader")
 const BiomeFxScript := preload("res://scripts/biome_fx.gd")
 const Biomes := preload("res://scripts/biomes.gd")
@@ -42,13 +45,20 @@ const MissionsScreen := preload("res://scripts/missions_screen.gd")
 const MasteryScreen := preload("res://scripts/mastery_screen.gd")
 const Diamonds := preload("res://scripts/diamonds.gd")
 const Ads := preload("res://scripts/ads.gd")
+const Analytics := preload("res://scripts/analytics.gd")
 const RateScript := preload("res://scripts/rate.gd")
 const RateCard := preload("res://scripts/rate_card.gd")
 const LandmarksScript := preload("res://scripts/landmarks.gd")
 const ShopScript := preload("res://scripts/shop.gd")
 const ShopScreen := preload("res://scripts/shop_screen.gd")
 const Store := preload("res://scripts/store.gd")
+const Licenses := preload("res://scripts/licenses.gd")
+const AdRules := preload("res://scripts/ad_rules.gd")
+const Notify := preload("res://scripts/notify.gd")
+const RemindersScript := preload("res://scripts/reminders.gd")
 const TopupCard := preload("res://scripts/topup_card.gd")
+const Warmup := preload("res://scripts/warmup.gd")
+const ArtRects := preload("res://scripts/art_rects.gd")
 ## Each throwable's own sounds: audio/throwables/<id>_<kind>.wav (drop in a file with the
 ## same name to replace one). A missing file falls back to the general sound.
 const THR_SFX_KINDS := ["throw", "skip", "perfect", "sink"]
@@ -64,8 +74,24 @@ const SFX := {
 	"near": preload("res://audio/near.wav"),
 	"perfect": preload("res://audio/perfect.wav"),
 	"sink": preload("res://audio/sink.wav"),
-	"click": preload("res://audio/click.wav"),
+	# Menus and rewards (audio/ui)
+	"click": preload("res://audio/ui/button_tap.wav"),
+	"open": preload("res://audio/ui/window_open.wav"),
+	"close": preload("res://audio/ui/window_close.wav"),
+	"error": preload("res://audio/ui/error.wav"),
+	"swap": preload("res://audio/ui/swap.wav"),
+	"gold": preload("res://audio/ui/gold_collect.wav"),
+	"diamond": preload("res://audio/ui/diamond_collect.wav"),
+	"purchase": preload("res://audio/ui/purchase.wav"),
+	"gift": preload("res://audio/ui/gift.wav"),
+	"mission": preload("res://audio/ui/mission_done.wav"),
+	"level_up": preload("res://audio/ui/level_up.wav"),
+	"record": preload("res://audio/ui/new_record.wav"),
+	"new_card": preload("res://audio/ui/new_card.wav"),
 }
+
+## Screens that open over the menu as windows, with a soft swish in and out
+const WINDOW_SCREENS := ["shop", "missions", "mastery", "album", "maps"]
 
 enum State { READY, FLYING, SINKING, RESULT }
 ## NEAR is a tap in the wider window: shown as EARLY (before touchdown) or LATE (after it)
@@ -176,6 +202,7 @@ const BASE_SPEED := 620.0
 const MAX_SPEED := 1100.0
 const HEIGHT_K := 190.0
 const SAVE_PATH := "user://save.cfg"
+const SafeSave := preload("res://scripts/safe_save.gd")
 const SFX_BUS := "SFX"
 
 ## Scoring: PERFECT is worth more than EARLY/LATE, and a PERFECT streak raises the multiplier.
@@ -280,6 +307,10 @@ var countdown_node: Control
 var countdown_tween: Tween
 ## Seconds each digit of the resume countdown stays on screen
 const COUNT_STEP := 0.7
+## Longest frame the countdown counts (s): a hitch only slows the numbers down
+## Frames drawn after an ad closes before the revive and its countdown start
+const REVIVE_BACK_FRAMES := 12
+const COUNT_MAX_DT := 1.0 / 30.0
 var autoplay := false
 ## Test helper: false lets a test script do the autoplay taps itself (tests/map_parity_check.gd)
 var autoplay_taps := true
@@ -419,6 +450,11 @@ var album_mark: Control
 var album_mark_style := "dot"
 ## Tests only (--day=YYYY-MM-DD): the date the missions think it is
 var day_override := ""
+## The clock behind every daily reset: moving the phone's date never hands a day out twice
+var day_guard = DayGuardScript.new()
+## The real time from the internet for the guard (null in tests and demos); while its first answer
+## is on the way, no new day begins (the game itself does not wait)
+var net_time: Node
 ## Diamonds, the daily login and the x2 uses (scripts/diamonds.gd); counter next to the gold
 var dia = Diamonds.new()
 ## Store rating + feedback (scripts/rate.gd) and the RATE US card the menu's RATE button opens
@@ -428,6 +464,14 @@ var rate_root: Control
 var shop_root: Control
 var btn_shop: Control
 var shop = ShopScript.new()
+## Reminder notifications: what and when (scripts/reminders.gd), sent through scripts/notify.gd
+var reminders = RemindersScript.new()
+## When the game over interstitial may show (scripts/ad_rules.gd); saved
+var ad_rules = AdRules.new()
+## True while the game over card waits for its interstitial to close
+var ad_busy := false
+## The game over card on screen was a NEW BEST (no interstitial on leaving it)
+var result_new_best := false
 ## Screen the SHOP goes back to ("menu", or "maps" when opened from a map's top-up)
 var shop_return := "menu"
 ## Top-up window: UNLOCK without enough gold (scripts/topup_card.gd)
@@ -438,6 +482,10 @@ var dia_label: Label
 var shown_dia := 0
 ## CONTINUE? after a sink: once per run, 10 diamonds or an ad, a few seconds to choose
 var revived := false
+## A revive ad is on screen (or just closed): the sink waits, CONTINUE? is not offered again
+var revive_ad_busy := false
+## The game is in front (false while an ad or another app covers it)
+var app_focused := true
 var cont_active := false
 var cont_left := 0.0
 var cont_root: Control
@@ -619,8 +667,29 @@ var tap_label: Label
 var hint_label: Label
 var btn_play: Control
 var btn_music: Control
+## SETTINGS: the REMINDERS switch (notifications)
+var btn_notify: Control
 var btn_sound: Control
 var btn_help: Control
+## SETTINGS bottom row: PRIVACY (the policy page) and AD CHOICES (Google's consent form again,
+## shown only where the law requires it: EEA/UK)
+var btn_privacy: Control
+var btn_ad_choices: Control
+## SETTINGS footer: the version, and LICENSES (the open source notices window, scripts/licenses.gd)
+var btn_licenses: Control
+var licenses_root: Control
+var licenses_panel: Control
+var licenses_close: Control
+var licenses_scroll: ScrollContainer
+## SETTINGS > LANGUAGE: the button (shows the language in its own name) and the list window
+var btn_lang: Control
+var lang_root: Control
+var lang_panel: Control
+var lang_close: Control
+var lang_scroll: ScrollContainer
+var _lang_press := Vector2.INF
+## The privacy policy (GitHub Pages repo numann44/numann44.github.io; source copy legal/privacy-policy.html)
+const PRIVACY_URL := "https://numann44.github.io/privacy.html"
 var stone_prev: Control
 var stone_next: Control
 var speed_level := 1
@@ -730,7 +799,10 @@ func _ready() -> void:
 	throwable_index = posmod(throwable_index, things.size())
 	theme_cfg = themes[theme_index]
 	thr = things[throwable_index]
+	_start_net_time()
 	_load_save()
+	# The language (phone's, or the player's pick) and its fonts, before any text is built
+	Loc.setup()
 	# TAP TO START is only for a brand-new player: every later launch opens on the menu
 	if screen == "title" and first_game_done and not _has_arg("--screen="):
 		screen = "menu"
@@ -763,14 +835,51 @@ func _ready() -> void:
 		add_child(p)
 		sfx_players.append(p)
 	_reset()
+	_warm_shaders()
 	if autoplay:
 		get_tree().create_timer(0.6).timeout.connect(_throw)
 	if "--howto" in args:
 		howto_root.visible = true
 	_prefetch_neighbors()
+	_start_services()
+	# Back from a language change: the menu with SETTINGS open, as the player left it
+	if Loc.reopen_settings:
+		Loc.reopen_settings = false
+		if screen == "menu":
+			settings_root.visible = true
 
 
 # ================================================================= setup
+
+## Compiles every shader a run uses in the first frame, behind the boot splash (scripts/warmup.gd)
+func _warm_shaders() -> void:
+	if _has_arg("--no-warmup"):
+		return
+	var haze := ShaderMaterial.new()
+	haze.shader = BiomeFxScript.haze_shader()
+	var anim := CanvasItemMaterial.new()
+	anim.particles_animation = true
+	anim.particles_anim_h_frames = 4
+	anim.particles_anim_v_frames = 1
+	anim.particles_anim_loop = false
+	var jobs: Array = [[null, "poly,inst,prim"], [anim, "rect,inst"], [haze, "rect"], [stone.material, "rect"],
+		[danger_mat, "rect"]]
+	if event_fx.get("_edges_mat") != null:
+		jobs.append([event_fx.get("_edges_mat"), "rect"])
+	var tex: Texture2D = sparkle_tex if sparkle_tex else dot_tex
+	# The in-run words and numbers at their sizes (letters are drawn into the font's cache on first use)
+	var words := [[170, "0123456789"], [48, "+0123456789"], [100, "LIFTOFF!"]]
+	for w in ["PERFECT!", "NICE LANDING!", "EARLY", "LATE"]:
+		words.append([76, w])
+	for w in ["GOAL!", "HEAVY!", "LAST CHANCE!", "LONG!", "NEW BEST!", "RUSH CLEAR!", "SAVED!", "SPEED UP!", "TAP!", "FLY"]:
+		words.append([60, w])
+	var labels := []
+	for w in words:
+		var l := _label(int(w[0]), Color.WHITE)
+		l.text = String(w[1])
+		labels.append(l)
+	add_child(Warmup.make(jobs, tex, labels))
+
 
 func _load_textures() -> void:
 	var g := Gradient.new()
@@ -1038,18 +1147,31 @@ func _build_world() -> void:
 const TOP_PAD := 130.0
 
 
+## Tests only (tests/screen_fit.gd): pretend this phone has a camera cutout at the top (x) and a
+## gesture bar at the bottom (y) this tall, in screen units. Negative = ask the phone.
+static var debug_safe := Vector2(-1.0, -1.0)
+
+
+## The camera cutout / status bar inset at the top of this phone, in screen units
+func top_inset() -> float:
+	if debug_safe.x >= 0.0:
+		return debug_safe.x
+	var win := DisplayServer.window_get_size()
+	if win.y <= 0:
+		return 0.0
+	var safe := DisplayServer.get_display_safe_area()
+	return minf(maxf(float(safe.position.y), 0.0) * get_viewport().get_visible_rect().size.y / float(win.y), 160.0)
+
+
 ## TOP_PAD plus the camera cutout / status bar inset of this phone, in screen units
 func top_pad() -> float:
-	var win := DisplayServer.window_get_size()
-	var inset := 0.0
-	if win.y > 0:
-		var safe := DisplayServer.get_display_safe_area()
-		inset = maxf(float(safe.position.y), 0.0) * get_viewport().get_visible_rect().size.y / float(win.y)
-	return TOP_PAD + minf(inset, 160.0)
+	return TOP_PAD + top_inset()
 
 
 ## The gesture bar / rounded corner inset at the bottom of this phone, in screen units
 func bottom_pad() -> float:
+	if debug_safe.y >= 0.0:
+		return debug_safe.y
 	var win := DisplayServer.window_get_size()
 	if win.y <= 0:
 		return 0.0
@@ -1079,8 +1201,35 @@ func _first_tex(names: Array) -> Texture2D:
 	return null
 
 
+## Two one-line labels written one over the other (a button's word over its price): in a script
+## that reaches higher or lower than English letters, both get a little smaller until their letters
+## no longer touch. English is never changed.
+func unstack(upper: Label, lower: Label, gap := 2.0) -> void:
+	if Loc.lang == "en":
+		return
+	var font: Font = load(Loc.GAME_FONT)
+	var a := upper.get_theme_font_size("font_size")
+	var b := lower.get_theme_font_size("font_size")
+	var a0 := a
+	for i in 8:
+		var ua := Loc.ink_span(tr(upper.text), a)
+		var lb := Loc.ink_span(tr(lower.text), b)
+		var base_u := upper.position.y + (upper.size.y - font.get_height(a)) / 2.0 + font.get_ascent(a)
+		var base_l := lower.position.y + (lower.size.y - font.get_height(b)) / 2.0 + font.get_ascent(b)
+		var ou := float(upper.get_theme_constant("outline_size")) / 2.0
+		var ol := float(lower.get_theme_constant("outline_size")) / 2.0
+		if base_u + ua.y + ou + gap <= base_l + lb.x - ol or a <= int(a0 * 0.8):
+			break
+		a -= 2
+		b -= 2
+	upper.add_theme_font_size_override("font_size", a)
+	lower.add_theme_font_size_override("font_size", b)
+	upper.set("no_height_fit", true)
+	lower.set("no_height_fit", true)
+
+
 func _label(font_size: int, color: Color, outline := true, outline_color := TEXT_DARK) -> Label:
-	var l := Label.new()
+	var l := FitLabel.new()
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1108,16 +1257,25 @@ func drawn_tex(tex: Texture2D) -> Texture2D:
 	if _drawn_cache.has(key):
 		return _drawn_cache[key]
 	var out: Texture2D = tex
-	var img := tex.get_image()
-	if img:
-		if img.is_compressed():
-			img.decompress()
-		var used := img.get_used_rect()
-		if used.size.x > 0 and used.size.y > 0:
-			var at := AtlasTexture.new()
-			at.atlas = tex
-			at.region = Rect2(used.grow(2)).intersection(Rect2(Vector2.ZERO, Vector2(img.get_size())))
-			out = at
+	# The drawn part from the table made ahead (tools/gen_art_rects.gd); reading the picture back
+	# from the GPU stalled the menu on phones when a throwable card was shown
+	var used := Rect2i()
+	var full := Vector2i(tex.get_width(), tex.get_height())
+	var pic := tex.resource_path.get_file().get_basename()
+	if ArtRects.RECT.has(pic) and Vector2i(ArtRects.RECT[pic][4], ArtRects.RECT[pic][5]) == full:
+		var r: Array = ArtRects.RECT[pic]
+		used = Rect2i(r[0], r[1], r[2], r[3])
+	else:
+		var img := tex.get_image()
+		if img:
+			if img.is_compressed():
+				img.decompress()
+			used = img.get_used_rect()
+	if used.size.x > 0 and used.size.y > 0:
+		var at := AtlasTexture.new()
+		at.atlas = tex
+		at.region = Rect2(used.grow(2)).intersection(Rect2(Vector2.ZERO, Vector2(full)))
+		out = at
 	_drawn_cache[key] = out
 	return out
 
@@ -1195,6 +1353,19 @@ func _draw_icon_placeholder(c: Control, icon: String, on: bool) -> void:
 			if on:
 				c.draw_arc(o + Vector2(6, 0) * u, 18 * u, -0.9, 0.9, 12, ink, w * 1.1, true)
 				c.draw_arc(o + Vector2(6, 0) * u, 32 * u, -0.9, 0.9, 16, ink, w * 1.1, true)
+		"notify":
+			# A bell, crossed out when off (placeholder until ui_button_notify_on/off arrive)
+			var bell := PackedVector2Array()
+			for k in 13:
+				var a := PI + PI * k / 12.0
+				bell.append(o + Vector2(cos(a) * 24, -6 + sin(a) * 28) * u)
+			bell.append_array(PackedVector2Array([o + Vector2(24, 20) * u, o + Vector2(34, 28) * u,
+				o + Vector2(-34, 28) * u, o + Vector2(-24, 20) * u]))
+			c.draw_colored_polygon(bell, ink)
+			c.draw_polyline(bell + PackedVector2Array([bell[0]]), TEXT_DARK, w * 0.8, true)
+			c.draw_circle(o + Vector2(0, 36) * u, 8 * u, ink)
+			if not on:
+				c.draw_line(o + Vector2(-38, -38) * u, o + Vector2(38, 38) * u, TEXT_DARK, w * 1.4, true)
 		"music":
 			var stem_x := [-14.0, 22.0]
 			c.draw_line(o + Vector2(stem_x[0], 20) * u, o + Vector2(stem_x[0], -28) * u, ink, w * 1.2)
@@ -1359,12 +1530,12 @@ func _fly_diamonds(n: int, from: Vector2) -> void:
 ## The diamond counter catches up with the real count
 func _count_dia() -> void:
 	if shown_dia == dia.count:
-		dia_label.text = str(dia.count)
+		dia_label.text = Num.fmt(dia.count)
 		return
 	shown_dia = dia.count
-	dia_label.text = str(dia.count)
+	dia_label.text = Num.fmt(dia.count)
 	_pop(dia_icon, 1.3)
-	_play("perfect", 1.8, -8.0)
+	_play("diamond", 1.0, -7.0)
 
 
 ## The padlock on a locked throwable (art pack 12: ui_lock), placeholder drawn until the art arrives.
@@ -1462,6 +1633,8 @@ func _build_hud() -> void:
 		mult_badge_img = _image(Art.tex("ui_badge_x1"))
 		mult_badge.add_child(mult_badge_img)
 	mult_label = _label(48, TEXT_DARK, false)
+	# A longer word keeps a margin to the pill's round ends
+	mult_label.set("max_w", 300.0 - 2.0 * 26.0)
 	mult_badge.add_child(mult_label)
 
 	mult_bar = PanelContainer.new()
@@ -1487,7 +1660,7 @@ func _build_hud() -> void:
 	# FLY gauge: wings, the word and one dot per PERFECT, at its own fixed spot above the stone
 	fly_meter = WindTagScript.new()
 	fly_meter.total = ENERGY_FULL - ENERGY_SHOW
-	fly_meter.font = load("res://art/fonts/LilitaOne-Regular.ttf")
+	fly_meter.font = load(Loc.GAME_FONT)
 	fly_meter.tint = ENERGY_COLOR
 	fly_meter.word = "FLY"
 	fly_meter.bg = Art.tex("ui_fly_gauge")
@@ -1500,7 +1673,7 @@ func _build_hud() -> void:
 
 	# Wind gust tag: lives in the water under the stone (positioned every frame in _update_hud)
 	gust_root = WindTagScript.new()
-	gust_root.font = load("res://art/fonts/LilitaOne-Regular.ttf")
+	gust_root.font = load(Loc.GAME_FONT)
 	gust_root.total = GUST_HOPS
 	gust_root.icon = Art.tex("ui_wind_gust")
 	gust_root.icon_tint = true
@@ -1534,7 +1707,9 @@ func _build_hud() -> void:
 		hud_root.add_child(heavy_icon)
 
 	pause_btn = _button("ui_button_pause", "II", 130)
-	_anchor(pause_btn, Vector4(1, 0, 1, 0), Vector4(-175, 70, -45, 200))
+	# Below a camera cutout / status bar when the phone has one
+	var py := maxf(70.0, top_inset() + 20.0)
+	_anchor(pause_btn, Vector4(1, 0, 1, 0), Vector4(-175, py, -45, py + 130.0))
 	hud_root.add_child(pause_btn)
 
 	# --- title, menu and pre-throw hint (ready state)
@@ -1584,12 +1759,10 @@ func _build_hud() -> void:
 	# lines never moves the score or the buttons: the lines get a fixed area of their own and
 	# tighten to fit it (_fill_result_lines). Slots are in card pixels from the top; the buttons
 	# keep clear of the pebbles at the bottom.
-	var cap := _label(58, Color(TEXT_PANEL, 0.75), false)
-	cap.text = "SCORE"
-	_anchor(cap, Vector4(0, 0, 1, 0), Vector4(70, RESULT_CAP_Y.x, -70, RESULT_CAP_Y.y))
-	result_panel.add_child(cap)
+	# The big number alone is the score: no SCORE caption over it, so the word SCORE is used once,
+	# on the gold line it pays (the number takes the caption's slot too)
 	result_score = _label(190, TEXT_PANEL, false)
-	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_SCORE_Y.x, -40, RESULT_SCORE_Y.y))
+	_anchor(result_score, Vector4(0, 0, 1, 0), Vector4(40, RESULT_CAP_Y.x, -40, RESULT_SCORE_Y.y))
 	result_panel.add_child(result_score)
 	result_lines = VBoxContainer.new()
 	result_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1631,6 +1804,10 @@ func _build_hud() -> void:
 		var rl := _label(64, TEXT_DARK, false)
 		rl.text = "NEW BEST!"
 		rl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		# The art keeps its shape (about 460 wide in this 560 box) and its folded ends take the
+		# sides: the words stay on the flat middle, a longer translation shrinks to fit there
+		rl.offset_left = 115.0
+		rl.offset_right = -115.0
 		result_ribbon.add_child(rl)
 	else:
 		result_ribbon = _chip("NEW BEST!", GOLD, 64)
@@ -1684,7 +1861,7 @@ func _build_hud() -> void:
 	dia_box.add_child(dia_icon)
 	dia_label = _label(56, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	dia_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	dia_label.text = str(dia.count)
+	dia_label.text = Num.fmt(dia.count)
 	dia_box.add_child(dia_label)
 	var cgap := Control.new()
 	cgap.custom_minimum_size = Vector2(26 if dia_box == gold_root else 10, 0)
@@ -1700,7 +1877,7 @@ func _build_hud() -> void:
 	gold_label = _label(56, TEXT_DARK, false) if on_pill else _label(68, Color.WHITE)
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	gold_box.add_child(gold_label)
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	gold_root.visible = false
 
 	_build_continue()
@@ -1767,8 +1944,9 @@ func _build_login() -> void:
 	# proportions; the word sits on the green face, clear of the coin
 	var has_cb := Art.tex("missions_button_collect") != null and not kit
 	if kit:
-		login_collect = kit_button("primary", "COLLECT", 460, 180, 76)
-		login_collect.position = Vector2((LOGIN_W - 460.0) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 40.0)
+		# Narrow enough to stay clear of the pebbles on the panel's bottom-right waterline
+		login_collect = kit_button("primary", "COLLECT", 400, 150, 66)
+		login_collect.position = Vector2((LOGIN_W - 400.0) / 2.0, LOGIN_TILES_Y + LOGIN_TILE.y * 2.0 + LOGIN_GAP + 24.0 + 20.0)
 	else:
 		login_collect = _wide_button("missions_button_collect", "" if has_cb else "COLLECT", Color("#58c4a8"), LOGIN_BTN.x, LOGIN_BTN.y)
 		login_collect.size = LOGIN_BTN
@@ -1829,6 +2007,8 @@ func _fill_login() -> void:
 
 
 func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Control:
+	if Art.has("gift_tile"):
+		return _gift_tile(i, st, pos, sz, big)
 	var art := ("login_tile_big" if big else "login_tile") + ("" if st == "next" else "_" + st)
 	var t: Control
 	if Art.has("kit_card"):
@@ -1842,16 +2022,17 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 	t.position = pos
 	t.size = sz
 	var r: Dictionary = Diamonds.LOGIN[i]
-	var day := _label(32, Color(TEXT_PANEL, 0.75), false)
-	day.text = "DAY %d" % (i + 1)
-	day.position = Vector2(0, 14)
-	day.size = Vector2(sz.x, 44)
+	# Everything stays inside the card's rim (about 24 px on every side at this size)
+	var day := _label(30, Color(TEXT_PANEL, 0.75), false)
+	day.text = Loc.f("DAY {n}", {"n": i + 1})
+	day.position = Vector2(0, 26)
+	day.size = Vector2(sz.x, 36)
 	t.add_child(day)
 	var is_dia := r.has("dia")
-	var icon_px := 140.0 if big else 96.0
+	var icon_px := 140.0 if big else 84.0
 	var ic := _diamond_icon(icon_px) if is_dia else _coin_icon(icon_px)
-	var amt := _label(72 if big else 50, DIA_TEXT if is_dia else GOLD_TEXT, false)
-	amt.text = "+%d" % int(r.get("dia", r.get("gold", 0)))
+	var amt := _label(72 if big else 44, DIA_TEXT if is_dia else GOLD_TEXT, false)
+	amt.text = Num.plus(int(r.get("dia", r.get("gold", 0))))
 	var done := st == "done"
 	var tick_tex := Art.tex("missions_check") if done else null
 	if tick_tex:
@@ -1873,15 +2054,62 @@ func _login_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Co
 		g.add_child(amt)
 		t.add_child(g)
 	else:
-		ic.position = Vector2((sz.x - icon_px) / 2.0, 70.0)
-		amt.position = Vector2(0, sz.y - 84.0)
-		amt.size = Vector2(sz.x, 64)
+		ic.position = Vector2((sz.x - icon_px) / 2.0, 72.0)
+		amt.position = Vector2(24, sz.y - 104.0)
+		amt.size = Vector2(sz.x - 48.0, 56)
 		t.add_child(ic)
 		t.add_child(amt)
 	if done:
 		amt.modulate.a = 0.45
 		if tick_tex == null:
 			ic.modulate.a = 0.45
+	elif st == "today":
+		t.pivot_offset = sz / 2.0
+		t.set_meta("today", true)
+	return t
+
+
+## Day tile from pack 48 (art drawn at twice the tile size): "DAY n" at the top, the reward in the
+## middle, the amount on the darker strip along the bottom (the lower 50 px of the inside).
+## Day 7 shows the diamond pile. Collected days show the green tick and a faded amount.
+func _gift_tile(i: int, st: String, pos: Vector2, sz: Vector2, big: bool) -> Control:
+	var t := Control.new()
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.position = pos
+	t.size = sz
+	var face := kit_nine(("gift_tile_big" if big else "gift_tile") + ("" if st == "next" else "_" + st), Vector4(60, 60, 60, 140))
+	face.size = sz * 2.0
+	face.scale = Vector2(0.5, 0.5)
+	t.add_child(face)
+	var done := st == "done"
+	var r: Dictionary = Diamonds.LOGIN[i]
+	var is_dia := r.has("dia")
+	var day := _label(30, Color(TEXT_PANEL, 0.75), false)
+	day.text = Loc.f("DAY {n}", {"n": i + 1})
+	day.position = Vector2(0, 22)
+	day.size = Vector2(sz.x, 36)
+	t.add_child(day)
+	var ic: Control
+	var tick_tex := Art.tex("missions_check") if done else null
+	if tick_tex:
+		ic = _image(tick_tex)
+		ic.size = Vector2(84, 84)
+	elif big and is_dia and Art.has("gift_day7_pile"):
+		ic = _image(Art.tex("gift_day7_pile"))
+		ic.size = Vector2(144, 112)
+	else:
+		ic = _diamond_icon(84.0) if is_dia else _coin_icon(84.0)
+		ic.size = Vector2(84, 84)
+	# Centred between the day label and the amount strip
+	ic.position = Vector2((sz.x - ic.size.x) / 2.0, 128.0 - ic.size.y / 2.0)
+	t.add_child(ic)
+	var amt := _label(40 if not big else 44, DIA_TEXT if is_dia else GOLD_TEXT, false)
+	amt.text = Num.plus(int(r.get("dia", r.get("gold", 0))))
+	amt.position = Vector2(20, 195)
+	amt.size = Vector2(sz.x - 40.0, 50)
+	t.add_child(amt)
+	if done:
+		amt.modulate.a = 0.5
 	elif st == "today":
 		t.pivot_offset = sz / 2.0
 		t.set_meta("today", true)
@@ -1923,15 +2151,18 @@ func _claim_login() -> void:
 	if r.has("gold"):
 		gold += int(r["gold"])
 		_fly_coins(int(r["gold"]), 0.5, from)
-		get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+		get_tree().create_timer(0.35).timeout.connect(_gold_arrives)
 	else:
 		_fly_diamonds(int(r["dia"]), from)
-	_play("perfect", 1.5, -4.0)
+	_play("gift", 1.0, -4.0)
+	reminders.gift_claims += 1
 	_save()
 	_fill_login()
 	login_collect.visible = false
 	login_close.visible = false
-	get_tree().create_timer(1.1).timeout.connect(_close_login)
+	get_tree().create_timer(1.1).timeout.connect(func() -> void:
+		_close_login()
+		_maybe_ask_reminders())
 
 
 ## X: closes without claiming; the gift stays for today and comes back after the next run
@@ -2117,7 +2348,7 @@ func _build_continue() -> void:
 	dic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	drow.add_child(dic)
 	var dl := _label(84, Color.WHITE)
-	dl.text = str(Diamonds.REVIVE_COST)
+	dl.text = Num.fmt(Diamonds.REVIVE_COST)
 	drow.add_child(dl)
 	row.add_child(cont_dia_btn)
 	# Ad choice: leaf green (clearly not the diamond's aqua), the ad TV and the word FREE
@@ -2130,19 +2361,30 @@ func _build_continue() -> void:
 	arow.offset_bottom = -12
 	cont_ad_btn.add_child(arow)
 	var ad_icon: Control = _image(Art.tex("ui_icon_ad")) if Art.tex("ui_icon_ad") else _ad_icon_placeholder(88.0)
-	ad_icon.custom_minimum_size = Vector2(88, 88)
-	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	arow.add_child(ad_icon)
 	var al := _label(72, Color.WHITE)
 	al.text = "FREE"
+	# A word much longer than FREE gets a smaller TV beside it, and keeps a margin to the
+	# button's ends (it gets smaller itself rather than run to them): beside the big TV it could
+	# not stay at 80% of its size (380 - 88 - 14 - 32 = 246 px of room at most)
+	var tv := 88.0
+	if Loc.lang != "en" and al.get_theme_font("font").get_string_size(al.atr(al.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x > 307.0:
+		tv = 64.0
+	ad_icon.custom_minimum_size = Vector2(tv, tv)
+	ad_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arow.add_child(ad_icon)
+	al.set("max_w", 380.0 - tv - 14.0 - 2.0 * 16.0)
 	arow.add_child(al)
 	row.add_child(cont_ad_btn)
 	cont_root.visible = false
 
 
-## A sink may be undone once per run, only on a run worth it (scripts/diamonds.gd revive_ok)
+## A sink may be undone once per run (scripts/diamonds.gd revive_ok), and only when the player
+## can pay for it: with no ad to show (offline, none loaded) CONTINUE? comes only with enough
+## diamonds, and never asks to go online
 func _revive_offer_ok() -> bool:
-	return not (demo or autoplay) and not revived and not first_run and Diamonds.revive_ok(score, best_score)
+	if demo or autoplay or revived or first_run or not Diamonds.revive_ok(score, best_score):
+		return false
+	return Ads.rewarded_ready("revive") or dia.can_spend(Diamonds.REVIVE_COST)
 
 
 func _offer_continue() -> void:
@@ -2153,6 +2395,9 @@ func _offer_continue() -> void:
 	cont_root.modulate.a = 0.0
 	var can := dia.can_spend(Diamonds.REVIVE_COST)
 	cont_dia_btn.modulate = Color.WHITE if can else Color(1, 1, 1, 0.45)
+	# No ad ready (offline, none loaded yet): the ad choice is not shown at all, the diamond one
+	# stands alone in the middle
+	cont_ad_btn.visible = Ads.rewarded_ready("revive")
 	var tw := create_tween()
 	tw.tween_property(cont_root, "modulate:a", 1.0, 0.2)
 	cont_dia_btn.scale = Vector2(0.6, 0.6)
@@ -2196,18 +2441,33 @@ func _continue_with(kind: String) -> void:
 			return
 		_press(cont_dia_btn)
 		shown_dia = dia.count
-		dia_label.text = str(dia.count)
+		dia_label.text = Num.fmt(dia.count)
 		_save()
 		_revive()
 	else:
 		_press(cont_ad_btn)
 		cont_active = false
-		# STUB ad (scripts/ads.gd): the reward is granted at once until AdMob is in
+		revive_ad_busy = true
 		Ads.show_rewarded(get_tree(), "revive", func(ok: bool) -> void:
 			if ok:
-				_revive()
+				_revive_when_back()
 			else:
+				revive_ad_busy = false
 				_end_continue())
+
+
+## After a revive ad: the game must be in front again and drawing before the stone comes back,
+## so the whole 3-2-1 is seen (the screen can take a moment to return after an ad)
+func _revive_when_back() -> void:
+	while not app_focused:
+		await get_tree().process_frame
+	for i in REVIVE_BACK_FRAMES:
+		await get_tree().process_frame
+	# The run was left meanwhile (home, a new run): nothing to bring back
+	if not revive_ad_busy or state != State.SINKING:
+		return
+	revive_ad_busy = false
+	_revive()
 
 
 ## Back on the surface where it went under: the run goes on after the 3-2-1 countdown, with its
@@ -2327,18 +2587,16 @@ func _build_title() -> void:
 	title_root.add_child(tagline)
 	tap_label = _label(80, Color.WHITE)
 	tap_label.text = "TAP TO START"
-	_anchor(tap_label, Vector4(0, 1, 1, 1), Vector4(0, -470, 0, -360))
+	# The bottom lines stay clear of a gesture bar / home indicator
+	var bp := bottom_pad()
+	_anchor(tap_label, Vector4(0, 1, 1, 1), Vector4(0, -470 - bp, 0, -360 - bp))
 	tap_label.pivot_offset = Vector2(540, 55)
 	title_root.add_child(tap_label)
 	# A brand-new player starts right away: the one thing to know comes with TAP TO START
 	var tip := _label(42, Color.WHITE)
 	tip.text = "then tap again when it touches the water"
-	_anchor(tip, Vector4(0, 1, 1, 1), Vector4(0, -350, 0, -290))
+	_anchor(tip, Vector4(0, 1, 1, 1), Vector4(0, -350 - bp, 0, -290 - bp))
 	title_root.add_child(tip)
-	var ver := _label(26, Color(1, 1, 1, 0.7))
-	ver.text = "v0.5"
-	_anchor(ver, Vector4(0, 1, 1, 1), Vector4(0, -90, 0, -50))
-	title_root.add_child(ver)
 
 
 func _build_menu() -> void:
@@ -2512,8 +2770,8 @@ func _build_settings() -> void:
 	dim.color = Color(0.1, 0.07, 0.15, 0.6)
 	settings_root.add_child(dim)
 	var panel := kit_panel()
-	# Tall enough that the bottom names stay clear of the pebbles on the panel's waterline
-	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -420, 420, 500))
+	# Tall enough that the bottom row stays clear of the pebbles on the panel's waterline
+	_anchor(panel, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-420, -505 - SETTINGS_LANG_H / 2.0, 420, 585 + SETTINGS_LANG_H / 2.0))
 	settings_root.add_child(panel)
 	settings_panel = panel
 	kit_title(panel, "SETTINGS", 840.0)
@@ -2524,24 +2782,236 @@ func _build_settings() -> void:
 	panel.add_child(settings_close)
 	btn_music = _icon_button(_audio_art("music", music_on), "music", music_on)
 	btn_sound = _icon_button(_audio_art("sound", sfx_on), "sound", sfx_on)
+	btn_notify = _icon_button(_audio_art("notify", _notify_shown_on()), "notify", _notify_shown_on())
 	btn_help = _icon_button("ui_button_help", "help", true)
 	btn_rate = _icon_button("ui_button_rate", "rate", true)
-	var items := [[btn_music, "MUSIC"], [btn_sound, "SOUND"], [btn_help, "HOW TO PLAY"], [btn_rate, "RATE US"]]
-	for i in items.size():
-		var b: Control = items[i][0]
-		var cx := -190.0 if i % 2 == 0 else 190.0
-		var cy := 150.0 + 300.0 * float(i / 2)
+	# Three switches on the top row (music, sound, reminders), how to play and RATE US under them
+	var items := [[btn_music, "MUSIC", -240.0, 0], [btn_sound, "SOUND", 0.0, 0], [btn_notify, "REMINDERS", 240.0, 0],
+		[btn_help, "HOW TO PLAY", -190.0, 1], [btn_rate, "RATE US", 190.0, 1]]
+	var rows: Array = [[], []]
+	for it in items:
+		var b: Control = it[0]
+		var cx: float = it[2]
+		var cy := 150.0 + 300.0 * float(it[3])
 		_anchor(b, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 75, cy, cx + 75, cy + 150))
 		panel.add_child(b)
-		var l := _label(38, TEXT_PANEL, false)
-		l.text = String(items[i][1])
-		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - 180, cy + 158, cx + 180, cy + 210))
+		# The top row's words are a little smaller so REMINDERS keeps clear of the panel's rim
+		var half := 118.0 if int(it[3]) == 0 else 180.0
+		var l := _label(34 if int(it[3]) == 0 else 38, TEXT_PANEL, false)
+		l.text = String(it[1])
+		# A longer word stays clear of the panel's rim as English does
+		l.set("max_w", 200.0 if int(it[3]) == 0 else 300.0)
+		_anchor(l, Vector4(0.5, 0, 0.5, 0), Vector4(cx - half, cy + 158, cx + half, cy + 210))
 		panel.add_child(l)
+		rows[int(it[3])].append(l)
+	# The names of a row read as a set: one size for the row
+	for r in rows:
+		for l in r:
+			l.set("peers", r)
+	# LANGUAGE: its word, then a wide button with the current language in its own name
+	var lang_l := _label(34, TEXT_PANEL, false)
+	lang_l.text = "LANGUAGE"
+	_anchor(lang_l, Vector4(0.5, 0, 0.5, 0), Vector4(-300, 700, 300, 750))
+	panel.add_child(lang_l)
+	btn_lang = kit_button("secondary", Loc.name_of(Loc.lang), 520, 116, 50)
+	btn_lang.position = Vector2(420 - 260, 756)
+	panel.add_child(btn_lang)
+	# Bottom row: the shared kit's teal button (pack 44), words in the game font
+	btn_privacy = kit_button("secondary", "PRIVACY", 340, 120, 50)
+	# A longer word keeps a margin to the button's ends
+	(btn_privacy.get_meta("label") as Label).set("max_w", 340.0 - 2.0 * 36.0)
+	btn_ad_choices = kit_button("secondary", "AD CHOICES", 340, 120, 50)
+	for b in [btn_privacy, btn_ad_choices]:
+		panel.add_child(b)
+	_layout_settings_row()
+	# Footer: the version, small and faded, then LICENSES; the whole line opens the notices
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 30)
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ver := _label(36, Color(TEXT_PANEL, 0.55), false)
+	ver.text = "v" + game_version()
+	foot.add_child(ver)
+	var lic := _label(36, TEXT_PANEL, false)
+	lic.text = "LICENSES"
+	foot.add_child(lic)
+	_anchor(foot, Vector4(0.5, 0, 0.5, 0), Vector4(-220, 846 + SETTINGS_LANG_H, 220, 900 + SETTINGS_LANG_H))
+	panel.add_child(foot)
+	btn_licenses = foot
 	settings_root.visible = false
+	_build_licenses()
+	_build_lang()
+
+
+## Height the LANGUAGE row adds to the settings window (its word and button, above PRIVACY)
+const SETTINGS_LANG_H := 190.0
+
+
+## The LANGUAGE window: the kit panel with a title plate and an X, every language in its own name
+## in a scrolling column, the current one in the primary colour. Picking one saves it and reloads the
+## game scene, so every screen is built again in that language and its fonts.
+func _build_lang() -> void:
+	lang_root = _full(Control.new())
+	menu_root.add_child(lang_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.6)
+	lang_root.add_child(dim)
+	var panel := kit_panel()
+	lang_root.add_child(panel)
+	lang_panel = panel
+	kit_title(panel, "LANGUAGE", 900.0)
+	lang_close = _image(Art.tex("ui_button_close")) if Art.tex("ui_button_close") else _icon_button("", "close", true)
+	lang_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(lang_close, Vector4(1, 0, 1, 0), Vector4(-96, -66, 34, 64))
+	panel.add_child(lang_close)
+	lang_scroll = ScrollContainer.new()
+	lang_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lang_scroll.scroll_deadzone = 12
+	_anchor(lang_scroll, Vector4(0, 0, 1, 1), Vector4(70, 105, -60, -215))
+	panel.add_child(lang_scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 16)
+	col.mouse_filter = Control.MOUSE_FILTER_PASS
+	lang_scroll.add_child(col)
+	for entry in Loc.LANGS:
+		var code := String(entry[0])
+		var row := kit_button("primary" if code == Loc.lang else "secondary", String(entry[1]), 640, 110, 50)
+		row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		# The names are already in their own language: never translate them
+		(row.get_meta("label") as Label).auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		row.gui_input.connect(func(ev: InputEvent) -> void: _lang_row_input(ev, code, row))
+		col.add_child(row)
+	lang_root.visible = false
+
+
+## A row is picked on release, only if the finger did not move (a drag scrolls the list)
+func _lang_row_input(ev: InputEvent, code: String, row: Control) -> void:
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := ev as InputEventMouseButton
+		if mb.pressed:
+			_lang_press = mb.global_position
+		elif _lang_press != Vector2.INF and mb.global_position.distance_to(_lang_press) < 24.0:
+			_lang_press = Vector2.INF
+			_press(row)
+			_pick_lang(code)
+
+
+func _open_lang(on: bool) -> void:
+	_play("click")
+	if on:
+		var top := top_pad() + 250.0
+		_anchor(lang_panel, Vector4(0.5, 0, 0.5, 1), Vector4(-450, top, 450, -110))
+		# Start with the current language in view
+		await get_tree().process_frame
+		var i := maxi(0, Loc.index_of(Loc.lang))
+		lang_scroll.scroll_vertical = maxi(0, int(i * 126.0 - 200.0))
+	settings_root.visible = not on
+	lang_root.visible = on
+
+
+## Saves the pick and builds the game again in that language, back on the menu with SETTINGS open
+func _pick_lang(code: String) -> void:
+	if code == Loc.lang:
+		_open_lang(false)
+		return
+	_save()
+	Loc.save_pick(code)
+	Loc.apply(code)
+	Loc.reopen_settings = true
+	get_tree().call_deferred("reload_current_scene")
+
+
+## The game's version (Project Settings > application/config/version; keep it equal to the export
+## preset's version/name)
+func game_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", ""))
+
+
+## The LICENSES window: the shared kit panel with a title plate and an X, the notices of
+## scripts/licenses.gd in a scrolling column. The text is built on the first open.
+func _build_licenses() -> void:
+	licenses_root = _full(Control.new())
+	menu_root.add_child(licenses_root)
+	var dim := _full(ColorRect.new()) as ColorRect
+	dim.color = Color(0.1, 0.07, 0.15, 0.6)
+	licenses_root.add_child(dim)
+	var panel := kit_panel()
+	licenses_root.add_child(panel)
+	licenses_panel = panel
+	kit_title(panel, "LICENSES", 900.0)
+	licenses_close = _image(Art.tex("ui_button_close")) if Art.tex("ui_button_close") else _icon_button("", "close", true)
+	licenses_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(licenses_close, Vector4(1, 0, 1, 0), Vector4(-96, -66, 34, 64))
+	panel.add_child(licenses_close)
+	# Clear of the title plate at the top and of the panel's waterline and pebbles at the bottom
+	licenses_scroll = ScrollContainer.new()
+	licenses_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	licenses_scroll.scroll_deadzone = 12
+	_anchor(licenses_scroll, Vector4(0, 0, 1, 1), Vector4(70, 105, -60, -215))
+	panel.add_child(licenses_scroll)
+	licenses_root.visible = false
+
+
+func _fill_licenses() -> void:
+	if licenses_scroll.get_child_count() > 0:
+		return
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 14)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	licenses_scroll.add_child(col)
+	var head := _label(44, TEXT_PANEL, false)
+	head.text = "Rock Skippin  v" + game_version()
+	col.add_child(head)
+	for sec in Licenses.sections():
+		var h := _label(38, TEXT_PANEL, false)
+		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		h.text = String(sec[0])
+		col.add_child(h)
+		var b := _label(26, Color(TEXT_PANEL, 0.85), false)
+		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.text = String(sec[1]) + "\n"
+		col.add_child(b)
+
+
+## Opens the LICENSES window over the menu (the settings window waits behind it), or closes it
+## back to the settings
+func _open_licenses(on: bool) -> void:
+	_play("click")
+	if on:
+		_fill_licenses()
+		# Between the counter row and the bottom dock area, as tall as the phone allows
+		var top := top_pad() + 250.0
+		_anchor(licenses_panel, Vector4(0.5, 0, 0.5, 1), Vector4(-450, top, 450, -110))
+		licenses_scroll.scroll_vertical = 0
+	settings_root.visible = not on
+	licenses_root.visible = on
+
+
+## PRIVACY alone in the middle, or PRIVACY and AD CHOICES side by side where Google's consent SDK
+## says the player must be able to change their choice
+func _layout_settings_row() -> void:
+	var two := Ads.privacy_options_required()
+	btn_ad_choices.visible = two
+	var y := 712.0 + SETTINGS_LANG_H
+	var w := 340.0
+	if two:
+		btn_privacy.position = Vector2(420 - 20 - w, y)
+		btn_ad_choices.position = Vector2(420 + 20, y)
+	else:
+		btn_privacy.position = Vector2(420 - w / 2.0, y)
 
 
 func _open_settings(on: bool) -> void:
 	_play("click")
+	if on:
+		_layout_settings_row()
+		_refresh_notify_button()
 	settings_root.visible = on
 
 
@@ -2550,22 +3020,45 @@ func _open_settings(on: bool) -> void:
 ## kit_button_* and kit tiles/icons. All words are written by the game in its own font; the art
 ## carries none. Parts stretch as nine-patches, so their corners and the panel's waterline keep shape.
 
-## A screen box (1080x1700, centred) whose title starts title_y into it and whose content ends at
-## content_end: on short phones it moves down so the title clears the counter row, and when the
-## content would then run off the bottom it is drawn a little smaller (from its top centre)
-func fit_under_counters(box: Control, title_y: float, content_end: float) -> void:
+## Room kept under a full screen's last line, above the gesture bar
+const FIT_BOTTOM := 70.0
+
+
+## Lays a full screen's box (1080x1700, title title_y into it, last line ending content_end) into
+## the room between the counter row and the bottom, the rule shared by DAILY and WORLDS:
+## - short phones: as fit_under_counters (moved down under the counters, drawn smaller if needed)
+## - taller phones: the spare height first opens the screen's own gaps (gaps: the most each may
+##   take, in order; the screen decides where each goes), then what is left is split above and
+##   below so the whole screen sits centred in its room, never an empty band at the bottom.
+## Returns the height each gap got.
+func fit_box(box: Control, title_y: float, content_end: float, gaps: Array) -> Array:
 	var vh := get_viewport().get_visible_rect().size.y
-	var top := vh / 2.0 - 850.0
 	var start := 56.0 + top_pad() + 90.0 + 10.0
+	var bottom := vh - bottom_pad() - FIT_BOTTOM
+	var need := content_end - title_y
+	var room := bottom - start
+	var out := []
+	for g in gaps:
+		out.append(0.0)
 	var k := 1.0
-	var box_top := top
-	if top + title_y < start:
-		k = clampf((vh - 20.0 - start) / (content_end - title_y), 0.8, 1.0)
+	var box_top := start - title_y
+	if room < need:
+		k = clampf(room / need, 0.8, 1.0)
 		box_top = start - title_y * k
+	else:
+		var spare := room - need
+		var total := 0.0
+		for g in gaps:
+			total += float(g)
+		var give := minf(spare, total)
+		for i in gaps.size():
+			out[i] = float(gaps[i]) * give / maxf(total, 1.0)
+		box_top += (spare - give) / 2.0
 	box.pivot_offset = Vector2(540, 0)
 	box.scale = Vector2(k, k)
 	box.offset_top = box_top - vh / 2.0
 	box.offset_bottom = box.offset_top + 1700.0
+	return out
 
 
 ## A counter pill (kit_counter_pill): the icon and number inside, the art's round + on the right
@@ -2661,7 +3154,7 @@ func kit_plate(text: String, w := 640.0, h := 150.0) -> Control:
 	var fs := int(h * 0.56)
 	var l := _label(fs, Color.WHITE)
 	var f: Font = l.get_theme_font("font")
-	while fs > 30 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w - 110.0:
+	while fs > 30 and f.get_string_size(Loc.t(text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w - 110.0:
 		fs -= 2
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_constant_override("outline_size", maxi(8, fs / 6))
@@ -2674,8 +3167,8 @@ func kit_plate(text: String, w := 640.0, h := 150.0) -> Control:
 
 
 ## Puts a title plate centred across the top edge of a panel of width w
-func kit_title(panel: Control, text: String, w: float) -> Control:
-	var pw := minf(w - 120.0, 640.0)
+func kit_title(panel: Control, text: String, w: float, max_w := 640.0) -> Control:
+	var pw := minf(w - 120.0, max_w)
 	var plate := kit_plate(text, pw, 150.0)
 	plate.position = Vector2((w - pw) / 2.0, -75.0)
 	panel.add_child(plate)
@@ -2832,12 +3325,32 @@ func _draw_mastery_row() -> void:
 	# Textures drawn here must outlive this call (a texture freed right after its draw call renders
 	# white), so the row keeps them
 	if not c.has_meta("keep"):
-		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_pip_full", "ui_mastery_pip_empty",
+		c.set_meta("keep", ["ui_mastery_master_badge", "ui_mastery_master_badge_blank", "ui_mastery_pip_full", "ui_mastery_pip_empty",
 			"ui_mastery_bar_frame", "ui_mastery_bar_fill"].map(func(n: String) -> Texture2D: return Art.tex(n)))
 	if lv >= Mastery.MAX:
 		var badge := Art.tex("ui_mastery_master_badge")
+		var blank := Art.tex("ui_mastery_master_badge_blank") if Loc.lang != "en" else null
 		var r := Rect2(w / 2.0 - 120, 0, 240, 62)
-		if badge:
+		c.set_meta("fit_block", r)
+		if blank:
+			# Other languages: the ribbon without its word (art pack 51), the word in the game font
+			# between the leaves (x 120..392, y 40..124 of the 512x160 picture)
+			var bsz := Vector2(blank.get_width(), blank.get_height())
+			var bk := minf(r.size.x / bsz.x, r.size.y / bsz.y)
+			var br := Rect2(r.get_center() - bsz * bk / 2.0, bsz * bk)
+			c.draw_texture_rect(blank, br, false)
+			var gf := load(Loc.GAME_FONT) as Font
+			var word := Loc.t("MASTER")
+			var room := Rect2(br.position + Vector2(120, 40) * bk, Vector2(272, 84) * bk)
+			var bfs := 30
+			while bfs > 14 and gf.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x > room.size.x:
+				bfs -= 1
+			var bw := gf.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x
+			var span := Loc.ink_span(word, bfs)
+			var base := Vector2(room.get_center().x - bw / 2.0, room.get_center().y - (span.x + span.y) / 2.0)
+			c.draw_string_outline(gf, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs, 7, TEXT_DARK)
+			c.draw_string(gf, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs, Color.WHITE)
+		elif badge:
 			var sz := Vector2(badge.get_width(), badge.get_height())
 			var k := minf(r.size.x / sz.x, r.size.y / sz.y)
 			c.draw_texture_rect(badge, Rect2(r.get_center() - sz * k / 2.0, sz * k), false)
@@ -2850,15 +3363,18 @@ func _draw_mastery_row() -> void:
 			c.draw_style_box(sb, r)
 			var f: Font = ThemeDB.fallback_font if mastery_row.get_theme_default_font() == null else mastery_row.get_theme_default_font()
 			var fs := 38
-			var tw := f.get_string_size("MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			c.draw_string_outline(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, TEXT_DARK)
-			c.draw_string(f, Vector2(w / 2.0 - tw / 2.0, 45), "MASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+			var mw := Loc.t("MASTER")
+			var tw := f.get_string_size(mw, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			c.draw_string_outline(f, Vector2(w / 2.0 - tw / 2.0, 45), mw, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, TEXT_DARK)
+			c.draw_string(f, Vector2(w / 2.0 - tw / 2.0, 45), mw, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 		return
 	var full := Art.tex("ui_mastery_pip_full")
 	var empty := Art.tex("ui_mastery_pip_empty")
 	var pip := 34.0
 	var gap := 14.0
 	var x0 := w / 2.0 - (5 * pip + 4 * gap) / 2.0
+	# What tests/screen_fit.gd treats as a picture: no text may run into the pips
+	c.set_meta("fit_block", Rect2(x0, 2, 5 * pip + 4 * gap, pip))
 	for i in Mastery.MAX:
 		var r := Rect2(x0 + i * (pip + gap), 2, pip, pip)
 		var on := i < lv
@@ -2958,7 +3474,7 @@ func _layout_menu() -> void:
 
 
 ## The SHOP (scripts/shop_screen.gd): NO ADS, diamond packs, free diamonds for an ad, gold for
-## diamonds. Purchases and the ad are stubs for now (store.gd, ads.gd).
+## diamonds. Purchases through scripts/store.gd, the free diamond's ad through scripts/ads.gd.
 func _build_shop() -> void:
 	shop_root = ShopScreen.new()
 	shop_root.main = self
@@ -2969,6 +3485,175 @@ func _build_shop() -> void:
 		_play("click")
 		_save()
 		_show_screen(shop_return))
+
+
+## Ads (consent form first where the law needs it) and the store start once the game is up.
+## Tests and recorded runs keep the stubs quiet the same way (they never show anything).
+func _start_services() -> void:
+	# Ads load one at a time; during a run only CONTINUE's ad may load (smooth play on weak phones)
+	Ads.start(get_tree(), func() -> bool: return screen == "play" and state != State.RESULT)
+	Store.changed = func() -> void:
+		if is_instance_valid(shop_root) and shop_root.visible:
+			shop_root.refresh()
+	Store.start(get_tree(), _store_grant)
+	Notify.start()
+	_reminders_opened()
+
+
+# ----------------------------------------------------------------- reminders (notifications)
+## Planning lives in scripts/reminders.gd, sending in scripts/notify.gd. Here: the game's side.
+
+## The game opened (launch, back from the background): whatever was planned is cancelled (the
+## player is here), the lines already shown are remembered, and the hour is noted
+func _reminders_opened() -> void:
+	if demo or autoplay:
+		return
+	Notify.cancel(reminders.settle(Time.get_unix_time_from_system()))
+	reminders.note_open(int(Time.get_time_dict_from_system()["hour"]))
+	_save()
+
+
+## Going to the background or closing: plans the next days' lines (nothing without the switch on
+## and the phone's permission)
+func _plan_reminders() -> void:
+	if demo or autoplay:
+		return
+	Notify.cancel(reminders.settle(Time.get_unix_time_from_system()))
+	if reminders.enabled and Notify.has_permission():
+		var now := Time.get_unix_time_from_system()
+		for n in reminders.plan(_reminder_facts()):
+			Notify.schedule(int(n["id"]), int(round(float(n["at"]) - now)), String(n["title"]), String(n["body"]))
+	_save()
+
+
+## What is true now, for the lines (scripts/reminders.gd plan)
+func _reminder_facts() -> Dictionary:
+	day_guard.update_now()
+	var gift: Dictionary = dia.login_today()
+	var last: Dictionary = Themes.all()[map_selected]
+	if not is_map_owned(last):
+		last = Themes.all()[0]
+	return {
+		"now": Time.get_unix_time_from_system(),
+		"bias": DayGuardScript.system_bias(),
+		"to_next": _seconds_to_next_day(),
+		"gift_day": int(gift["day"]),
+		"gift_dia": int(gift.get("dia", 0)),
+		"unlock": _affordable_unlock(),
+		"best": overall_best,
+		"best_text": _thousands(overall_best),
+		"last_map": String(last["name"]),
+		"diamonds": ShopScript.AD_PER_DAY > 0,
+	}
+
+
+## The cheapest locked map (or else stone) the gold already pays for, by name ("" if none)
+func _affordable_unlock() -> String:
+	for list in [Themes.all(), Throwables.all()]:
+		var pick := {}
+		for t in list:
+			var price := int(t.get("price", 0))
+			if price <= 0 or t.has("dia") or price > gold:
+				continue
+			var mine: bool = owned_maps.has(String(t["id"])) if list == Themes.all() else owned.has(String(t["id"]))
+			if not mine and (pick.is_empty() or price < int(pick["price"])):
+				pick = t
+		if not pick.is_empty():
+			return String(pick["name"])
+	return ""
+
+
+## After the second daily gift: the phone's permission question, once
+func _maybe_ask_reminders() -> void:
+	if demo or autoplay or not reminders.should_ask():
+		return
+	reminders.asked = true
+	_save()
+	Notify.ask_permission(func(_granted: bool) -> void:
+		_refresh_notify_button())
+
+
+## SETTINGS switch: off <-> on. Turning it on asks the phone the first time; after a "no" the
+## phone's own settings page for the game opens (the game never asks twice)
+func _toggle_reminders() -> void:
+	_play("click")
+	if reminders.enabled and (Notify.has_permission() or not reminders.asked):
+		reminders.enabled = false
+	elif not Notify.has_permission():
+		reminders.enabled = true
+		if reminders.asked:
+			Notify.open_settings()
+		else:
+			reminders.asked = true
+			Notify.ask_permission(func(_granted: bool) -> void:
+				_refresh_notify_button())
+	else:
+		reminders.enabled = true
+	_save()
+	_refresh_notify_button()
+
+
+## The switch shows ON only when reminders can really come (switch on and permission given, or
+## not asked yet: then the question comes with the second gift)
+func _notify_shown_on() -> bool:
+	return reminders.enabled and (Notify.has_permission() or not reminders.asked)
+
+
+func _refresh_notify_button() -> void:
+	if btn_notify == null:
+		return
+	var on := _notify_shown_on()
+	var tex := Art.tex(_audio_art("notify", on))
+	if btn_notify is TextureRect and tex:
+		(btn_notify as TextureRect).texture = tex
+	else:
+		btn_notify.set_meta("on", on)
+		btn_notify.queue_redraw()
+
+
+## Every store purchase is delivered here, once per purchase token (scripts/shop.gd grant): the
+## reward is saved before the store is told it may consume / acknowledge it.
+func _store_grant(product_id: String, token: String) -> bool:
+	if demo or autoplay:
+		return false
+	var ok: bool = shop.grant(product_id, token, dia)
+	if ok:
+		_save()
+		# A purchase that arrives outside the shop's own flow (a pending payment completed, a
+		# restore) still shows on the counter
+		get_tree().create_timer(1.0).timeout.connect(_count_dia)
+	return ok
+
+
+## The game over card closes (HOME, RETRY, Android back). On some closes an interstitial shows
+## first (scripts/ad_rules.gd decides; never with NO ADS); the card waits under it, then goes on.
+func _leave_result(to_home: bool) -> void:
+	if ad_busy:
+		return
+	var go := func() -> void:
+		ad_busy = false
+		if state != State.RESULT:
+			return
+		if to_home:
+			if adaptive_on:
+				adaptive.on_quit()
+			_go_home()
+		else:
+			if adaptive_on:
+				adaptive.on_retry(Time.get_unix_time_from_system())
+			_reset()
+	var now := Time.get_unix_time_from_system()
+	ad_rules.note_full_screen(maxf(ad_rules.last_full_at, Ads.last_full_screen_at))
+	if not (demo or autoplay) and shop.interstitials_allowed() and Ads.interstitial_ready() \
+			and ad_rules.should_show(_today(), now, result_new_best):
+		ad_busy = true
+		Ads.show_interstitial(get_tree(), func(shown: bool) -> void:
+			if shown:
+				ad_rules.note_interstitial(_today(), Time.get_unix_time_from_system())
+				_save()
+			go.call())
+		return
+	go.call()
 
 
 func _open_shop() -> void:
@@ -2990,9 +3675,45 @@ func _build_missions() -> void:
 		_show_screen("menu"))
 
 
-## Today's date for the missions (local time; tests can set it with --day=)
+## Today for everything daily (login gift, free diamond ads, missions, ad caps): the local date of
+## the day guard's own clock, which moving the phone's date back and forth cannot replay
+## (scripts/day_guard.gd). Tests can set it with --day=.
 func _today() -> String:
-	return day_override if day_override != "" else MissionsScript.today()
+	if day_override != "":
+		return day_override
+	if net_time != null and net_time.pending and day_guard.day != "":
+		return day_guard.day
+	return day_guard.update_now(_net_wall())
+
+
+func _net_wall() -> float:
+	if net_time == null:
+		return -1.0
+	return net_time.now_estimate(DayGuardScript.system_boot_s(), Time.get_ticks_msec() / 1000.0)
+
+
+## Starts the internet time check at launch (not in tests, demos or a headless run)
+func _start_net_time() -> void:
+	if demo or autoplay or day_override != "" or "--no-net-time" in OS.get_cmdline_user_args() \
+			or DisplayServer.get_name() == "headless":
+		return
+	net_time = NetTimeScript.new()
+	add_child(net_time)
+	# The answer (or no answer) decides the day: refresh what waited for it
+	net_time.done.connect(func(_ok: bool) -> void:
+		_refresh_missions_day()
+		if screen == "menu":
+			_maybe_auto_open_missions())
+	net_time.check()
+
+
+## Seconds until the next daily reset (phone clock), for the countdown labels
+func _seconds_to_next_day() -> float:
+	if day_override != "":
+		var t := Time.get_time_dict_from_system()
+		return 86400.0 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	day_guard.update_now()
+	return day_guard.seconds_to_next_day_now()
 
 
 ## What the missions may ask for: owned throwables and maps, mechanics the player has done once
@@ -3088,6 +3809,8 @@ func _maybe_screen_hint(which: String) -> void:
 	_save()
 	var hint := _label(50, GOLD)
 	hint.text = String(SCREEN_HINTS[which])
+	hint.set("english", hint.text)
+	hint.set("slack", 1.3)
 	hint.anchor_left = head.anchor_left
 	hint.anchor_right = head.anchor_right
 	hint.anchor_top = head.anchor_top
@@ -3141,18 +3864,18 @@ func _try_swap_mission(i: int, button: Control) -> void:
 		return
 	var price: int = missions.swap_price()
 	if gold < price:
-		_play("click", 0.7, -4.0)
+		_play("error", 1.0, -4.0)
 		missions_root.shake(button)
 		return
 	if not missions.swap(i, _mission_ctx()):
-		_play("click", 0.7, -4.0)
+		_play("error", 1.0, -4.0)
 		missions_root.shake(button)
 		return
 	gold -= price
 	shown_gold = gold
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	_save()
-	_play("click", 1.3, -3.0)
+	_play("swap", 1.0, -3.0)
 	missions_root.refresh()
 	missions_root.pop(i)
 
@@ -3172,10 +3895,10 @@ func _mission_tick() -> void:
 			get_tree().create_timer(0.7).timeout.connect(func() -> void:
 				if state == State.FLYING:
 					_event("GOAL!", GOLD, PRIO_BEST)
-					_play("perfect", 2.0, -4.0))
+					_play("mission", 1.0, -5.0))
 		else:
 			_event("GOAL!", GOLD, PRIO_BEST)
-			_play("perfect", 2.0, -4.0)
+			_play("mission", 1.0, -5.0)
 
 
 ## The game over line of the missions: ONE line saying how many finished in this run ("GOAL",
@@ -3187,7 +3910,7 @@ func _mission_lines(lines: Array) -> Array:
 			goal_n += 1
 	if goal_n == 0:
 		return []
-	return [{"label": "GOAL" + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
+	return [{"label": Loc.t("GOAL") + ("  x%d" % goal_n if goal_n > 1 else ""), "count": 0, "gold": 0, "no_gold": true}]
 
 
 ## COLLECT on a finished mission (i >= 0), the all-3 bonus (i = -1) or the DIAMOND mission (i = -2,
@@ -3200,9 +3923,10 @@ func _collect_mission(i: int, button: Control) -> void:
 		if dn2 <= 0:
 			return
 		dia.add(dn2)
+		Analytics.log_event("mission_collect", {"kind": "diamond"})
 		_fly_diamonds(dn2, button.get_global_rect().get_center())
 		_save()
-		_play("perfect", 1.5, -4.0)
+		_play("mission", 1.0, -4.0)
 		missions_root.refresh()
 		_refresh_menu_marks()
 		return
@@ -3217,15 +3941,16 @@ func _collect_mission(i: int, button: Control) -> void:
 	if g <= 0:
 		return
 	gold += g
+	Analytics.log_event("mission_collect", {"kind": "daily"})
 	# Every 5th rank also brings diamonds
 	var dn := Diamonds.for_rank(rank_up)
 	if dn > 0:
 		dia.add(dn)
 		_fly_diamonds(dn, button.get_global_rect().get_center())
 	_save()
-	_play("perfect", 1.5, -4.0)
+	_play("level_up" if rank_up > 0 else "mission", 1.0, -4.0)
 	_fly_coins(g, 0.5, button.get_global_rect().get_center())
-	get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+	get_tree().create_timer(0.35).timeout.connect(_gold_arrives)
 	missions_root.refresh()
 	_refresh_menu_marks()
 
@@ -3244,12 +3969,18 @@ func _collect_album_tier(map_id: String, tier: String, button: Control) -> void:
 		dia.add(dn)
 		_fly_diamonds(dn, at)
 	_save()
-	_play("perfect", 1.5, -4.0)
+	_play("mission", 1.0, -4.0)
 	if g > 0:
 		_fly_coins(g, 0.5, at)
-		get_tree().create_timer(0.35).timeout.connect(func() -> void: _count_gold(0.6))
+		get_tree().create_timer(0.35).timeout.connect(_gold_arrives)
 	album_root.refill_keep_scroll()
 	_refresh_menu_marks()
+
+
+## Collected coins reach the counter: a clink, and the number counts up
+func _gold_arrives() -> void:
+	_play("gold", 1.0, -8.0)
+	_count_gold(0.6)
 
 
 func _open_album() -> void:
@@ -3292,7 +4023,7 @@ func _album_new_word(o: Node2D) -> void:
 	tw.tween_property(l, "position:y", l.position.y - 40, 0.45)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.45)
 	tw.tween_callback(l.queue_free)
-	_play("perfect", 1.6, -8.0)
+	_play("new_card", 1.0, -8.0)
 
 
 ## UNLOCK button: the word, a coin and the price. Returns [button, price label].
@@ -3307,6 +4038,9 @@ func _buy_button() -> Array:
 	b.add_child(row)
 	var word := _label(62, Color.WHITE)
 	word.text = "UNLOCK"
+	# A longer word may use most of the button's side margins, not all of them
+	word.set("english", "UNLOCK")
+	word.set("slack", 1.35)
 	row.add_child(word)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(10, 0)
@@ -3330,7 +4064,7 @@ func _buy_button() -> Array:
 ## Shows a buy button as ready (enough gold) or faded (not yet), like the throwable one.
 ## With diamonds = true the price is in diamonds (diamond icon, the diamond count decides).
 func _style_buy(b: Control, price_label: Label, price: int, diamonds := false) -> void:
-	price_label.text = str(price)
+	price_label.text = Num.fmt(price)
 	if b.has_meta("gem"):
 		(b.get_meta("coin") as Control).visible = not diamonds
 		(b.get_meta("gem") as Control).visible = diamonds
@@ -3503,14 +4237,9 @@ func _bar_piece(id: String, w: float) -> NinePatchRect:
 	return n
 
 
-## 12345 -> "12,345"
+## 12345 -> "12,345" (scripts/num.gd)
 func _thousands(n: int) -> String:
-	var s := str(absi(n))
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return ("-" if n < 0 else "") + s + out
+	return Num.fmt(n)
 
 
 ## Fills a card's picture from the map's background layers, laid out as in the game (art/backgrounds/
@@ -3611,7 +4340,7 @@ func _refresh_maps() -> void:
 			fill.visible = frac > 0.0
 			# The bar art is shown at half size: its width is set in art pixels (round ends need 52)
 			fill.size.x = 2.0 * maxf(52.0, MAP_STAR_BAR.x * frac)
-			(card.get_meta("bar_count") as Label).text = "%s / %s" % [_thousands(done), _thousands(goal)]
+			(card.get_meta("bar_count") as Label).text = Loc.ltr("%s / %s" % [Num.fmt(done), Num.fmt(goal)])
 		# Without the level line the name sits in the middle of the space under the picture
 		(card.get_meta("name") as Label).position.y = 785.0 if own else 830.0
 	var own_here := is_map_owned(theme_cfg)
@@ -3633,6 +4362,36 @@ func _refresh_maps() -> void:
 			map_lock_tween.tween_property(lock, "rotation", r, 0.07)
 
 
+## The most WORLDS takes from a tall phone's spare height: under the title, card growth (in px of
+## card height, the card scales by it), between card and dots, between dots and the button
+const MAPS_GAPS := [80.0, 120.0, 40.0, 70.0]
+## How much bigger the cards are drawn on this phone (1 on 16:9)
+var maps_card_k := 1.0
+
+
+## WORLDS in the room under the counters (fit_box): on tall phones the card grows a little and the
+## gaps open, the rest centres the screen, so no empty band is left under UNLOCK / PLAY
+func _fit_maps() -> void:
+	var got := fit_box(maps_box, 60.0, 1530.0, MAPS_GAPS)
+	var g0: float = got[0]
+	maps_card_k = 1.0 + float(got[1]) / MAP_CARD_H
+	var grow: float = MAP_CARD_H * (maps_card_k - 1.0)
+	# The strip scales round its centre: move it so its top stays g0 under the title
+	maps_strip.offset_top = 210.0 + g0 + grow / 2.0
+	maps_strip.offset_bottom = maps_strip.offset_top + MAP_CARD_H
+	maps_strip.scale = Vector2.ONE * maps_card_k
+	for b in [map_prev, map_next]:
+		(b as Control).offset_top = 600.0 + g0 + grow / 2.0
+		(b as Control).offset_bottom = 710.0 + g0 + grow / 2.0
+	var dy_dots := g0 + grow + float(got[2])
+	map_dots[0].get_parent().offset_top = 1235.0 + dy_dots
+	map_dots[0].get_parent().offset_bottom = 1275.0 + dy_dots
+	var dy_btn := dy_dots + float(got[3])
+	for b in [map_play, map_buy]:
+		(b as Control).offset_top = 1320.0 + dy_btn
+		(b as Control).offset_bottom = 1530.0 + dy_btn
+
+
 ## Opens the map cards on the current map, or already moving one card to the side (menu arrows).
 func _open_maps(step: int) -> void:
 	map_drag = 0.0
@@ -3640,8 +4399,8 @@ func _open_maps(step: int) -> void:
 	map_touch_down = false
 	map_scroll = float(theme_index)
 	_refresh_maps()
+	_fit_maps()
 	_show_screen("maps")
-	fit_under_counters(maps_box, 60.0, 1530.0)
 	_layout_maps()
 	if step != 0:
 		_map_go(theme_index + step)
@@ -3756,7 +4515,7 @@ func _try_buy_map() -> void:
 	var price := int(theme_cfg["price"])
 	if gold < price:
 		_press(map_buy)
-		_play("click")
+		_play("error", 1.0, -4.0)
 		topup_root.open(price - gold, _try_buy_map)
 		return
 	_press(map_buy)
@@ -3765,11 +4524,11 @@ func _try_buy_map() -> void:
 		map_lock_tween = null
 	gold -= price
 	owned_maps[String(theme_cfg["id"])] = true
+	Analytics.log_event("unlock", {"kind": "map", "item": String(theme_cfg["id"]), "currency": "gold"})
 	map_selected = theme_index
 	_save()
 	_count_gold(0.5)
-	_play("perfect", 1.2)
-	_play("perfect", 0.9, -6.0)
+	_play("purchase", 1.0, -3.0)
 	Input.vibrate_handheld(80)
 	var card := map_cards[theme_index]
 	var pic: Control = card.get_meta("pic")
@@ -3839,19 +4598,33 @@ func _build_howto() -> void:
 		"PERFECTs build COMBO and FLY.\nFour misses in a row and it sinks!",
 	]
 	var y := 130.0
+	var lines: Array = []
 	for st in steps:
 		var l := _label(44, TEXT_PANEL, false)
 		l.text = String(st)
+		# A translation may take a third line (the box has room for it) rather than get small;
+		# fuller lines than the English keep clear of the rim
+		l.set("max_lines", 3)
+		l.set("pad_x", 30.0)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_anchor(l, Vector4(0, 0, 1, 0), Vector4(70, y, -70, y + 170))
 		panel.add_child(l)
+		lines.append(l)
 		y += 190.0
+	# The three lines read as one text: one size for all
+	for l in lines:
+		l.set("peers", lines)
 	howto_root.visible = false
 
 
 func _show_screen(which: String) -> void:
 	var was := screen
 	screen = which
+	if which != was:
+		if which in WINDOW_SCREENS:
+			_play("open", 1.0, -6.0)
+		elif which == "menu" and was in WINDOW_SCREENS:
+			_play("close", 1.0, -6.0)
 	if which == "play":
 		login_snoozed = false
 	if (was == "play") != (which == "play") or (was == "maps") != (which == "maps"):
@@ -3866,7 +4639,7 @@ func _show_screen(which: String) -> void:
 	hint_root.visible = which == "play"
 	gold_root.visible = which == "menu" or which == "maps" or which == "missions" or which == "album" or which == "shop"
 	# On WORLDS, missions and the album the coin row comes down with the back button (the menu keeps its spot)
-	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" or which == "shop" else 0.0)
+	var gold_y := 56.0 + (top_pad() if which == "maps" or which == "missions" or which == "album" or which == "shop" else top_inset())
 	if which == "menu":
 		gold_y = menu_top_y()
 	gold_root.offset_top = gold_y
@@ -3897,8 +4670,8 @@ func _show_screen(which: String) -> void:
 		btn_play.scale = Vector2(0.6, 0.6)
 		tw.parallel().tween_property(btn_play, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	elif which == "maps":
-		maps_strip.scale = Vector2(0.85, 0.85)
-		tw.parallel().tween_property(maps_strip, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		maps_strip.scale = Vector2.ONE * 0.85 * maps_card_k
+		tw.parallel().tween_property(maps_strip, "scale", Vector2.ONE * maps_card_k, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	elif which == "title":
 		logo.scale = Vector2(0.3, 0.3)
 		tw.parallel().tween_property(logo, "scale", Vector2.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
@@ -4000,7 +4773,7 @@ func _refresh_ghost() -> void:
 
 
 func _refresh_menu_best() -> void:
-	menu_best.text = "BEST  %d" % best_score if best_score > 0 else "NO RECORD YET"
+	menu_best.text = Loc.f("BEST  {n}", {"n": Num.fmt(best_score)}) if best_score > 0 else "NO RECORD YET"
 
 
 ## Shows the card and the big button for the throwable on the card: owned = PLAY, else UNLOCK and
@@ -4038,23 +4811,25 @@ func _try_buy() -> void:
 		# Diamond-only throwable: never bought with gold; too few diamonds opens the SHOP
 		_press(btn_buy)
 		if not dia.spend(int(thr["dia"])):
-			_play("click")
+			_play("error", 1.0, -4.0)
 			_open_shop()
 			return
 		_count_dia()
 	elif gold < price:
 		# Not enough gold: offer to cover what is missing with diamonds
 		_press(btn_buy)
-		_play("click")
+		_play("error", 1.0, -4.0)
 		topup_root.open(price - gold, _try_buy, stone_card)
 		return
 	else:
 		_press(btn_buy)
 		gold -= price
 	owned[String(thr["id"])] = true
+	Analytics.log_event("unlock", {"kind": "stone", "item": String(thr["id"]),
+		"currency": "diamond" if thr.has("dia") else "gold"})
 	_save()
 	_count_gold(0.5)
-	_play("perfect", 1.2)
+	_play("purchase", 1.0, -3.0)
 	_play_thr("perfect", 1.0, -3.0)
 	Input.vibrate_handheld(60)
 	# The padlock pops off and the throwable gives a little bounce
@@ -4089,8 +4864,8 @@ func _count_gold(duration: float) -> void:
 	gold_tween = create_tween()
 	gold_tween.tween_method(func(v: float) -> void:
 		shown_gold = v
-		gold_label.text = str(int(round(v))), shown_gold, float(gold), duration)
-	gold_tween.tween_callback(func() -> void: gold_label.text = str(gold))
+		gold_label.text = Num.fmt(int(round(v))), shown_gold, float(gold), duration)
+	gold_tween.tween_callback(func() -> void: gold_label.text = Num.fmt(gold))
 
 
 ## A small notification mark on a menu button's top right corner: a red dot with a white number,
@@ -4173,13 +4948,13 @@ func _refresh_menu_marks() -> void:
 func _fit_label(l: Label, w: float, base: int) -> void:
 	var font := l.get_theme_font("font")
 	var fs := base
-	while fs > 30 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+	while fs > 30 and font.get_string_size(Loc.t(l.text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
 		fs -= 2
 	l.add_theme_font_size_override("font_size", fs)
 
 
 func _refresh_theme_text() -> void:
-	theme_caption.text = "WORLD %d / %d" % [theme_index + 1, Themes.all().size()]
+	theme_caption.text = Loc.f("WORLD {n} / {all}", {"n": theme_index + 1, "all": Themes.all().size()})
 	theme_label.text = String(theme_cfg["name"])
 	_fit_label(theme_label, 600.0, 56)
 
@@ -4214,7 +4989,7 @@ func _prefetch_neighbors() -> void:
 
 func _load_save() -> void:
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) == OK:
+	if SafeSave.read(SAVE_PATH, cf) == OK:
 		# record/score is the overall best (the highest over all maps). Much older saves kept one
 		# record per theme: take the highest.
 		best_skips = _save_best(cf, "best")
@@ -4267,23 +5042,27 @@ func _load_save() -> void:
 		gold += TestGrant.GOLD
 		cf.set_value("progress", "test_grant", TestGrant.ID)
 		cf.set_value("gold", "coins", gold)
-		cf.save(SAVE_PATH)
+		SafeSave.write(SAVE_PATH, cf)
 	# A run cut off in the background (app closed or killed): pay its gold once, then drop it
 	if cf.has_section("run_bank"):
 		_pay_run_bank(cf)
 		cf.set_value("gold", "coins", gold)
-		cf.save(SAVE_PATH)
+		SafeSave.write(SAVE_PATH, cf)
 	shown_gold = gold
 	album.rng.randomize()
 	album.load_from(cf)
 	progress.load_from(cf)
 	missions.load_from(cf)
+	day_guard.load_from(cf)
 	dia.load_from(cf)
 	shop.load_from(cf)
+	ad_rules.load_from(cf)
 	rate.load_from(cf)
+	reminders.load_from(cf)
 	# Diamonds to start with (players from before diamonds get them once too)
 	if not (demo or autoplay):
 		dia.ensure_start()
+		ad_rules.ensure_first_day(_today())
 	shown_dia = dia.count
 	latency.load_from(cf)
 	if adaptive == null:
@@ -4341,7 +5120,7 @@ func _save() -> void:
 	if save_disabled:
 		return
 	var cf := ConfigFile.new()
-	cf.load(SAVE_PATH)
+	SafeSave.read(SAVE_PATH, cf)
 	for section in ["best", "combo", "score"]:
 		if cf.has_section(section):
 			cf.erase_section(section)
@@ -4376,13 +5155,16 @@ func _save() -> void:
 		album.save_to(cf)
 		progress.save_to(cf)
 		missions.save_to(cf)
+		day_guard.save_to(cf)
 		dia.save_to(cf)
+		reminders.save_to(cf)
 		shop.save_to(cf)
+		ad_rules.save_to(cf)
 		rate.save_to(cf)
 	latency.save_to(cf)
 	if cf.has_section("run_bank"):
 		cf.erase_section("run_bank")
-	cf.save(SAVE_PATH)
+	SafeSave.write(SAVE_PATH, cf)
 
 
 # ================================================================= input
@@ -4436,6 +5218,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif screen == "maps":
 				# Map cards take their taps on release, so a swipe never presses a button
 				pass
+			elif screen == "menu" and licenses_root.visible:
+				if _hit(licenses_close, pos) or not _hit(licenses_panel, pos):
+					_open_licenses(false)
+			elif screen == "menu" and lang_root.visible:
+				# Rows take their own taps (on release); here only the X and outside the window
+				if _hit(lang_close, pos) or not _hit(lang_panel, pos):
+					_open_lang(false)
 			elif screen == "menu" and settings_root.visible:
 				if _hit(btn_music, pos):
 					_press(btn_music)
@@ -4443,6 +5232,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _hit(btn_sound, pos):
 					_toggle_audio("sound")
 					_press(btn_sound)
+				elif _hit(btn_notify, pos):
+					_press(btn_notify)
+					_toggle_reminders()
 				elif _hit(btn_help, pos):
 					_press(btn_help)
 					settings_root.visible = false
@@ -4451,6 +5243,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					_press(btn_rate)
 					settings_root.visible = false
 					rate_root.open()
+				elif _hit(btn_privacy, pos):
+					_press(btn_privacy)
+					OS.shell_open(PRIVACY_URL)
+				elif btn_ad_choices.visible and _hit(btn_ad_choices, pos):
+					_press(btn_ad_choices)
+					Ads.show_privacy_options(func() -> void: _layout_settings_row())
+				elif _hit(btn_licenses, pos):
+					_open_licenses(true)
+				elif _hit(btn_lang, pos):
+					_press(btn_lang)
+					_open_lang(true)
 				elif _hit(settings_close, pos) or not _hit(settings_panel, pos):
 					_open_settings(false)
 			elif screen == "menu":
@@ -4502,12 +5305,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			if cont_active:
 				if _hit(cont_dia_btn, pos) and dia.can_spend(Diamonds.REVIVE_COST):
 					_continue_with("dia")
-				elif _hit(cont_ad_btn, pos):
+				elif cont_ad_btn.visible and _hit(cont_ad_btn, pos) and Ads.rewarded_ready("revive"):
 					_continue_with("ad")
-				elif _hit(cont_close, pos) and _now() >= cont_close_at:
+				elif _now() >= cont_close_at and not _hit(cont_dia_btn, pos) and not (cont_ad_btn.visible and _hit(cont_ad_btn, pos)):
+					# The X, or a tap anywhere outside the two choices: straight to game over
 					_skip_continue()
 		State.RESULT:
-			if _now() < result_ready_at:
+			if ad_busy or _now() < result_ready_at:
 				return
 			# Still counting: any tap (buttons included) just shows everything at once
 			if not result_settled:
@@ -4524,32 +5328,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			# buttons close it: a tap on empty space does nothing
 			if _result_waiting() and not (on_home or on_retry):
 				return
-			if on_home or not btn_retry.visible:
-				if adaptive_on:
-					adaptive.on_quit()
-				_go_home()
-			else:
-				if adaptive_on:
-					adaptive.on_retry(Time.get_unix_time_from_system())
+			if not (on_home or not btn_retry.visible):
 				_press(btn_retry)
-				_reset()
+			_leave_result(on_home or not btn_retry.visible)
 
 
 func _notification(what: int) -> void:
 	match what:
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			app_focused = true
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			app_focused = false
 			# Home button, app switcher, a call...: a run in progress waits on the pause screen
 			_pause_if_running()
 			if what == NOTIFICATION_APPLICATION_PAUSED:
+				# Reminders save the whole game, which drops run_bank: bank after them
+				_plan_reminders()
 				_bank_run_gold()
 		NOTIFICATION_APPLICATION_RESUMED:
+			app_focused = true
 			# Back in the same process: the run goes on and pays at its game over as usual
 			_clear_run_bank()
+			if net_time != null:
+				net_time.check_if_old()
+			Ads.on_resume()
+			Store.on_resume()
+			_reminders_opened()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_plan_reminders()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_on_back()
 	# Quitting: let the profile go so nothing leaks at exit
 	if what == NOTIFICATION_PREDELETE:
 		adaptive = null
+		# The store's static callbacks point at this node: drop them before it goes
+		Store.detach()
+		Notify.detach()
 		Art.prefetch([], "world")
 		Art.prefetch([], "album")
 
@@ -4688,11 +5502,17 @@ func _on_back() -> void:
 			if cont_active and _now() >= cont_close_at:
 				_skip_continue()
 		State.RESULT:
-			if result_settled:
-				_go_home()
+			if result_settled and not (ad_busy or x2_busy):
+				_leave_result(true)
 		State.READY:
 			if howto_root.visible:
 				howto_root.visible = false
+				return
+			if licenses_root.visible:
+				_open_licenses(false)
+				return
+			if lang_root.visible:
+				_open_lang(false)
 				return
 			if settings_root.visible:
 				settings_root.visible = false
@@ -4705,6 +5525,7 @@ func _on_back() -> void:
 				return
 			match screen:
 				"menu", "title":
+					_plan_reminders()
 					get_tree().quit()
 				"maps":
 					_close_maps()
@@ -4746,6 +5567,9 @@ func _countdown(done: Callable, from := 3) -> void:
 	countdown_node = l
 	var tw := create_tween()
 	tw.set_ignore_time_scale(true)
+	# Stepped by hand in _process with a capped frame time: a long frame (the game coming back
+	# from an ad or the background) can never swallow the numbers
+	tw.pause()
 	countdown_tween = tw
 	for i in range(from, 0, -1):
 		tw.tween_callback(func() -> void:
@@ -4785,19 +5609,19 @@ func _bank_run_gold() -> void:
 		return
 	var earned := Gold.total(Gold.breakdown({"score": score, "new_best": false}))
 	var cf := ConfigFile.new()
-	cf.load(SAVE_PATH)
+	SafeSave.read(SAVE_PATH, cf)
 	cf.set_value("run_bank", "gold", earned)
-	cf.save(SAVE_PATH)
+	SafeSave.write(SAVE_PATH, cf)
 
 
 func _clear_run_bank() -> void:
 	if save_disabled:
 		return
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) != OK or not cf.has_section("run_bank"):
+	if SafeSave.read(SAVE_PATH, cf) != OK or not cf.has_section("run_bank"):
 		return
 	cf.erase_section("run_bank")
-	cf.save(SAVE_PATH)
+	SafeSave.write(SAVE_PATH, cf)
 
 
 ## Fresh start: a run cut off in the background pays the gold it had earned
@@ -4873,6 +5697,8 @@ func _throw() -> void:
 		missions.start_run(String(theme_cfg["id"]), String(thr["id"]))
 	else:
 		missions.run_map = ""
+	if not (demo or autoplay):
+		Analytics.log_event("run_start", {"map": String(theme_cfg["id"]), "stone": String(thr["id"])})
 	stone.idle = false
 	stone.water_tint = theme_cfg["foam"]
 	stone.water_color = theme_cfg["liquid"]
@@ -4885,9 +5711,16 @@ func _throw() -> void:
 	Input.vibrate_handheld(15)
 
 
+## Arc height share (0..1) at hop progress u, peaking at u = peak (0.5 = the usual parabola)
+static func arc_shape(u: float, peak: float) -> float:
+	var p := clampf(peak, 0.2, 0.8)
+	var d := (u - p) / (p if u < p else 1.0 - p)
+	return maxf(0.0, 1.0 - d * d)
+
+
 func _hop_pos(u: float) -> Vector2:
 	var x := lerpf(hop_from.x, hop_to_x, u)
-	var y := lerpf(hop_from.y, WATER_Y, u) - 4.0 * hop_height * u * (1.0 - u)
+	var y := lerpf(hop_from.y, WATER_Y, u) - hop_height * arc_shape(u, float(mix.get("arc_peak", 0.5)))
 	return Vector2(x, y)
 
 
@@ -5244,7 +6077,9 @@ func _skip(grade: Grade, leftover: float) -> void:
 	if rhythm_break != 0 and is_instance_valid(break_obstacle):
 		var arc := maxf(0.5, float(feel["arc"]))
 		if rhythm_break > 0:
-			hop_height = maxf(hop_height, (break_obstacle.clear_height() + LONG_CLEAR) / arc)
+			# (the obstacle stands mid-hop: an arc that peaks earlier is a little lower there)
+			var mid := arc_shape(0.5, float(mix.get("arc_peak", 0.5)))
+			hop_height = maxf(hop_height, (break_obstacle.clear_height() + LONG_CLEAR) / arc / mid)
 		else:
 			hop_height = minf(hop_height, (break_obstacle.gap_height() - QUICK_CLEAR) / arc)
 	cur_event = ""
@@ -5311,7 +6146,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		if launch:
 			_start_flight(gained)
 			return
-		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, "+%d" % gained, MULT_COLORS[mult - 1])
+		_grade("NICE LANDING!" if landed_flight else "PERFECT!", GOLD, Num.plus(gained), MULT_COLORS[mult - 1])
 		if clutch:
 			_event("SAVED!", SAVED_COLOR, PRIO_CLUTCH)
 			_start_slowmo(0.5, 0.4)
@@ -5334,7 +6169,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 		_play_thr("skip", fx_rng.randf_range(0.95, 1.03))
 		music.on_slip()
 		Input.vibrate_handheld(18)
-		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, "+%d" % gained, Color.WHITE)
+		_grade("EARLY" if tap_early else "LATE", EARLY_COLOR if tap_early else LATE_COLOR, Num.plus(gained), Color.WHITE)
 		# Drag: a short hitch, the stone dips and the water grabs it
 		_start_slowmo(0.22 + 0.08 * near_streak, 0.55)
 		stone.rotation = 0.35
@@ -5369,7 +6204,7 @@ func _skip(grade: Grade, leftover: float) -> void:
 	# The run passes the map's level for the first time: one free word, like PERFECT (once per run)
 	var new_level: int = progress.on_skips(skips)
 	if new_level > 0:
-		_event("LEVEL %d!" % new_level, GOLD, PRIO_BEST)
+		_event(Loc.f("LEVEL {n}!", {"n": new_level}), GOLD, PRIO_BEST)
 		_play("perfect", 1.8, -4.0)
 	_mission_tick()
 
@@ -5461,7 +6296,7 @@ func _rhythm_events(launch: bool, perfect: bool) -> float:
 			rush_clears += 1
 			if String(mix["gold"]) == "rush":
 				map_gold_count += 1
-			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, "+%d" % bonus)
+			_event("RUSH CLEAR!", SAVED_COLOR, PRIO_CLUTCH, Num.plus(bonus))
 			_sparkles(Vector2(stone.position.x, WATER_Y))
 			_play("perfect", 1.3, -3.0)
 			_hide_rush_tag()
@@ -5707,7 +6542,7 @@ func _start_flight(gained: int) -> void:
 	stone.on_liftoff()
 	trail.width = 26.0
 	# One number for the whole takeoff: this skip's points plus the flight bonus to come
-	_grade("LIFTOFF!", ENERGY_COLOR, "+%d" % (gained + fly_bonus_left), GOLD, 100)
+	_grade("LIFTOFF!", ENERGY_COLOR, Num.plus(gained + fly_bonus_left), GOLD, 100)
 	_pop(mult_badge, 1.5)
 	_burst(ENERGY_COLOR)
 	_start_slowmo(0.8, 0.3)
@@ -5860,7 +6695,7 @@ func _update_sink(delta: float) -> void:
 	# The stone draws its own way of going under (tilt, fade, floating...): see stone.gd
 	if trail.get_point_count() > 0:
 		trail.remove_point(0)
-	if cont_active:
+	if cont_active or revive_ad_busy:
 		return
 	sink_timer -= delta
 	if sink_timer <= 0.0:
@@ -5883,6 +6718,8 @@ func _process(delta: float) -> void:
 				(t as Control).scale = Vector2.ONE * (1.0 + 0.03 * sin(ui_time * 4.0))
 	if cont_active and not paused:
 		_update_continue(real_dt)
+	if countdown_tween and countdown_tween.is_valid():
+		countdown_tween.custom_step(minf(real_dt, COUNT_MAX_DT))
 	if paused:
 		return
 	music.set_heavy(state == State.FLYING and near_streak >= 2)
@@ -6075,7 +6912,7 @@ func _update_hud(real_dt: float) -> void:
 	shown_score = lerpf(shown_score, float(score), minf(1.0, 14.0 * real_dt))
 	if absf(shown_score - score) < 0.5:
 		shown_score = score
-	score_label.text = str(int(round(shown_score)))
+	score_label.text = Num.fmt(int(round(shown_score)))
 	var in_run := state != State.READY
 	best_label.visible = score_label.visible and best_score > 0
 	var to_go := best_score - score
@@ -6084,15 +6921,15 @@ func _update_hud(real_dt: float) -> void:
 		best_label.add_theme_color_override("font_color", GOLD)
 	elif in_run and to_go < maxi(10, best_score / 4):
 		# Close to the record: show what is left instead
-		best_label.text = "%d TO GO" % (to_go + 1)
+		best_label.text = Loc.f("{n} TO GO", {"n": Num.fmt(to_go + 1)})
 		best_label.add_theme_color_override("font_color", MINT)
 	else:
-		best_label.text = "BEST %d" % best_score
+		best_label.text = Loc.f("BEST {n}", {"n": Num.fmt(best_score)})
 		best_label.add_theme_color_override("font_color", GOLD)
 	_place_cues()
 	mult_badge.visible = in_run and state != State.RESULT
 	mult_bar.visible = mult_badge.visible
-	mult_label.text = "COMBO x%d" % mult
+	mult_label.text = Loc.f("COMBO x{n}", {"n": mult})
 	mult_style.bg_color = MULT_COLORS[mult - 1]
 	if mult_badge_img:
 		var bt := Art.tex("ui_badge_x%d" % mult)
@@ -6566,6 +7403,24 @@ func _fly_flush() -> void:
 	fly_ticks_left = 0
 
 
+## A game over line's words in the player's language. The lines keep English labels (code compares
+## them); the numbers inside "LEVEL 3 > 5", "MASTERY 2" and "WIND 120 m" stay as they are.
+func result_line_text(label: String) -> String:
+	var re := RegEx.create_from_string("^LEVEL (\\d+) > (\\d+)$")
+	var m := re.search(label)
+	if m:
+		return Loc.f("LEVEL {a} > {b}", {"a": m.get_string(1), "b": m.get_string(2)})
+	re = RegEx.create_from_string("^(LEVEL|MASTERY) (\\d+)$")
+	m = re.search(label)
+	if m:
+		return Loc.f(m.get_string(1) + " {n}", {"n": m.get_string(2)})
+	re = RegEx.create_from_string("^([A-Z ]+) (\\d+) m$")
+	m = re.search(label)
+	if m:
+		return Loc.f("{what} {n} m", {"what": Loc.t(m.get_string(1)), "n": m.get_string(2)})
+	return Loc.t(label)
+
+
 ## A rounded colored chip with dark text and a dark rim (same look as the multiplier badge)
 func _chip(text: String, color: Color, font_size: int) -> PanelContainer:
 	var pc := PanelContainer.new()
@@ -6605,9 +7460,14 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 		grade_node.queue_free()
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", -14)
+	# English words sit on the baseline: a word that reaches lower (Ç, ¡, Й, 完) gets that much more
+	# room above its points and goes up by as much, so the points stay where the English ones are
+	var gap := _word_gap(text, font_size) if points != "" else 0
+	box.add_theme_constant_override("separation", -14 + gap)
 	var l := _label(font_size, color, true, rim)
 	l.text = text
+	l.set_meta("lift", gap)
+	_keep_line_height(l, font_size)
 	box.add_child(l)
 	if points != "":
 		var pl := _label(48, points_color)
@@ -6618,7 +7478,7 @@ func _grade(text: String, color: Color, points := "", points_color := Color.WHIT
 	var screen := get_viewport().get_visible_rect().size
 	var sp := get_viewport().get_canvas_transform() * stone.position
 	box.size = Vector2(w, h)
-	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0))
+	box.position = Vector2(clampf(sp.x - w / 2.0, 20.0, screen.x - w - 20.0), clampf(sp.y - 330.0, 590.0, screen.y - 300.0) - gap)
 	# A QUICK creature still to be passed flies right through this band: lift the word above it so
 	# the creature (often a new album find) and its reaction stay visible
 	var ct := get_viewport().get_canvas_transform()
@@ -6660,10 +7520,14 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 		points = teach
 	var chip := VBoxContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_constant_override("separation", -12)
+	var gap := _word_gap(text, 60) if points != "" else 0
+	chip.set_meta("gap", gap)
+	chip.add_theme_constant_override("separation", -12 + gap)
 	if text != "":
 		var l := _label(60, color, true, rim)
 		l.text = text
+		l.set_meta("lift", gap)
+		_keep_line_height(l, 60)
 		chip.add_child(l)
 	if (teach != "" and points == teach) or text == "":
 		# A teaching line stays a little longer than a callout
@@ -6684,6 +7548,21 @@ func _event(text: String, color: Color, prio: int, points := "", rim := TEXT_DAR
 	tw.tween_interval(1.6 if chip.has_meta("teach") else 0.75)
 	tw.tween_property(chip, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(chip.queue_free)
+
+
+## A word over its points: when the word gets a little smaller to fit, its line keeps the height it
+## had, so the points stay where they are
+func _keep_line_height(l: Label, font_size: int) -> void:
+	if Loc.lang != "en":
+		l.custom_minimum_size.y = (load(Loc.GAME_FONT) as Font).get_height(font_size)
+
+
+## The extra room between an in-run word and its points outside English (see _grade): as much as
+## the word's ink reaches lower than English capitals do (Ç, ¡, Й, 完, Indic vowel signs)
+func _word_gap(text: String, font_size: int) -> int:
+	if Loc.lang == "en" or text == "":
+		return 0
+	return clampi(ceili(Loc.ink_below(tr(text), font_size) - 0.04 * font_size), 0, 32)
 
 
 func _clear_event() -> void:
@@ -6731,7 +7610,7 @@ func _place_cues() -> void:
 		var sz := event_chip.get_combined_minimum_size()
 		event_chip.size = sz
 		event_chip.pivot_offset = sz / 2.0
-		event_chip.position = Vector2(clampf(chip_pos.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), chip_pos.y)
+		event_chip.position = Vector2(clampf(chip_pos.x - sz.x / 2.0, 24.0, screen.x - sz.x - 24.0), chip_pos.y - int(event_chip.get_meta("gap", 0)))
 	for tag in [gust_root, rush_tag, fly_meter]:
 		if not tag.visible:
 			continue
@@ -6788,7 +7667,9 @@ func _show_result() -> void:
 	if first_run and not test_run:
 		missions.mark_auto_opened(_today())
 	first_run = false
+	result_new_best = new_best and score > 0
 	if not test_run:
+		ad_rules.note_game_over()
 		latency.end_run()
 		first_game_done = true
 		rate.note_run(_today())
@@ -6804,6 +7685,10 @@ func _show_result() -> void:
 	var mline := MapMix.gold_line(mix, mcount)
 	if not mline.is_empty():
 		lines.insert(1, mline)
+	if not test_run:
+		Analytics.log_event("run_end", {"map": mid, "stone": String(thr["id"]), "score": score,
+			"skips": skips, "score_band": Analytics.score_band(score), "new_best": new_best,
+			"revived": revived})
 	# Map stars reached this run (kept only by real runs)
 	lines.append_array(progress.end_run({"map": mid, "throwable": String(thr["id"]), "score": score, "skips": skips,
 		"perfects": perfects, "flights": flights, "rush_clears": rush_clears}, not test_run))
@@ -6817,14 +7702,14 @@ func _show_result() -> void:
 	var dn := 0
 	for l in lines:
 		if String(l["label"]) == Mastery.title(Mastery.MAX):
-			dwords.append("MASTER")
+			dwords.append(Loc.t("MASTER"))
 			dn += Diamonds.MASTER
 	var legend := 0
 	for id in album.run_found:
 		if String(AlbumScript.entry(id).get("tier", "")) == "legendary":
 			legend += 1
 	if legend > 0:
-		dwords.append("LEGENDARY" if legend == 1 else "LEGENDARY x%d" % legend)
+		dwords.append(Loc.t("LEGENDARY") if legend == 1 else Loc.f("LEGENDARY x{n}", {"n": legend}))
 		dn += Diamonds.LEGENDARY * legend
 	if dn > 0:
 		lines.append({"label": "  ".join(dwords), "count": 0, "gold": 0, "dia": dn})
@@ -6839,13 +7724,13 @@ func _show_result() -> void:
 	result_settled = false
 	result_coins_flown = false
 	shown_gold = gold
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	if not test_run:
 		gold += earned
 		_save()
 	_fill_result_lines(lines)
 	result_ribbon.visible = new_best and score > 0
-	result_score.text = str(score) if demo else "0"
+	result_score.text = Num.fmt(score) if demo else "0"
 	# The run's HUD hides behind the panel so the numbers show only once
 	score_label.visible = false
 	_clear_event()
@@ -6857,13 +7742,13 @@ func _show_result() -> void:
 	result_tween = count
 	count.tween_interval(0.2)
 	if not demo:
-		count.tween_method(func(v: float): result_score.text = str(int(round(v))), 0.0, float(score), clampf(0.25 + score * 0.002, 0.3, 0.8))
+		count.tween_method(func(v: float): result_score.text = Num.fmt(int(round(v))), 0.0, float(score), clampf(0.25 + score * 0.002, 0.3, 0.8))
 	# Make sure the final number always lands, even if a frame of the count is skipped
-	count.tween_callback(func(): result_score.text = str(score))
+	count.tween_callback(func(): result_score.text = Num.fmt(score))
 	if new_best and score > 0:
 		result_ribbon.scale = Vector2.ZERO
 		count.tween_callback(func():
-			_play("perfect", 1.1)
+			_play("record", 1.0, -3.0)
 			result_ribbon.scale = Vector2(1.4, 1.4))
 		count.tween_property(result_ribbon, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	# Then the gold lines pop in one by one, the total counts up and coins fly to the counter
@@ -6871,15 +7756,18 @@ func _show_result() -> void:
 		count.tween_callback(func() -> void:
 			l.modulate.a = 1.0
 			l.scale = Vector2(1.15, 1.15)
-			_play("click", 1.4, -6.0))
+			if l.get_meta("level_up", false):
+				_play("level_up", 1.0, -5.0)
+			else:
+				_play("click", 1.4, -6.0))
 		count.tween_property(l, "scale", Vector2.ONE, 0.09)
 	count.tween_callback(func() -> void:
 		result_total.modulate.a = 1.0
 		result_total.pivot_offset = result_total.size / 2.0
 		_pop(result_total, 1.25))
-	count.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), 0.0, float(earned), clampf(0.15 + earned * 0.002, 0.25, 0.5))
+	count.tween_method(func(v: float) -> void: result_total_label.text = Num.plus(int(round(v))), 0.0, float(earned), clampf(0.15 + earned * 0.002, 0.25, 0.5))
 	count.tween_callback(func() -> void:
-		result_total_label.text = "+%d" % earned
+		result_total_label.text = Num.plus(earned)
 		_result_coins(0.3, 0.4))
 	# The card counts as settled once the coins have reached the counter
 	count.tween_interval(0.75)
@@ -6905,14 +7793,14 @@ func _result_coins(delay: float, duration: float) -> void:
 		gold_tween.kill()
 	gold_tween = create_tween()
 	gold_tween.tween_interval(delay)
-	gold_tween.tween_method(func(v: float) -> void: gold_label.text = str(int(round(v))), from, to, duration)
+	gold_tween.tween_method(func(v: float) -> void: gold_label.text = Num.fmt(int(round(v))), from, to, duration)
 	gold_tween.tween_callback(func() -> void:
 		shown_gold = to
-		gold_label.text = str(int(round(to)))
+		gold_label.text = Num.fmt(int(round(to)))
 		_pop(gold_coin, 1.3)
 		if shown_dia != dia.count:
 			_count_dia()
-		_play("perfect", 1.5, -8.0))
+		_play("gold", 1.0, -8.0))
 
 
 ## Ends the game over count-up: every line, the score and the total land at once, the coins
@@ -6927,17 +7815,17 @@ func _finish_result() -> void:
 		result_tween = null
 	result_panel.scale = Vector2.ONE
 	result_root.modulate.a = 1.0
-	result_score.text = str(score)
+	result_score.text = Num.fmt(score)
 	if result_ribbon.visible and result_ribbon.scale != Vector2.ONE:
 		if result_ribbon.scale == Vector2.ZERO:
-			_play("perfect", 1.1)
+			_play("record", 1.0, -3.0)
 		result_ribbon.scale = Vector2.ONE
 	for l in result_lines.get_children():
 		(l as Control).modulate.a = 1.0
 		(l as Control).scale = Vector2.ONE
 	result_total.modulate.a = 1.0
 	result_total.scale = Vector2.ONE
-	result_total_label.text = "+%d" % result_earned
+	result_total_label.text = Num.plus(result_earned)
 	_result_coins(0.05, 0.2)
 	result_ready_at = _now() + RESULT_CLOSE_GUARD
 	_show_x2()
@@ -6951,7 +7839,8 @@ func _result_waiting() -> bool:
 
 
 func _show_x2() -> void:
-	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold)
+	# x2 needs an ad ready to show (offline or none loaded: the card is as without x2)
+	var ok := not (demo or autoplay) and dia.can_x2(_today(), result_score_gold) and Ads.rewarded_ready("double_gold")
 	_set_x2(ok)
 	if not ok:
 		return
@@ -6960,7 +7849,7 @@ func _show_x2() -> void:
 	tw.tween_property(x2_btn, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## x2 tapped: an ad (STUB, scripts/ads.gd), then the SCORE line doubles, the total counts up and
+## x2 tapped: a rewarded ad (scripts/ads.gd), then the SCORE line doubles, the total counts up and
 ## the extra coins fly to the counter. Once per card.
 func _use_x2() -> void:
 	if x2_busy or not x2_btn.visible:
@@ -6982,14 +7871,14 @@ func _use_x2() -> void:
 		if is_instance_valid(result_score_row):
 			var gl := result_score_row.get_child(result_score_row.get_child_count() - 1) as Label
 			if gl:
-				gl.text = "+%d" % (result_score_gold * 2)
+				gl.text = Num.plus(result_score_gold * 2)
 				_pop(result_score_row, 1.15)
 		var from_total := result_earned
 		result_earned += extra
 		var tw := create_tween()
-		tw.tween_method(func(v: float) -> void: result_total_label.text = "+%d" % int(round(v)), float(from_total), float(result_earned), 0.4)
+		tw.tween_method(func(v: float) -> void: result_total_label.text = Num.plus(int(round(v))), float(from_total), float(result_earned), 0.4)
 		tw.tween_callback(func() -> void:
-			result_total_label.text = "+%d" % result_earned
+			result_total_label.text = Num.plus(result_earned)
 			_pop(result_total, 1.2)
 			_fly_coins(extra, 0.4)
 			get_tree().create_timer(0.3).timeout.connect(func() -> void: _count_gold(0.5)))
@@ -7012,9 +7901,13 @@ func _fill_result_lines(lines: Array) -> void:
 		row.custom_minimum_size = Vector2(RESULT_LINES_W, line_h)
 		row.pivot_offset = Vector2(RESULT_LINES_W, line_h) / 2.0
 		var name_l := _label(font, TEXT_PANEL, false)
+		name_l.set("ink_room", line_h)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_l.text = String(l["label"]) + ("  x%d" % int(l["count"]) if int(l["count"]) > 0 else "")
+		# A line with pictures (NEW creatures) shows no count: the pictures are the count, and an
+		# "x2" there would read like the x2 button under it
+		var counted: bool = int(l["count"]) > 0 and not l.has("icons")
+		name_l.text = result_line_text(String(l["label"])) + ("  x%d" % int(l["count"]) if counted else "")
 		if l.has("icons"):
 			# NEW creatures: the word, then a few of their pictures in a row
 			name_l.size_flags_horizontal = Control.SIZE_FILL
@@ -7037,15 +7930,17 @@ func _fill_result_lines(lines: Array) -> void:
 			row.add_child(dic)
 			var dl := _label(font, DIA_TEXT, false)
 			dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			dl.text = "+%d" % int(l["dia"])
+			dl.text = Num.plus(int(l["dia"]))
 			row.add_child(dl)
 		else:
 			var gold_l := _label(font, GOLD_TEXT, false)
 			gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			gold_l.text = "" if l.get("no_gold", false) else "+%d" % int(l["gold"])
+			gold_l.text = "" if l.get("no_gold", false) else Num.plus(int(l["gold"]))
 			row.add_child(gold_l)
 		if result_lines.get_child_count() == 0:
 			result_score_row = row
+		# A mastery level reached has its own jingle when its line pops in
+		row.set_meta("level_up", String(l["label"]).begins_with("MASTER"))
 		row.modulate.a = 0.0
 		result_lines.add_child(row)
 	result_total_label.text = "+0"
@@ -7170,11 +8065,12 @@ func _reset() -> void:
 	if gold_tween:
 		gold_tween.kill()
 	shown_gold = gold
-	gold_label.text = str(gold)
+	gold_label.text = Num.fmt(gold)
 	gold_label.modulate = Color.WHITE
 	shown_dia = dia.count
-	dia_label.text = str(dia.count)
+	dia_label.text = Num.fmt(dia.count)
 	revived = false
+	revive_ad_busy = false
 	cont_active = false
 	cont_root.visible = false
 	_set_x2(false)

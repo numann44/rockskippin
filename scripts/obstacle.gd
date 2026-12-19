@@ -7,6 +7,9 @@ extends Node2D
 const Obstacles := preload("res://scripts/obstacles.gd")
 const Art := preload("res://scripts/art.gd")
 const Album := preload("res://scripts/album.gd")
+const ArtRects := preload("res://scripts/art_rects.gd")
+## Longest wait (s) for the pictures loading in the background before they are loaded on the spot
+const ART_WAIT := 0.25
 const OUTLINE := Color("#2b2235")
 ## Plain placeholder colors (until the pack 9 art arrives)
 const PH_FILL := Color("#b9b0c6")
@@ -24,6 +27,10 @@ var react_tex: Texture2D
 ## Optional second idle frame (art packs 15-22): idle A and B take turns (breathing, flapping, flicker)
 var idle2_tex: Texture2D
 var rope_tex: Texture2D
+## Picture ids (idle, react, idle2, rope; "" = none). The pictures load on a background thread when
+## the obstacle is made, one skip before it comes into view, so its first frame never waits for them
+var art_ids := ["", "", "", ""]
+var _art_loading := false
 ## Older obstacle art used for LONG until pack 9 arrives, with its alpha box
 var fb_tex: Texture2D
 var fb_box: Array = []
@@ -54,11 +61,15 @@ func setup(obstacle_id: String, phase: float) -> void:
 	kind = cfg["kind"]
 	hang = bool(cfg.get("hang", false))
 	qscale = Obstacles.QUICK_SCALE * float(cfg.get("scale", 1.0))
-	tex = Art.tex(id)
-	react_tex = Art.tex(id + "_react")
-	idle2_tex = Art.tex(id + "_idle2")
-	rope_tex = Art.tex(id + "_rope") if hang else null
-	if kind == "long" and tex == null:
+	var names := [id, id + "_react", id + "_idle2", id + "_rope" if hang else ""]
+	for i in names.size():
+		art_ids[i] = names[i] if names[i] != "" and Art.has(names[i]) else ""
+		if art_ids[i] != "":
+			Art.request(art_ids[i])
+			_art_loading = true
+	if _art_loading and not Art.threaded():
+		_take_art(true)
+	if kind == "long" and art_ids[0] == "":
 		var fb := String(cfg.get("fallback", ""))
 		fb_tex = Art.tex(fb) if fb != "" else null
 		fb_box = Obstacles.FALLBACK_BOX.get(fb, [])
@@ -70,11 +81,12 @@ func setup(obstacle_id: String, phase: float) -> void:
 func clear_height() -> float:
 	if kind != "long":
 		return 0.0
-	if tex:
+	if art_ids[0] != "":
 		# The art's real highest point (idle or reaction frame), never above the LONG_TOP limit
-		var top := minf(_art_top(tex), _art_top(react_tex) if react_tex else 9999.0)
-		if idle2_tex:
-			top = minf(top, _art_top(idle2_tex))
+		var top := 9999.0
+		for i in 3:
+			if art_ids[i] != "":
+				top = minf(top, _rect(art_ids[i]).position.y)
 		top = maxf(Obstacles.LONG_TOP, top)
 		return (Obstacles.LONG_WATERLINE - top) * Obstacles.LONG_SCALE
 	if fb_tex and fb_box.size() == 4:
@@ -98,42 +110,59 @@ func half_width() -> float:
 static var _rects := {}
 
 
-## Opaque area of a texture (pixels), measured once
-static func _used(t: Texture2D) -> Rect2:
-	var key := t.resource_path
-	if not _rects.has(key):
-		var img := t.get_image()
+## Drawn part of a picture (pixels): from the table made ahead (tools/gen_art_rects.gd); a picture
+## missing from it is read back once (slow on phones: regenerate the table when art changes)
+static func _rect(art_id: String) -> Rect2:
+	if ArtRects.RECT.has(art_id):
+		var r: Array = ArtRects.RECT[art_id]
+		return Rect2(r[0], r[1], r[2], r[3])
+	if not _rects.has(art_id):
+		var t := Art.tex(art_id)
+		var img := t.get_image() if t else null
 		if img == null:
-			_rects[key] = Rect2(0, Obstacles.LONG_TOP, 1, Obstacles.QUICK_BOTTOM - Obstacles.LONG_TOP)
+			_rects[art_id] = Rect2(0, Obstacles.LONG_TOP, 1, Obstacles.QUICK_BOTTOM - Obstacles.LONG_TOP)
 		else:
 			if img.is_compressed():
 				img.decompress()
-			_rects[key] = Rect2(img.get_used_rect())
-	return _rects[key]
+			_rects[art_id] = Rect2(img.get_used_rect())
+	return _rects[art_id]
 
 
-static func _art_top(t: Texture2D) -> float:
-	return _used(t).position.y
+## Takes the pictures once their background loads are done (wait = load the rest on the spot)
+func _take_art(wait: bool) -> void:
+	var out: Array[Texture2D] = []
+	for i in art_ids.size():
+		var a: String = art_ids[i]
+		var t: Texture2D = null
+		if a != "":
+			t = Art.take(a, wait)
+			if t == null:
+				return
+		out.append(t)
+	tex = out[0]
+	react_tex = out[1]
+	idle2_tex = out[2]
+	rope_tex = out[3]
+	_art_loading = false
 
 
 ## Lowest opaque row of a QUICK obstacle (idle or reaction frame), at most the QUICK_BOTTOM limit
 func _art_bottom() -> float:
-	if tex == null:
+	if art_ids[0] == "":
 		return Obstacles.QUICK_BOTTOM
-	var b := _used(tex).end.y
-	if react_tex:
-		b = maxf(b, _used(react_tex).end.y)
-	if idle2_tex:
-		b = maxf(b, _used(idle2_tex).end.y)
+	var b := 0.0
+	for i in 3:
+		if art_ids[i] != "":
+			b = maxf(b, _rect(art_ids[i]).end.y)
 	return minf(b, Obstacles.QUICK_BOTTOM)
 
 
 ## Height of a QUICK creature's highest drawn point above the water (world units, before its bob)
 func quick_top() -> float:
 	var top := Obstacles.QUICK_CANVAS.y
-	for t in [tex, react_tex, idle2_tex]:
-		if t:
-			top = minf(top, _art_top(t))
+	for i in 3:
+		if art_ids[i] != "":
+			top = minf(top, _rect(art_ids[i]).position.y)
 	return _lift() + (Obstacles.QUICK_CANVAS.y - top) * qscale
 
 
@@ -155,6 +184,8 @@ func _fb_waterline() -> float:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _art_loading:
+		_take_art(_t > ART_WAIT)
 	_intro = minf(1.0, _intro + delta / 0.45)
 	position.x = lerpf(position.x, target_x, minf(1.0, 8.0 * delta))
 	if _react_t > 0.0:
@@ -183,6 +214,9 @@ func react() -> void:
 
 
 func _draw() -> void:
+	if _art_loading:
+		# Still off screen, its pictures on their way (never the placeholder shape meanwhile)
+		return
 	var e := _intro
 	var pop := 1.0 + 0.6 * (1.0 - e) * (1.0 - e)
 	var a := clampf(e * 2.0, 0.0, 1.0)

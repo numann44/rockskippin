@@ -11,9 +11,9 @@ extends RefCounted
 ## The in-app card needs the "In-app Review" Godot plugin (InappReview node, Android + iOS), which
 ## is added on the Mac build; until then request_review() only logs (stub).
 
-## Store ids. APP_STORE_ID is known once the iOS app exists in App Store Connect.
+## Store ids. APP_STORE_ID: the app's Apple ID in App Store Connect.
 const ANDROID_PACKAGE := "com.rockskippin.game"
-const APP_STORE_ID := ""
+const APP_STORE_ID := "6849085473"
 ## Where the envelope's mail goes (to be set by the owner before release)
 const SUPPORT_EMAIL := "rockskippin.support@gmail.com"
 

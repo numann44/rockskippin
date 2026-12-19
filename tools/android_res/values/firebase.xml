@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Analytics for Firebase: the ids of the Firebase project "rock-skippin" (Android app
+	 com.rockskippin.game), the same values the google-services gradle plugin would make from
+	 google-services.json. Firebase reads them when the app starts. They are not secrets: every
+	 Firebase app ships them. -->
+<resources>
+	<string name="google_app_id" translatable="false">1:1035555471240:android:92e73cf775b0c7fbf0843d</string>
+	<string name="gcm_defaultSenderId" translatable="false">1035555471240</string>
+	<string name="google_api_key" translatable="false">AIzaSyBUi5RpxmEknjYAiQcQW30HLWwx0-HE-U4</string>
+	<string name="google_crash_reporting_api_key" translatable="false">AIzaSyBUi5RpxmEknjYAiQcQW30HLWwx0-HE-U4</string>
+	<string name="google_storage_bucket" translatable="false">rock-skippin.firebasestorage.app</string>
+	<string name="project_id" translatable="false">rock-skippin</string>
+</resources>

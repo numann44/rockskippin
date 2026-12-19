@@ -1,0 +1,15 @@
+{
+ "SUNK!": "'Sank' is ELSÜLLYEDT (far too wide); SÜLLYED! is the shortest natural form of the verb",
+ "LONG!": "HOSSZÚ is the glossary word for LONG and the only natural Hungarian word; 9px over",
+ "FLY": "The noun REPÜLÉS cannot fit; REPÜL (verb stem of the same word) is the shortest natural form",
+ "tap sooner": "'koppints előbb' is the shortest natural 'tap sooner' (glossary verb koppints); 13px over",
+ "PRIVACY": "ADATVÉDELEM does not fit even as an exception; ADATKEZELÉS is the standard Hungarian privacy-notice label",
+ "AD CHOICES": "REKLÁMOPCIÓK is the shortest natural 'ad options' (one compound word); 2px over",
+ "NO ADS": "REKLÁM KI ('ads off') is the shortest natural wording; NINCS REKLÁM / REKLÁMMENTES are far wider; 1px over",
+ "RESTORE PURCHASES": "VÁSÁRLÁSOK VISSZAÁLLÍTÁSA is the standard App Store / Google Play Hungarian wording; shorter forms are not natural",
+ "RATE": "ÉRTÉKELD is the shortest natural Hungarian word for 'rate (it)'",
+ "CLASSIC": "KLASSZIKUS is the only Hungarian word for 'classic'",
+ "RIPPLE": "HULLÁMKA (little wave) is the shortest natural cute word for a ripple; FODOR means a frill",
+ "SPLASH": "CSOBBANÁS is the natural word (matches the SPLASHER rank CSOBBANÓ); FRÖCCS also means a wine spritzer",
+ "Meringue Bird of Paradise": "Habcsók (meringue) + paradicsommadár (bird of paradise) are both single words already; no shorter natural name"
+}

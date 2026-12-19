@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/obj_vinyl_m3_rise.png-47183ac96d4355141be971a
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=1.0
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

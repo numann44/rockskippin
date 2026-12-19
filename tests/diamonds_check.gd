@@ -35,8 +35,8 @@ func _initialize() -> void:
 	_ok(int(got[6].get("dia", 0)) == 10 and int(got[5].get("gold", 0)) == 500 and int(got[7].get("gold", 0)) == 100, "day 7 then back to day 1")
 	_ok(d.count == Diamonds.START + 2 + 5 + 10, "login diamonds counted: %d" % d.count)
 	_ok(Diamonds.for_rank(5) == Diamonds.RANK and Diamonds.for_rank(10) == Diamonds.RANK and Diamonds.for_rank(4) == 0, "rank diamonds every 5th")
-	_ok(not Diamonds.revive_ok(250, 0) and Diamonds.revive_ok(300, 0) and not Diamonds.revive_ok(900, 2000) and Diamonds.revive_ok(1000, 2000), "revive only on a run worth it")
-	_ok(d.can_x2("2027-02-01", 40) and not d.can_x2("2027-02-01", 39), "x2 needs 40 gold")
+	_ok(not Diamonds.revive_ok(0, 0) and Diamonds.revive_ok(1, 0) and Diamonds.revive_ok(5, 2000), "revive offered on every run that scored")
+	_ok(d.can_x2("2027-02-01", 1) and not d.can_x2("2027-02-01", 0), "x2 on every run with gold")
 	for i in 10:
 		d.use_x2("2027-02-01")
 	_ok(d.can_x2("2027-02-01", 100) and d.x2_used == 10, "x2 has no daily cap")
@@ -47,7 +47,7 @@ func _initialize() -> void:
 	_ok(e.count == d.count and e.login_step == d.login_step and e.x2_used == 10 and e.started, "save and load")
 
 	# --- the game
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+	for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 	var sc := ConfigFile.new()
 	sc.set_value("progress", "first_game_done", true)
 	sc.set_value("record", "score", 2000)
@@ -103,7 +103,7 @@ func _process(_delta: float) -> bool:
 				step = 9
 		4:
 			var sg: int = main.get("result_score_gold")
-			_ok(main.get("x2_btn").visible == (sg >= 40), "x2 shown when SCORE gold >= 40 (%d)" % sg)
+			_ok(main.get("x2_btn").visible == (sg >= 1), "x2 shown on every run with SCORE gold (%d)" % sg)
 			main.call("_use_x2")
 			step = 5
 			t_mark = frames
@@ -124,14 +124,51 @@ func _process(_delta: float) -> bool:
 		6:
 			if main.get("state") == 3:
 				_ok(int(main.get("dia").count) == 15, "timed out: no diamonds spent")
-				# Daily gift: X closes it without claiming, it comes back after the next run
+				# Revive by ad, with the game covered by the ad (focus lost) until it closes
+				main.call("_reset")
+				main.call("_throw")
+				main.set("score", 50)
+				main.call("_sink", "SPLASH!")
+				step = 10
+				t_mark = frames
+			elif frames - t_mark > 1200:
+				_ok(false, "time out ends the run")
+				step = 9
+		10:
+			if main.get("cont_active"):
+				_ok(true, "CONTINUE? offered on a short run too")
+				main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+				main.call("_continue_with", "ad")
+				_ok(main.get("revive_ad_busy"), "ad on screen")
+				step = 11
+				t_mark = frames
+			elif frames - t_mark > 400:
+				_ok(false, "CONTINUE? offered on a short run")
+				step = 9
+		11:
+			if frames - t_mark == 600:
+				_ok(main.get("state") == 2 and not main.get("cont_active") and not main.get("revived"), "while the ad covers the game: no new offer, no game over, no revive yet")
+				main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+				step = 12
+				t_mark = frames
+		12:
+			if main.get("counting"):
+				_ok(main.get("revived") and frames - t_mark >= 10, "back in front: revive, then the 3-2-1 (after %d frames)" % (frames - t_mark))
+				step = 13
+				t_mark = frames
+			elif frames - t_mark > 200:
+				_ok(false, "revive after the ad")
+				step = 9
+		13:
+			if not main.get("paused"):
+				_ok(main.get("state") == 1 and frames - t_mark >= 120, "countdown ran in full (%d frames)" % (frames - t_mark))
 				main.call("_reset")
 				main.get("dia").login_date = "2998-12-31"
 				main.call("_show_screen", "menu")
 				step = 7
 				t_mark = frames
-			elif frames - t_mark > 1200:
-				_ok(false, "time out ends the run")
+			elif frames - t_mark > 600:
+				_ok(false, "countdown ends after the ad revive")
 				step = 9
 		7:
 			if frames - t_mark == 10:
@@ -153,7 +190,7 @@ func _process(_delta: float) -> bool:
 				_ok(not main.get("dia").can_claim_login("2999-01-01") and (main.get("dia").count > c0 or int(main.get("gold")) > g0), "COLLECT pays after a snooze")
 				step = 9
 		9:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.cfg"))
+			for _f in ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(_f))
 			print("diamonds_check: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 			quit(1 if fails > 0 else 0)
 			return true
